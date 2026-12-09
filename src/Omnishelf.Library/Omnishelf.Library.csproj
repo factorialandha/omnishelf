@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The local library database: games seen, user hide/add, play sessions. Platform-neutral. -->
+  <PropertyGroup>
+    <RootNamespace>Omnishelf.Library</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Omnishelf.Core\Omnishelf.Core.csproj" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Omnishelf.Tests" />
+  </ItemGroup>
+</Project>

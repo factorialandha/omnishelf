@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- Test names read as sentences; underscores are fine here. -->
+    <NoWarn>$(NoWarn);CA1707;CA1515;CA1861;CA2007</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Omnishelf.Core\Omnishelf.Core.csproj" />
+    <ProjectReference Include="..\..\src\Omnishelf.Formats\Omnishelf.Formats.csproj" />
+    <ProjectReference Include="..\..\src\Omnishelf.Library\Omnishelf.Library.csproj" />
+    <ProjectReference Include="..\..\src\Omnishelf.Sources\Omnishelf.Sources.csproj" />
+    <ProjectReference Include="..\..\src\Omnishelf.Rules\Omnishelf.Rules.csproj" />
+  </ItemGroup>
+</Project>

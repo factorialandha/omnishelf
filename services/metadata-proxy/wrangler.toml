@@ -1,0 +1,89 @@
+# Omnishelf metadata proxy (Cloudflare Workers + R2).
+# Deployed by Cloudflare Workers Builds: main deploys omnishelf-metadata,
+# preview deploys omnishelf-metadata-staging (--env staging). Setup steps are in README.md.
+# Secrets (set on each Worker in the dashboard, never in this file): IGDB_CLIENT_ID, IGDB_CLIENT_SECRET.
+name = "omnishelf-metadata"
+main = "src/index.ts"
+compatibility_date = "2025-11-01"
+
+# TODO(custom domain): once the production Worker has a custom domain, point MetadataProxy.DefaultUrl at it,
+# add `preview_urls = false`, and only later set `workers_dev = false`: installed builds keep calling
+# omnishelf-metadata.itstrategy.workers.dev until old versions age out.
+workers_dev = true
+
+# No request logs: the URL carries the game title. If logging is ever turned on, log only source,
+# status and whether R2 had it, never the URL or query string.
+[observability]
+enabled = false
+
+# A deployed Worker refuses requests (503) if a rate-limit binding below is missing.
+[vars]
+REQUIRE_LIMITS = "true"
+
+[[r2_buckets]]
+binding = "ART"
+bucket_name = "omnishelf-art"
+
+# Opt-in anonymous usage stats (src/stats.ts). Analytics Engine creates the dataset on first write.
+[[analytics_engine_datasets]]
+binding = "STATS"
+dataset = "omnishelf_stats"
+
+# Per client IP (CF-Connecting-IP). WAF rate-limit rules don't apply on workers.dev, so the Worker does it.
+[[ratelimits]]
+name = "ALL_LIMIT"
+namespace_id = "1101"
+simple = { limit = 120, period = 60 }
+
+[[ratelimits]]
+name = "UPSTREAM_LIMIT"
+namespace_id = "1102"
+simple = { limit = 20, period = 60 }
+
+[[ratelimits]]
+name = "STATS_LIMIT"
+namespace_id = "1103"
+simple = { limit = 2, period = 60 }
+
+# IGDB calls from Explore batches for the whole app (one shared key), under IGDB's 4 a second.
+[[ratelimits]]
+name = "IGDB_LIMIT"
+namespace_id = "1104"
+simple = { limit = 180, period = 60 }
+
+[env.staging]
+name = "omnishelf-metadata-staging"
+
+[env.staging.vars]
+REQUIRE_LIMITS = "true"
+
+[env.staging.observability]
+enabled = false
+
+[[env.staging.r2_buckets]]
+binding = "ART"
+bucket_name = "omnishelf-art-staging"
+
+[[env.staging.analytics_engine_datasets]]
+binding = "STATS"
+dataset = "omnishelf_stats_staging"
+
+[[env.staging.ratelimits]]
+name = "ALL_LIMIT"
+namespace_id = "2101"
+simple = { limit = 120, period = 60 }
+
+[[env.staging.ratelimits]]
+name = "UPSTREAM_LIMIT"
+namespace_id = "2102"
+simple = { limit = 20, period = 60 }
+
+[[env.staging.ratelimits]]
+name = "STATS_LIMIT"
+namespace_id = "2103"
+simple = { limit = 2, period = 60 }
+
+[[env.staging.ratelimits]]
+name = "IGDB_LIMIT"
+namespace_id = "2104"
+simple = { limit = 180, period = 60 }

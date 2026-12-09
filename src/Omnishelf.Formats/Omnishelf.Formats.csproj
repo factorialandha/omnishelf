@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Bounded, managed parsers for launcher files (threat T2). No dependencies. -->
+  <PropertyGroup>
+    <RootNamespace>Omnishelf.Formats</RootNamespace>
+  </PropertyGroup>
+</Project>
