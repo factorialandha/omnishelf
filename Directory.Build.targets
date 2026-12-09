@@ -1,0 +1,9 @@
+<Project>
+  <!-- Microsoft.Web.WebView2 (the sign-in window's Core API) also adds its WPF and WinForms controls, in every
+       project that references the app; only its Core API is used, so they are left out everywhere. -->
+  <Target Name="DropWebView2UiFrameworks" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf' Or '%(Filename)' == 'Microsoft.Web.WebView2.WinForms'" />
+    </ItemGroup>
+  </Target>
+</Project>

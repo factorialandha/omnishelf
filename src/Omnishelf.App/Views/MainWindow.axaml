@@ -1,0 +1,2319 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:r="using:Omnishelf.App.Resources"
+        xmlns:vm="using:Omnishelf.App.ViewModels"
+        xmlns:v="using:Omnishelf.App.Views"
+        xmlns:svc="using:Omnishelf.App.Services"
+        x:Class="Omnishelf.App.Views.MainWindow"
+        x:DataType="vm:LibraryViewModel"
+        x:Name="Root"
+        Title="{x:Static r:Strings.Omnishelf}"
+        Icon="avares://Omnishelf/Assets/omnishelf.ico"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaTitleBarHeightHint="32"
+        Width="1280" Height="800" MinWidth="360" MinHeight="400">
+  <Window.KeyBindings>
+    <KeyBinding Gesture="Escape" Command="{Binding BackCommand}" />
+    <KeyBinding Gesture="Ctrl+F" Command="{Binding FocusSearchCommand}" />
+    <KeyBinding Gesture="F11" Command="{Binding ToggleTvModeCommand}" />
+    <!-- TV mode tabs from a keyboard: what LB and RB do on a controller. -->
+    <KeyBinding Gesture="Ctrl+PageUp" Command="{Binding PreviousTvTabCommand}" />
+    <KeyBinding Gesture="Ctrl+PageDown" Command="{Binding NextTvTabCommand}" />
+  </Window.KeyBindings>
+  <Window.Resources>
+    <!-- Grid tile: 2:3 art that fills its cell. Without a cover, a tint picked from the title, with the
+         launcher top-left and the title in capitals bottom-left. The cover fades in over it. -->
+    <DataTemplate x:Key="CoverTile" x:DataType="vm:GameTileViewModel">
+      <Button Classes="cover"
+              Command="{Binding #Root.((vm:LibraryViewModel)DataContext).OpenGameCommand}"
+              CommandParameter="{Binding}"
+              AutomationProperties.Name="{Binding AccessibleName}"
+              ToolTip.Tip="{Binding Title}">
+        <Button.ContextMenu>
+          <ContextMenu>
+            <MenuItem Header="{Binding PlayLabel}" IsEnabled="{Binding CanPlay}"
+                      Command="{Binding #Root.((vm:LibraryViewModel)DataContext).PlayCommand}" CommandParameter="{Binding}" />
+            <MenuItem Header="{Binding FavouriteLabel}"
+                      Command="{Binding #Root.((vm:LibraryViewModel)DataContext).ToggleFavouriteCommand}" CommandParameter="{Binding}" />
+            <MenuItem Header="{x:Static r:Strings.Edit}" IsVisible="{Binding IsInstalled}"
+                      Command="{Binding #Root.((vm:LibraryViewModel)DataContext).EditGameCommand}" CommandParameter="{Binding}" />
+            <MenuItem Header="{x:Static r:Strings.HideFromLibrary}" IsVisible="{Binding IsNotManual}"
+                      Command="{Binding #Root.((vm:LibraryViewModel)DataContext).HideCommand}" CommandParameter="{Binding}" />
+            <MenuItem Header="{x:Static r:Strings.RemoveFromOmnishelf}" IsVisible="{Binding IsManual}"
+                      Command="{Binding #Root.((vm:LibraryViewModel)DataContext).RemoveGameCommand}" CommandParameter="{Binding}" />
+          </ContextMenu>
+        </Button.ContextMenu>
+        <Border Classes="art" Background="{Binding PlaceholderBackground}">
+          <Panel>
+            <!-- "Epic Games +2": on a narrow tile the name is cut, never the count. -->
+            <Grid Classes="ph-source-row" Classes.below-badge="{Binding IsNotInstalled}" ColumnDefinitions="*,Auto">
+              <TextBlock Text="{Binding LabelName}" TextTrimming="CharacterEllipsis" Foreground="{Binding PlaceholderForeground}" />
+              <TextBlock Grid.Column="1" Text="{Binding MoreLaunchersText}" IsVisible="{Binding HasAlternates}" Foreground="{Binding PlaceholderForeground}" />
+            </Grid>
+            <TextBlock Classes="ph-title" Text="{Binding PlaceholderTitle}" Foreground="{Binding PlaceholderForeground}" />
+            <Image Classes="cover-art" Classes.loaded="{Binding HasCover}" Source="{Binding Cover}" Stretch="UniformToFill" />
+            <!-- Not installed: a grey copy over the colour cover, lifted on hover and focus. -->
+            <Image Classes="cover-grey" IsVisible="{Binding IsNotInstalled}" Source="{Binding GreyCover}" Stretch="UniformToFill" />
+            <Border Classes="not-installed" IsVisible="{Binding IsNotInstalled}" ToolTip.Tip="{x:Static r:Strings.NotInstalled}">
+              <Path Data="M 6 0 L 6 8 M 2.5 4.5 L 6 8 L 9.5 4.5 M 1 11 L 11 11" Stroke="{DynamicResource TextSecondary}" StrokeThickness="1.5" />
+            </Border>
+            <!-- Launch state, also in the accessible name so it isn't colour or position only. -->
+            <Border Classes="marker" IsVisible="{Binding HasMarker}">
+              <TextBlock Text="{Binding Marker}" FontWeight="SemiBold" />
+            </Border>
+            <!-- VR (Steam's own flags) and favourite share the top-right corner. -->
+            <StackPanel Classes="tile-tags">
+              <Border Classes="vr-tag" IsVisible="{Binding IsVr}" ToolTip.Tip="{Binding VrBadge}">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <Path Classes="vr-mark" Data="M 1.5 5.2 C 1.5 4.3 2.2 3.6 3.1 3.6 L 12.9 3.6 C 13.8 3.6 14.5 4.3 14.5 5.2 L 14.5 9.6 C 14.5 10.5 13.8 11.2 12.9 11.2 L 10.6 11.2 L 9.4 9.6 C 8.7 8.7 7.3 8.7 6.6 9.6 L 5.4 11.2 L 3.1 11.2 C 2.2 11.2 1.5 10.5 1.5 9.6 Z" />
+                  <TextBlock Text="{Binding VrBadge}" />
+                </StackPanel>
+              </Border>
+              <Border Classes="fav" IsVisible="{Binding IsFavourite}">
+                <TextBlock Text="★" />
+              </Border>
+            </StackPanel>
+          </Panel>
+        </Border>
+      </Button>
+    </DataTemplate>
+
+    <!-- The shelf's tiles are dark in both themes (they sit on the shelf's dark band), so their tints are the dark ones. -->
+    <!-- The featured game: 16:9 art, "CONTINUE · 2 HOURS AGO" in the accent, the title big at the bottom. -->
+    <DataTemplate x:Key="ShelfFeaturedTile" x:DataType="vm:GameTileViewModel">
+      <StackPanel>
+      <Button Classes="cover shelf-featured"
+              Command="{Binding #Root.((vm:LibraryViewModel)DataContext).OpenShelfGameCommand}"
+              CommandParameter="{Binding}"
+              AutomationProperties.Name="{Binding AccessibleName}"
+              ToolTip.Tip="{Binding Title}">
+        <Button.ContextMenu>
+          <ContextMenu>
+            <MenuItem Header="{Binding PlayLabel}" IsEnabled="{Binding CanPlay}"
+                      Command="{Binding #Root.((vm:LibraryViewModel)DataContext).PlayCommand}" CommandParameter="{Binding}" />
+            <MenuItem Header="{x:Static r:Strings.Details}" Command="{Binding #Root.((vm:LibraryViewModel)DataContext).OpenGameCommand}" CommandParameter="{Binding}" />
+            <MenuItem Header="{Binding FavouriteLabel}"
+                      Command="{Binding #Root.((vm:LibraryViewModel)DataContext).ToggleFavouriteCommand}" CommandParameter="{Binding}" />
+          </ContextMenu>
+        </Button.ContextMenu>
+        <Border Classes="art" Background="{Binding DarkTint}">
+          <Panel>
+            <Image Classes="cover-art" Classes.loaded="{Binding HasCover}" Source="{Binding Cover}" Stretch="UniformToFill" />
+            <Border Classes="shelf-scrim" />
+            <TextBlock Classes="shelf-kicker" Text="{Binding ShelfKicker}" />
+            <TextBlock Classes="shelf-featured-title" Text="{Binding PlaceholderTitle}" />
+            <Border Classes="marker shelf-marker-right" IsVisible="{Binding HasMarker}">
+              <TextBlock Text="{Binding Marker}" FontWeight="SemiBold" />
+            </Border>
+          </Panel>
+        </Border>
+      </Button>
+      <!-- Under the ledge while the shelf is on this game: its title and meta line, as for a cover. -->
+      <Panel Classes="shelf-caption-area">
+        <StackPanel Classes="shelf-caption featured" IsHitTestVisible="False" IsVisible="{Binding #Root.((vm:LibraryViewModel)DataContext).IsShelfOnFeatured}">
+          <TextBlock Classes="shelf-caption-title" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+          <TextBlock Classes="shelf-caption-meta" Text="{Binding ShelfMeta}" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+      </Panel>
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- A shelf cover: 2:3 art with the title on it. Under it, shown for the current cover only, its
+         title and a meta line; the ShelfPanel sizes the art and reserves the caption's room. -->
+    <DataTemplate x:Key="ShelfCover" x:DataType="vm:GameTileViewModel">
+      <DockPanel>
+        <Panel DockPanel.Dock="Bottom" Classes="shelf-caption-area">
+          <StackPanel Classes="shelf-caption" IsHitTestVisible="False">
+            <TextBlock Classes="shelf-caption-title" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+            <TextBlock Classes="shelf-caption-meta" Text="{Binding ShelfMeta}" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+        </Panel>
+        <Button Classes="cover shelf-cover"
+                Command="{Binding #Root.((vm:LibraryViewModel)DataContext).OpenShelfGameCommand}"
+                CommandParameter="{Binding}"
+                AutomationProperties.Name="{Binding AccessibleName}"
+                ToolTip.Tip="{Binding Title}">
+          <Button.ContextMenu>
+            <ContextMenu>
+              <MenuItem Header="{Binding PlayLabel}" IsEnabled="{Binding CanPlay}"
+                        Command="{Binding #Root.((vm:LibraryViewModel)DataContext).PlayCommand}" CommandParameter="{Binding}" />
+              <MenuItem Header="{x:Static r:Strings.Details}" Command="{Binding #Root.((vm:LibraryViewModel)DataContext).OpenGameCommand}" CommandParameter="{Binding}" />
+              <MenuItem Header="{Binding FavouriteLabel}"
+                        Command="{Binding #Root.((vm:LibraryViewModel)DataContext).ToggleFavouriteCommand}" CommandParameter="{Binding}" />
+            </ContextMenu>
+          </Button.ContextMenu>
+          <Border Classes="art" Background="{Binding DarkTint}">
+            <Panel>
+              <Image Classes="cover-art" Classes.loaded="{Binding HasCover}" Source="{Binding Cover}" Stretch="UniformToFill" />
+              <Image Classes="cover-grey" IsVisible="{Binding IsNotInstalled}" Source="{Binding GreyCover}" Stretch="UniformToFill" />
+              <Border Classes="shelf-scrim" />
+              <TextBlock Classes="shelf-cover-title" Text="{Binding PlaceholderTitle}" />
+              <Border Classes="marker" IsVisible="{Binding HasMarker}">
+                <TextBlock Text="{Binding Marker}" FontWeight="SemiBold" />
+              </Border>
+              <Border Classes="not-installed shelf-marker-right" IsVisible="{Binding IsNotInstalled}" ToolTip.Tip="{x:Static r:Strings.NotInstalled}">
+                <Path Data="M 6 0 L 6 8 M 2.5 4.5 L 6 8 L 9.5 4.5 M 1 11 L 11 11" Stroke="#D4D5D8" StrokeThickness="1.5" />
+              </Border>
+              <Border Classes="vr-tag shelf-marker-right" IsVisible="{Binding ShowShelfVrBadge}" ToolTip.Tip="{Binding VrBadge}">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <Path Classes="vr-mark" Data="M 1.5 5.2 C 1.5 4.3 2.2 3.6 3.1 3.6 L 12.9 3.6 C 13.8 3.6 14.5 4.3 14.5 5.2 L 14.5 9.6 C 14.5 10.5 13.8 11.2 12.9 11.2 L 10.6 11.2 L 9.4 9.6 C 8.7 8.7 7.3 8.7 6.6 9.6 L 5.4 11.2 L 3.1 11.2 C 2.2 11.2 1.5 10.5 1.5 9.6 Z" />
+                  <TextBlock Text="{Binding VrBadge}" />
+                </StackPanel>
+              </Border>
+            </Panel>
+          </Border>
+        </Button>
+      </DockPanel>
+    </DataTemplate>
+
+    <!-- Behind the shelf: the current game's art, blurred, fading into the base colour. -->
+    <DataTemplate x:Key="ShelfBackdrop" x:DataType="vm:GameTileViewModel">
+      <Border Background="{Binding DarkTint}" ClipToBounds="True">
+        <Image Source="{Binding Cover}" Stretch="UniformToFill" Opacity="0.55">
+          <Image.Effect>
+            <BlurEffect Radius="60" />
+          </Image.Effect>
+        </Image>
+      </Border>
+    </DataTemplate>
+
+    <!-- TV Home's "Recently added": a landscape thumbnail, the title, and "Steam · added today". -->
+    <DataTemplate x:Key="RecentCard" x:DataType="vm:GameTileViewModel">
+      <Button Classes="cover recent-card"
+              Command="{Binding #Root.((vm:LibraryViewModel)DataContext).OpenShelfGameCommand}"
+              CommandParameter="{Binding}"
+              AutomationProperties.Name="{Binding AccessibleName}">
+        <Border Classes="recent-card-body">
+          <DockPanel>
+            <Border Classes="art recent-thumb" Background="{Binding DarkTint}">
+              <Image Classes="cover-art" Classes.loaded="{Binding HasCover}" Source="{Binding Cover}" Stretch="UniformToFill" />
+            </Border>
+            <StackPanel VerticalAlignment="Center" Spacing="2">
+              <TextBlock Classes="recent-title" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+              <TextBlock Classes="muted recent-caption" Text="{Binding AddedCaption}" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+          </DockPanel>
+        </Border>
+      </Button>
+    </DataTemplate>
+
+    <DataTemplate x:Key="SourceRow" x:DataType="vm:SourceStatusViewModel">
+      <!-- Problems are shown inline, not in a tooltip, so keyboard and screen reader users get them. -->
+      <Grid ColumnDefinitions="16,160,*" Margin="0,0,0,10">
+        <Ellipse Width="{StaticResource StatusDotSize}" Height="{StaticResource StatusDotSize}" Fill="{DynamicResource StatusError}"
+                 VerticalAlignment="Center" HorizontalAlignment="Left" IsVisible="{Binding IsProblem}" />
+        <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" />
+        <StackPanel Grid.Column="2" Spacing="2">
+          <TextBlock Text="{Binding Summary}" Classes="muted" />
+          <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource StatusError}" IsVisible="{Binding IsProblem}" TextWrapping="Wrap" />
+        </StackPanel>
+      </Grid>
+    </DataTemplate>
+
+    <!-- The Sources page row: the same, with a switch to stop reading that launcher. -->
+    <DataTemplate x:Key="SourceRowWithSwitch" x:DataType="vm:SourceStatusViewModel">
+      <Grid ColumnDefinitions="16,160,*,Auto" Margin="0,0,0,10">
+        <Ellipse Width="{StaticResource StatusDotSize}" Height="{StaticResource StatusDotSize}" Fill="{DynamicResource StatusError}"
+                 VerticalAlignment="Center" HorizontalAlignment="Left" IsVisible="{Binding IsProblem}" />
+        <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
+        <StackPanel Grid.Column="2" Spacing="2" VerticalAlignment="Center">
+          <TextBlock Text="{Binding Summary}" Classes="muted" TextWrapping="Wrap" Margin="0,0,8,0" />
+          <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource StatusError}" IsVisible="{Binding IsProblem}" TextWrapping="Wrap" />
+        </StackPanel>
+        <ToggleSwitch Grid.Column="3" Classes="source-switch" IsChecked="{Binding IsEnabled}" OnContent="On" OffContent="Off" IsVisible="{Binding CanToggle}"
+                      AutomationProperties.Name="{Binding ToggleName}" VerticalAlignment="Center" />
+      </Grid>
+    </DataTemplate>
+    <!-- The start screen (first scan) and the console splash: the mark, an accent line that fills as
+         launchers answer, and each launcher's result as it comes in. -->
+    <DataTemplate x:Key="StartScreenContent" x:DataType="vm:LibraryViewModel">
+      <StackPanel Classes="start-screen" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <Viewbox Classes="start-mark" AutomationProperties.AccessibilityView="Raw">
+          <Canvas Width="64" Height="64">
+            <Rectangle Canvas.Left="10" Canvas.Top="20" Width="9" Height="28" Fill="{DynamicResource TextPrimary}" />
+            <Rectangle Canvas.Left="21" Canvas.Top="12" Width="9" Height="36" Fill="{DynamicResource TextPrimary}" />
+            <Rectangle Canvas.Left="32" Canvas.Top="22" Width="9" Height="26" Fill="{DynamicResource Accent}" />
+            <Rectangle Classes="start-leaner" Canvas.Left="46" Canvas.Top="16" Width="9" Height="32" Fill="{DynamicResource TextPrimary}" RenderTransformOrigin="100%,100%">
+              <Rectangle.RenderTransform>
+                <RotateTransform Angle="-14" />
+              </Rectangle.RenderTransform>
+            </Rectangle>
+            <Rectangle Canvas.Left="6" Canvas.Top="50" Width="52" Height="5" Fill="{DynamicResource TextPrimary}" />
+          </Canvas>
+        </Viewbox>
+        <TextBlock Text="{x:Static r:Strings.OmnishelfCaps}" Classes="start-word" AutomationProperties.Name="{x:Static r:Strings.Omnishelf}" />
+        <ProgressBar Classes="start-line" Minimum="0" Maximum="1" Value="{Binding ScanFraction}"
+                     AutomationProperties.Name="{Binding ScanProgressText}" />
+        <TextBlock Text="{Binding StartCaption}" Classes="start-caption" AutomationProperties.LiveSetting="Polite" />
+        <ItemsControl ItemsSource="{Binding ScanRows}" Classes="start-rows" AutomationProperties.Name="{x:Static r:Strings.LookingForGamesHeading}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center" ItemsAlignment="Center" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:ScanRowViewModel">
+              <StackPanel Orientation="Horizontal" Classes="start-row" Classes.found="{Binding IsFound}" Classes.missing="{Binding IsNotFound}" AutomationProperties.Name="{Binding AccessibleName}">
+                <Border Classes="start-dot" VerticalAlignment="Center" />
+                <TextBlock Classes="start-name" Text="{Binding Name}" />
+                <TextBlock Classes="start-detail" Text="{Binding Detail}" IsVisible="{Binding IsDone}" />
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <!-- After 8 s on a slow first scan: open the library now; it fills in as the rest answer. -->
+        <Button Classes="link start-skip" Content="{x:Static r:Strings.ShowMyLibraryNow}" Command="{Binding SkipStartScreenCommand}" HorizontalAlignment="Center">
+          <Button.IsVisible>
+            <MultiBinding Converter="{x:Static BoolConverters.And}">
+              <Binding Path="CanSkipStartScreen" />
+              <Binding Path="!IsSplashShowing" />
+            </MultiBinding>
+          </Button.IsVisible>
+        </Button>
+      </StackPanel>
+    </DataTemplate>
+  </Window.Resources>
+
+  <!-- Accessibility display mode: "Make everything bigger" scales the whole window's content. -->
+  <LayoutTransformControl Name="ScaleRoot">
+  <Grid RowDefinitions="Auto,*" ColumnDefinitions="Auto,*">
+    <!-- TV Home: the current shelf game's art behind everything, blurred, fading into the base colour. -->
+    <Panel Grid.RowSpan="2" Grid.ColumnSpan="2" Classes="tv-backdrop">
+      <Panel.IsVisible>
+        <MultiBinding Converter="{x:Static BoolConverters.And}">
+          <Binding Path="IsTvHome" FallbackValue="False" />
+          <Binding Path="ShowShelf" FallbackValue="False" />
+          <Binding Path="!IsDetailOpen" FallbackValue="True" />
+        </MultiBinding>
+      </Panel.IsVisible>
+      <TransitioningContentControl x:Name="TvBackdrop" Content="{Binding ShelfFocus}" ContentTemplate="{StaticResource ShelfBackdrop}" />
+      <Border Classes="shelf-fade" />
+    </Panel>
+
+    <!-- Title bar: the app draws it (the window buttons sit on top, right); it can be dragged. -->
+    <Border Grid.ColumnSpan="2" Classes="titlebar" IsHitTestVisible="False" />
+
+    <!-- Still loading (a rescan, or a section adding its tiles): a thin accent line along the top of the page. -->
+    <ProgressBar Grid.Row="1" Grid.Column="1" Classes="busy-line" IsIndeterminate="True" IsVisible="{Binding IsBusy}" ZIndex="5"
+                 IsHitTestVisible="False" AutomationProperties.Name="{x:Static r:Strings.LoadingYourLibrary}" />
+
+    <!-- Sidebar -->
+    <Border Grid.Row="1" Classes="sidebar">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="22,4,16,24">
+          <!-- The Omnishelf mark: four books on a shelf, one in the accent, one leaning. -->
+          <Viewbox Width="24" Height="24" AutomationProperties.AccessibilityView="Raw">
+            <Canvas Width="64" Height="64">
+              <Rectangle Canvas.Left="10" Canvas.Top="20" Width="9" Height="28" Fill="{DynamicResource TextPrimary}" />
+              <Rectangle Canvas.Left="21" Canvas.Top="12" Width="9" Height="36" Fill="{DynamicResource TextPrimary}" />
+              <Rectangle Canvas.Left="32" Canvas.Top="22" Width="9" Height="26" Fill="{DynamicResource Accent}" />
+              <Rectangle Canvas.Left="46" Canvas.Top="16" Width="9" Height="32" Fill="{DynamicResource TextPrimary}" RenderTransformOrigin="100%,100%">
+                <Rectangle.RenderTransform>
+                  <RotateTransform Angle="-14" />
+                </Rectangle.RenderTransform>
+              </Rectangle>
+              <Rectangle Canvas.Left="6" Canvas.Top="50" Width="52" Height="5" Fill="{DynamicResource TextPrimary}" />
+            </Canvas>
+          </Viewbox>
+          <TextBlock Text="{x:Static r:Strings.OmnishelfCaps}" Classes="wordmark" VerticalAlignment="Center" AutomationProperties.Name="{x:Static r:Strings.Omnishelf}" />
+        </StackPanel>
+
+        <StackPanel DockPanel.Dock="Bottom" Spacing="10" Margin="12,0,12,16">
+          <Button Classes="nav add-game" Content="{x:Static r:Strings.AddAGameButton}" Command="{Binding AddGameCommand}" HorizontalAlignment="Stretch"
+                  AutomationProperties.Name="{x:Static r:Strings.AddAGame}"
+                  ToolTip.Tip="{x:Static r:Strings.AddAnyGameByPickingItsExe}" />
+          <TextBlock Text="{Binding UpdateNotice}" IsVisible="{Binding HasUpdateNotice}" Classes="muted caption" TextWrapping="Wrap" Margin="10,0"
+                     AutomationProperties.LiveSetting="Polite" />
+          <TextBlock Text="{Binding StatusText}" Classes="muted caption status" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"
+                     ToolTip.Tip="{Binding StatusText}" AutomationProperties.LiveSetting="Polite" Margin="10,0" />
+          <Button Classes="tv" Command="{Binding ToggleTvModeCommand}" IsVisible="{Binding TvModeEnabled}" HorizontalAlignment="Stretch" ToolTip.Tip="{x:Static r:Strings.FullScreenBiggerTilesF11}"
+                  AutomationProperties.Name="{x:Static r:Strings.TVMode}" AutomationProperties.AcceleratorKey="F11">
+            <DockPanel>
+              <Border DockPanel.Dock="Right" Classes="kbd"><TextBlock Text="{x:Static r:Strings.F11}" /></Border>
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <Canvas Width="16" Height="14" VerticalAlignment="Center">
+                  <Rectangle Width="16" Height="11" Stroke="{DynamicResource TextPrimary}" StrokeThickness="1.5" />
+                  <Rectangle Canvas.Left="5" Canvas.Top="12.5" Width="6" Height="1.5" Fill="{DynamicResource TextPrimary}" />
+                </Canvas>
+                <TextBlock Text="{x:Static r:Strings.TVMode}" VerticalAlignment="Center" />
+              </StackPanel>
+            </DockPanel>
+          </Button>
+        </StackPanel>
+
+        <StackPanel Spacing="2" Margin="12,0">
+          <Button Classes="nav" Classes.selected="{Binding IsLibrarySection}" Command="{Binding ShowSectionCommand}" CommandParameter="{x:Static vm:LibrarySection.Library}"
+                  AutomationProperties.Name="{Binding LibraryCount, StringFormat={x:Static r:Strings.LibraryXGames}}">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Right" Text="{Binding LibraryCount}" Classes="muted count" IsVisible="{Binding HasLibraryCount}" />
+              <TextBlock Text="{x:Static r:Strings.Library}" />
+            </DockPanel>
+          </Button>
+          <Button Classes="nav" Classes.selected="{Binding IsRecentSection}" Command="{Binding ShowSectionCommand}" CommandParameter="{x:Static vm:LibrarySection.Recent}">
+            <TextBlock Text="{x:Static r:Strings.Recent}" />
+          </Button>
+          <Button Classes="nav" Classes.selected="{Binding IsFavouritesSection}" Command="{Binding ShowSectionCommand}" CommandParameter="{x:Static vm:LibrarySection.Favourites}">
+            <TextBlock Text="{x:Static r:Strings.Favourites}" />
+          </Button>
+          <Button Classes="nav" Classes.selected="{Binding IsVrSection}" Command="{Binding ShowSectionCommand}" CommandParameter="{x:Static vm:LibrarySection.Vr}"
+                  IsVisible="{Binding HasVr}" AutomationProperties.Name="{Binding VrCount, StringFormat={x:Static r:Strings.VrXGames}}">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Right" Text="{Binding VrCount}" Classes="muted count" />
+              <TextBlock Text="{x:Static r:Strings.Vr}" />
+            </DockPanel>
+          </Button>
+          <Button Classes="nav" Classes.selected="{Binding IsExploreSection}" Command="{Binding ShowSectionCommand}" CommandParameter="{x:Static vm:LibrarySection.Explore}"
+                  x:Name="ExploreNav">
+            <TextBlock Text="{x:Static r:Strings.Explore}" />
+          </Button>
+          <Button Classes="nav" Classes.selected="{Binding IsNotInstalledSection}" Command="{Binding ShowSectionCommand}" CommandParameter="{x:Static vm:LibrarySection.NotInstalled}"
+                  IsVisible="{Binding HasNotInstalled}" AutomationProperties.Name="{Binding NotInstalledCount, StringFormat={x:Static r:Strings.NotInstalledXGames}}">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Right" Text="{Binding NotInstalledCount}" Classes="muted count" />
+              <TextBlock Text="{x:Static r:Strings.NotInstalled}" />
+            </DockPanel>
+          </Button>
+          <Button Classes="nav" Classes.selected="{Binding IsSourcesSection}" Command="{Binding ShowSectionCommand}" CommandParameter="{x:Static vm:LibrarySection.Sources}"
+                  AutomationProperties.Name="{Binding SourcesNavName}"
+                  x:Name="SourcesNav">
+            <DockPanel>
+              <Ellipse DockPanel.Dock="Right" Width="{StaticResource StatusDotSize}" Height="{StaticResource StatusDotSize}" Fill="{DynamicResource StatusError}"
+                       VerticalAlignment="Center" IsVisible="{Binding HasSourceProblem}" />
+              <TextBlock Text="{x:Static r:Strings.Settings}" />
+            </DockPanel>
+          </Button>
+          <Button Classes="nav" Classes.selected="{Binding IsHiddenSection}" Command="{Binding ShowSectionCommand}" CommandParameter="{x:Static vm:LibrarySection.Hidden}"
+                  IsVisible="{Binding HasHidden}" AutomationProperties.Name="{Binding HiddenCount, StringFormat={x:Static r:Strings.HiddenXGames}}">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Right" Text="{Binding HiddenCount}" Classes="muted count" />
+              <TextBlock Text="{x:Static r:Strings.Hidden}" />
+            </DockPanel>
+          </Button>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <!-- Main column -->
+    <DockPanel Grid.Row="1" Grid.Column="1">
+      <!-- TV mode: the wordmark, the section tabs between LB and RB (condensed capitals, the current one
+           underlined), then Exit TV mode and the clock. -->
+      <Border DockPanel.Dock="Top" Classes="tv-bar" IsVisible="{Binding IsTvMode}">
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <StackPanel Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+            <Viewbox Width="30" Height="30" AutomationProperties.AccessibilityView="Raw">
+              <Canvas Width="64" Height="64">
+                <Rectangle Canvas.Left="10" Canvas.Top="20" Width="9" Height="28" Fill="{DynamicResource TextPrimary}" />
+                <Rectangle Canvas.Left="21" Canvas.Top="12" Width="9" Height="36" Fill="{DynamicResource TextPrimary}" />
+                <Rectangle Canvas.Left="32" Canvas.Top="22" Width="9" Height="26" Fill="{DynamicResource Accent}" />
+                <Rectangle Canvas.Left="46" Canvas.Top="16" Width="9" Height="32" Fill="{DynamicResource TextPrimary}" RenderTransformOrigin="100%,100%">
+                  <Rectangle.RenderTransform>
+                    <RotateTransform Angle="-14" />
+                  </Rectangle.RenderTransform>
+                </Rectangle>
+                <Rectangle Canvas.Left="6" Canvas.Top="50" Width="52" Height="5" Fill="{DynamicResource TextPrimary}" />
+              </Canvas>
+            </Viewbox>
+            <TextBlock Text="{x:Static r:Strings.OmnishelfCaps}" Classes="wordmark tv-wordmark" VerticalAlignment="Center" AutomationProperties.Name="{x:Static r:Strings.Omnishelf}" />
+          </StackPanel>
+          <!-- Bigger sizes (accessibility display mode): the tabs scroll sideways rather than run under the clock;
+               the focused tab is brought into view. -->
+          <ScrollViewer Grid.Column="1" Classes="tv-tabs" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" Margin="40,0,24,0">
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Spacing="4">
+            <Border Classes="pad-key" VerticalAlignment="Center"><TextBlock Text="{x:Static r:Strings.LB}" /></Border>
+            <Button Classes="tv-tab" Classes.selected="{Binding IsTvHomeTab}" Content="{x:Static r:Strings.HomeCaps}" AutomationProperties.Name="{x:Static r:Strings.Home}"
+                    Command="{Binding ShowTvTabCommand}" CommandParameter="{x:Static vm:TvTab.Home}" />
+            <Button Classes="tv-tab" Classes.selected="{Binding IsTvLibraryTab}" Content="{x:Static r:Strings.LibraryCaps}" AutomationProperties.Name="{x:Static r:Strings.Library}"
+                    Command="{Binding ShowTvTabCommand}" CommandParameter="{x:Static vm:TvTab.Library}" />
+            <Button Classes="tv-tab" Classes.selected="{Binding IsTvFavouritesTab}" Content="{x:Static r:Strings.FavouritesCaps}" AutomationProperties.Name="{x:Static r:Strings.Favourites}"
+                    Command="{Binding ShowTvTabCommand}" CommandParameter="{x:Static vm:TvTab.Favourites}" />
+            <Button Classes="tv-tab" Classes.selected="{Binding IsTvVrTab}" Content="{x:Static r:Strings.VrCaps}" AutomationProperties.Name="{x:Static r:Strings.Vr}" IsVisible="{Binding HasVr}"
+                    Command="{Binding ShowTvTabCommand}" CommandParameter="{x:Static vm:TvTab.Vr}" />
+            <Button Classes="tv-tab" Classes.selected="{Binding IsTvExploreTab}" Content="{x:Static r:Strings.ExploreCaps}" AutomationProperties.Name="{x:Static r:Strings.Explore}"
+                    Command="{Binding ShowTvTabCommand}" CommandParameter="{x:Static vm:TvTab.Explore}" />
+            <Button Classes="tv-tab" Classes.selected="{Binding IsTvNotInstalledTab}" Content="{x:Static r:Strings.NotInstalledCaps}" AutomationProperties.Name="{x:Static r:Strings.NotInstalled}" IsVisible="{Binding HasNotInstalled}"
+                    Command="{Binding ShowTvTabCommand}" CommandParameter="{x:Static vm:TvTab.NotInstalled}" />
+            <Button Classes="tv-tab" Classes.selected="{Binding IsTvSearchTab}" Content="{x:Static r:Strings.SearchCaps}" AutomationProperties.Name="{x:Static r:Strings.Search}"
+                    Command="{Binding ShowTvTabCommand}" CommandParameter="{x:Static vm:TvTab.Search}" />
+            <Button Classes="tv-tab" Classes.selected="{Binding IsTvSettingsTab}" Content="{x:Static r:Strings.SettingsCaps}" AutomationProperties.Name="{x:Static r:Strings.Settings}"
+                    Command="{Binding ShowTvTabCommand}" CommandParameter="{x:Static vm:TvTab.Settings}" />
+            <Border Classes="pad-key" VerticalAlignment="Center"><TextBlock Text="{x:Static r:Strings.RB}" /></Border>
+          </StackPanel>
+          </ScrollViewer>
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="24" VerticalAlignment="Center">
+            <Button Content="{Binding ExitTvLabel}" Classes="quiet tv-exit" Command="{Binding ExitTvCommand}" />
+            <Button Classes="quiet tv-power" Command="{Binding OpenPowerMenuCommand}" AutomationProperties.Name="{x:Static r:Strings.QuickSettings}"
+                    ToolTip.Tip="{x:Static r:Strings.QuickSettingsAndPower}">
+              <Viewbox Classes="tb-icon">
+                <Path Classes="icon" Data="M 8 1.5 L 8 7.5 M 4.6 3.6 A 5.5 5.5 0 1 0 11.4 3.6" />
+              </Viewbox>
+            </Button>
+            <TextBlock x:Name="TvClock" Classes="tv-clock" VerticalAlignment="Center" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <Border DockPanel.Dock="Top" Classes="header" IsVisible="{Binding ShowHeader}">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" RowDefinitions="Auto,Auto">
+            <TextBlock Grid.Column="1" Text="{Binding HeaderTitle}" Classes="page-heading" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <TextBox Text="{Binding SearchText}" PlaceholderText="{Binding SearchPlaceholder}"
+                     AutomationProperties.Name="{x:Static r:Strings.SearchGames}" x:Name="SearchBox" Classes="search" Classes.open="{Binding ShowCompactSearch}">
+              <TextBox.InnerLeftContent>
+                <Viewbox Classes="tb-icon search-icon" Margin="10,0,2,0" VerticalAlignment="Center">
+                <Canvas Width="14" Height="14">
+                  <Ellipse Width="10" Height="10" Stroke="{DynamicResource TextSecondary}" StrokeThickness="1.5" />
+                  <Line StartPoint="8.5,8.5" EndPoint="13,13" Stroke="{DynamicResource TextSecondary}" StrokeThickness="1.5" />
+                </Canvas>
+                </Viewbox>
+              </TextBox.InnerLeftContent>
+              <TextBox.InnerRightContent>
+                <Border Classes="kbd search-kbd" Margin="0,0,8,0" VerticalAlignment="Center"><TextBlock Text="{x:Static r:Strings.CtrlF}" /></Border>
+              </TextBox.InnerRightContent>
+            </TextBox>
+            <StackPanel Grid.Column="3" Orientation="Horizontal" IsVisible="{Binding ShowGames}">
+              <Button Margin="8,0,0,0" ToolTip.Tip="{x:Static r:Strings.ChooseHowGamesAreOrdered}" AutomationProperties.Name="{Binding SortLabel}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Path Classes="icon" Data="M 5 2.5 L 5 13.5 M 2.5 11 L 5 13.5 L 7.5 11 M 11 13.5 L 11 2.5 M 8.5 5 L 11 2.5 L 13.5 5" />
+                  <TextBlock Text="{Binding SortText}" VerticalAlignment="Center" Classes="sort-text" />
+                </StackPanel>
+                <Button.Flyout>
+                  <MenuFlyout Placement="BottomEdgeAlignedRight">
+                    <MenuItem Header="{x:Static r:Strings.Name}" ToggleType="Radio" IsChecked="{Binding SortByName, Mode=OneWay}" Command="{Binding SetSortCommand}" CommandParameter="{x:Static vm:LibrarySort.Name}" />
+                    <MenuItem Header="{x:Static r:Strings.LastPlayed}" ToggleType="Radio" IsChecked="{Binding SortByLastPlayed, Mode=OneWay}" Command="{Binding SetSortCommand}" CommandParameter="{x:Static vm:LibrarySort.LastPlayed}" />
+                    <MenuItem Header="{x:Static r:Strings.MostPlayed}" ToggleType="Radio" IsChecked="{Binding SortByMostPlayed, Mode=OneWay}" Command="{Binding SetSortCommand}" CommandParameter="{x:Static vm:LibrarySort.MostPlayed}" />
+                    <MenuItem Header="{x:Static r:Strings.RecentlyAdded}" ToggleType="Radio" IsChecked="{Binding SortByRecentlyAdded, Mode=OneWay}" Command="{Binding SetSortCommand}" CommandParameter="{x:Static vm:LibrarySort.RecentlyAdded}" />
+                  </MenuFlyout>
+                </Button.Flyout>
+              </Button>
+              <Button Classes="icon random" Command="{Binding PickRandomCommand}" Margin="8,0,0,0" IsVisible="{Binding CanPickRandom}"
+                      ToolTip.Tip="{x:Static r:Strings.PickARandomGame}" AutomationProperties.Name="{x:Static r:Strings.PickARandomGame}">
+                <Viewbox Classes="tb-icon random-icon">
+                <Canvas Width="18" Height="18">
+                  <Rectangle Canvas.Left="0.75" Canvas.Top="0.75" Width="16.5" Height="16.5" RadiusX="3.5" RadiusY="3.5" Stroke="{DynamicResource TextPrimary}" StrokeThickness="1.5" />
+                  <Ellipse Canvas.Left="3.5" Canvas.Top="3.5" Width="3" Height="3" Fill="{DynamicResource TextPrimary}" />
+                  <Ellipse Canvas.Left="11.5" Canvas.Top="3.5" Width="3" Height="3" Fill="{DynamicResource TextPrimary}" />
+                  <Ellipse Canvas.Left="7.5" Canvas.Top="7.5" Width="3" Height="3" Fill="{DynamicResource TextPrimary}" />
+                  <Ellipse Canvas.Left="3.5" Canvas.Top="11.5" Width="3" Height="3" Fill="{DynamicResource TextPrimary}" />
+                  <Ellipse Canvas.Left="11.5" Canvas.Top="11.5" Width="3" Height="3" Fill="{DynamicResource TextPrimary}" />
+                </Canvas>
+                </Viewbox>
+              </Button>
+            </StackPanel>
+            <Button Grid.Column="4" Classes="icon rescan" Command="{Binding RefreshCommand}" Margin="8,0,0,0"
+                    ToolTip.Tip="{x:Static r:Strings.RescanYourLaunchers}" AutomationProperties.Name="{x:Static r:Strings.Rescan}">
+              <Viewbox Classes="tb-icon rescan-icon">
+              <Canvas Width="16" Height="16">
+                <Path Data="M 14 8 A 6 6 0 1 1 12.24 3.76" Stroke="{DynamicResource TextPrimary}" StrokeThickness="1.5" />
+                <Path Data="M 14.5 0.5 L 14.5 5.5 L 9.5 5.5 Z" Fill="{DynamicResource TextPrimary}" />
+              </Canvas>
+              </Viewbox>
+            </Button>
+            <Button Grid.Column="5" Content="{x:Static r:Strings.ExitTVMode}" Classes="exit-tv" Command="{Binding ToggleTvModeCommand}" Margin="8,0,0,0" />
+          </Grid>
+
+
+          <TextBlock Text="{Binding StatusText}" Classes="muted caption status-narrow" TextTrimming="CharacterEllipsis" />
+          <!-- The narrowest windows: one line, the scan while it runs, otherwise an update waiting, otherwise the count. -->
+          <TextBlock Text="{Binding CompactStatusText}" Classes="muted caption status-compact" TextTrimming="CharacterEllipsis" />
+          <!-- Narrow only: in a wide window the sidebar shows it. -->
+          <Panel Classes="narrow-only">
+            <TextBlock Text="{Binding UpdateNotice}" IsVisible="{Binding HasUpdateNotice}" Classes="muted caption" TextWrapping="Wrap" />
+          </Panel>
+        </StackPanel>
+      </Border>
+
+      <!-- Narrow windows: the sidebar becomes a bottom tab bar. More holds the rest of the sidebar. -->
+      <Border DockPanel.Dock="Bottom" Classes="tabbar">
+        <UniformGrid Rows="1">
+          <Button Classes="tab" Classes.selected="{Binding IsLibraryTab}" Command="{Binding ShowSectionCommand}" CommandParameter="{x:Static vm:LibrarySection.Library}"
+                  AutomationProperties.Name="{x:Static r:Strings.Library}">
+            <StackPanel>
+              <Path Classes="icon" Data="M 2.5 2.5 L 6.5 2.5 L 6.5 6.5 L 2.5 6.5 Z M 9.5 2.5 L 13.5 2.5 L 13.5 6.5 L 9.5 6.5 Z M 2.5 9.5 L 6.5 9.5 L 6.5 13.5 L 2.5 13.5 Z M 9.5 9.5 L 13.5 9.5 L 13.5 13.5 L 9.5 13.5 Z" />
+              <TextBlock Text="{x:Static r:Strings.Library}" />
+            </StackPanel>
+          </Button>
+          <Button Classes="tab" Classes.selected="{Binding IsRecentTab}" Command="{Binding ShowSectionCommand}" CommandParameter="{x:Static vm:LibrarySection.Recent}"
+                  AutomationProperties.Name="{x:Static r:Strings.Recent}">
+            <StackPanel>
+              <Path Classes="icon" Data="M 14 8 A 6 6 0 1 1 2 8 A 6 6 0 1 1 14 8 M 8 4.5 L 8 8 L 10.5 9.5" />
+              <TextBlock Text="{x:Static r:Strings.Recent}" />
+            </StackPanel>
+          </Button>
+          <Button Classes="tab" Classes.selected="{Binding IsFavouritesTab}" Command="{Binding ShowSectionCommand}" CommandParameter="{x:Static vm:LibrarySection.Favourites}"
+                  AutomationProperties.Name="{x:Static r:Strings.Favourites}">
+            <StackPanel>
+              <Path Classes="icon" Data="M 8 1.8 L 9.9 5.7 L 14.1 6.3 L 11 9.2 L 11.8 13.4 L 8 11.4 L 4.2 13.4 L 5 9.2 L 1.9 6.3 L 6.1 5.7 Z" />
+              <TextBlock Text="{x:Static r:Strings.Favourites}" />
+            </StackPanel>
+          </Button>
+          <Button Classes="tab" Classes.selected="{Binding IsSearchOpen}" Command="{Binding OpenSearchCommand}"
+                  AutomationProperties.Name="{x:Static r:Strings.Search}">
+            <StackPanel>
+              <Path Classes="icon" Data="M 11 6.5 A 4.5 4.5 0 1 1 2 6.5 A 4.5 4.5 0 1 1 11 6.5 M 10 10 L 14 14" />
+              <TextBlock Text="{x:Static r:Strings.Search}" />
+            </StackPanel>
+          </Button>
+          <Button Classes="tab" Classes.selected="{Binding IsMoreSection}" AutomationProperties.Name="{x:Static r:Strings.More}">
+            <StackPanel>
+              <Panel>
+                <Path Classes="icon" Data="M 2.5 4 L 13.5 4 M 2.5 8 L 13.5 8 M 2.5 12 L 13.5 12" />
+                <Ellipse Classes="tab-dot" IsVisible="{Binding HasSourceProblem}" />
+              </Panel>
+              <TextBlock Text="{x:Static r:Strings.More}" />
+            </StackPanel>
+            <Button.Flyout>
+              <MenuFlyout Placement="TopEdgeAlignedRight">
+                <MenuItem Header="{Binding VrCount, StringFormat={x:Static r:Strings.VrX}}" Command="{Binding ShowSectionCommand}" CommandParameter="{x:Static vm:LibrarySection.Vr}" IsVisible="{Binding HasVr}" />
+                <MenuItem Header="{x:Static r:Strings.Explore}" Command="{Binding ShowSectionCommand}" CommandParameter="{x:Static vm:LibrarySection.Explore}" />
+                <MenuItem Header="{Binding NotInstalledCount, StringFormat={x:Static r:Strings.NotInstalledX}}" Command="{Binding ShowSectionCommand}" CommandParameter="{x:Static vm:LibrarySection.NotInstalled}" IsVisible="{Binding HasNotInstalled}" />
+                <MenuItem Header="{Binding SourcesNavName}" Command="{Binding ShowSectionCommand}" CommandParameter="{x:Static vm:LibrarySection.Sources}" />
+                <MenuItem Header="{Binding HiddenCount, StringFormat={x:Static r:Strings.HiddenX}}" Command="{Binding ShowSectionCommand}" CommandParameter="{x:Static vm:LibrarySection.Hidden}" IsVisible="{Binding HasHidden}" />
+                <MenuItem Header="{x:Static r:Strings.AddAGame}" Command="{Binding AddGameCommand}" />
+                <Separator IsVisible="{Binding TvModeEnabled}" />
+                <MenuItem Header="{x:Static r:Strings.TVMode}" InputGesture="F11" Command="{Binding ToggleTvModeCommand}" IsVisible="{Binding TvModeEnabled}" />
+                <Separator IsVisible="{Binding KeepInTray}" />
+                <MenuItem Header="{x:Static r:Strings.QuitOmnishelf}" Command="{Binding QuitCommand}" IsVisible="{Binding KeepInTray}" />
+              </MenuFlyout>
+            </Button.Flyout>
+          </Button>
+        </UniformGrid>
+      </Border>
+
+      <!-- TV mode: what the controller buttons do, in a band of its own so it never covers a tile.
+           Power and Sort on the left; Details, Play and Back on the right. -->
+      <Border DockPanel.Dock="Bottom" Classes="hints" IsVisible="{Binding IsTvMode}" AutomationProperties.AccessibilityView="Raw">
+        <Panel>
+        <!-- The TV keyboard has its own buttons: X deletes, Y adds a space, LT is Shift, Menu is Done, B closes it. -->
+        <DockPanel IsVisible="{Binding Keyboard.IsOpen}">
+          <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="40">
+            <StackPanel Orientation="Horizontal" Spacing="12"><Border Classes="pad-btn"><TextBlock Text="{x:Static r:Strings.X}" /></Border><TextBlock Text="{x:Static r:Strings.DeleteCaps}" Classes="hint-label" /></StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12"><Border Classes="pad-btn"><TextBlock Text="{x:Static r:Strings.Y}" /></Border><TextBlock Text="{x:Static r:Strings.SpaceCaps}" Classes="hint-label" /></StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12"><Border Classes="pad-key" VerticalAlignment="Center"><TextBlock Text="{x:Static r:Strings.LT}" /></Border><TextBlock Text="{x:Static r:Strings.ShiftCaps}" Classes="hint-label" /></StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12"><Border Classes="pad-key" VerticalAlignment="Center"><TextBlock Text="{x:Static r:Strings.MENU}" /></Border><TextBlock Text="{x:Static r:Strings.DoneCaps}" Classes="hint-label" /></StackPanel>
+          </StackPanel>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="40" HorizontalAlignment="Right">
+            <StackPanel Orientation="Horizontal" Spacing="12"><Border Classes="pad-btn a"><TextBlock Text="{x:Static r:Strings.A}" /></Border><TextBlock Text="{x:Static r:Strings.TypeCaps}" Classes="hint-label" /></StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12"><Border Classes="pad-btn"><TextBlock Text="{x:Static r:Strings.B}" /></Border><TextBlock Text="{x:Static r:Strings.CloseKeyboardCaps}" Classes="hint-label" /></StackPanel>
+          </StackPanel>
+        </DockPanel>
+        <DockPanel IsVisible="{Binding !Keyboard.IsOpen}" Classes.covered="{Binding IsTvPanelOpen}">
+          <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="40">
+            <StackPanel Orientation="Horizontal" Spacing="12"><Border Classes="pad-key" VerticalAlignment="Center"><TextBlock Text="{x:Static r:Strings.MENU}" /></Border><TextBlock Text="{x:Static r:Strings.QuickSettingsCaps}" Classes="hint-label" /></StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding ShowGames}"><Border Classes="pad-btn"><TextBlock Text="{x:Static r:Strings.Y}" /></Border><TextBlock Text="{x:Static r:Strings.SORT}" Classes="hint-label" /></StackPanel>
+          </StackPanel>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="40">
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsExploreControlFocused}"><Border Classes="pad-btn a"><TextBlock Text="{x:Static r:Strings.A}" /></Border><TextBlock Text="{x:Static r:Strings.SelectCaps}" Classes="hint-label" /></StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsLibraryGenreFocused}"><Border Classes="pad-btn a"><TextBlock Text="{x:Static r:Strings.A}" /></Border><TextBlock Text="{x:Static r:Strings.FilterCaps}" Classes="hint-label" /></StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding ShowOrderHint}"><Border Classes="pad-btn"><TextBlock Text="{x:Static r:Strings.Y}" /></Border><TextBlock Text="{Binding OrderHint}" Classes="hint-label" /></StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsSignInTipFocused}"><Border Classes="pad-btn"><TextBlock Text="{x:Static r:Strings.X}" /></Border><TextBlock Text="{x:Static r:Strings.HideTipCaps}" Classes="hint-label" /></StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsSuggestionFocused}"><Border Classes="pad-btn"><TextBlock Text="{x:Static r:Strings.Y}" /></Border><TextBlock Text="{x:Static r:Strings.IOwnThisCaps}" Classes="hint-label" /></StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsSuggestionFocused}"><Border Classes="pad-btn"><TextBlock Text="{x:Static r:Strings.X}" /></Border><TextBlock Text="{x:Static r:Strings.NotInterestedCaps}" Classes="hint-label" /></StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding ShowPlayHints}"><Border Classes="pad-key" VerticalAlignment="Center"><TextBlock Text="{x:Static r:Strings.VIEW}" /></Border><TextBlock Text="{x:Static r:Strings.DetailsCaps}" Classes="hint-label" /></StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding ShowPlayHints}"><Border Classes="pad-btn a"><TextBlock Text="{x:Static r:Strings.A}" /></Border><TextBlock Text="{Binding PlayHintLabel}" Classes="hint-label" /></StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsTvSettingsTab}"><Border Classes="pad-btn wide"><TextBlock Text="◂ ▸" /></Border><TextBlock Text="{x:Static r:Strings.ChangeCaps}" Classes="hint-label" /></StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsTvSettingsTab}"><Border Classes="pad-btn a"><TextBlock Text="{x:Static r:Strings.A}" /></Border><TextBlock Text="{x:Static r:Strings.SelectCaps}" Classes="hint-label" /></StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12"><Border Classes="pad-btn"><TextBlock Text="{x:Static r:Strings.B}" /></Border><TextBlock Text="{x:Static r:Strings.BACK}" Classes="hint-label" /></StackPanel>
+          </StackPanel>
+          <!-- Bigger sizes drop it (it would be cut off); it stays in Settings, Updates. -->
+          <Panel Classes="hint-update">
+            <TextBlock Text="{Binding UpdateNotice}" IsVisible="{Binding HasUpdateNotice}" Classes="muted caption" Margin="24,0"
+                       HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+          </Panel>
+        </DockPanel>
+        </Panel>
+      </Border>
+
+      <v:TvKeyboard DockPanel.Dock="Bottom" x:Name="TvKeyboardPanel" DataContext="{Binding Keyboard}"
+                    IsVisible="{Binding #Root.((vm:LibraryViewModel)DataContext).Keyboard.IsOpen, FallbackValue=False}" />
+
+      <Border DockPanel.Dock="Top" Classes="notice" IsVisible="{Binding HasStoreNotice}">
+        <TextBlock Text="{Binding StoreNotice}" TextWrapping="Wrap" />
+      </Border>
+
+      <Panel>
+        <ScrollViewer Classes="page" x:Name="LibraryScroll" XYFocus.NavigationModes="Keyboard" IsEnabled="{Binding !Overlay.IsVisible}">
+          <ScrollViewer.IsVisible>
+            <MultiBinding Converter="{x:Static BoolConverters.And}">
+              <Binding Path="!IsDetailOpen" FallbackValue="True" />
+              <Binding Path="ShowGames" FallbackValue="True" />
+            </MultiBinding>
+          </ScrollViewer.IsVisible>
+          <StackPanel>
+            <!-- The shelf: the most recent game as a 16:9 featured tile, then 2:3 covers; the current cover grows
+                 and its title shows under the ledge. On the desktop it sits in a dark band with the current
+                 game's art behind it; on TV Home that art is behind the whole screen instead. Dark in both themes. -->
+            <ThemeVariantScope RequestedThemeVariant="Dark" IsVisible="{Binding ShowShelf}">
+              <Panel Classes="shelf-band">
+                <TransitioningContentControl Classes="shelf-backdrop" x:Name="ShelfBackdrop" Content="{Binding ShelfFocus}" ContentTemplate="{StaticResource ShelfBackdrop}" />
+                <Border Classes="shelf-fade" />
+                <ScrollViewer Classes="shelf-scroll" x:Name="ShelfScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+                  <Panel x:Name="ShelfContent">
+                    <Border Classes="shelf-ledge" />
+                    <StackPanel Orientation="Horizontal">
+                      <ContentControl Classes="shelf-featured-slot" Content="{Binding ShelfFeatured}" ContentTemplate="{StaticResource ShelfFeaturedTile}" IsVisible="{Binding HasShelfFeatured}" />
+                      <ItemsControl ItemsSource="{Binding ShelfCovers}" ItemTemplate="{StaticResource ShelfCover}" AutomationProperties.Name="{x:Static r:Strings.YourShelf}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate>
+                            <v:ShelfPanel FocusItem="{Binding $parent[ItemsControl].((vm:LibraryViewModel)DataContext).ShelfFocus}" />
+                          </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                      </ItemsControl>
+                    </StackPanel>
+                  </Panel>
+                </ScrollViewer>
+              </Panel>
+            </ThemeVariantScope>
+
+            <!-- TV Home: the sign-in tip under the shelf. It takes focus; X hides it for good. -->
+            <Border Classes="signin-tip tv-signin-tip" Focusable="True" IsVisible="{Binding ShowTvSignInTip, FallbackValue=False}"
+                    AutomationProperties.Name="{x:Static r:Strings.SomeOfYourGamesMayBeMissing}" AutomationProperties.HelpText="{x:Static r:Strings.TvSignInTipText}">
+              <StackPanel Spacing="4">
+                <TextBlock Text="{x:Static r:Strings.SomeOfYourGamesMayBeMissing}" FontWeight="SemiBold" TextWrapping="Wrap" Classes="tv-tip-title" />
+                <TextBlock Text="{x:Static r:Strings.TvSignInTipText}" Classes="muted tv-tip-text" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+
+            <!-- TV Home: Recently added, under the shelf. -->
+            <StackPanel Classes="recent-strip">
+              <StackPanel.IsVisible>
+                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                  <Binding Path="IsTvHome" FallbackValue="False" />
+                  <Binding Path="HasRecentlyAdded" FallbackValue="False" />
+                </MultiBinding>
+              </StackPanel.IsVisible>
+              <TextBlock Text="{x:Static r:Strings.RecentlyAddedCaps}" Classes="shelf-section" />
+              <ItemsControl ItemsSource="{Binding RecentlyAdded}" ItemTemplate="{StaticResource RecentCard}" AutomationProperties.Name="{x:Static r:Strings.RecentlyAdded}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <UniformGrid Columns="3" Rows="1" ColumnSpacing="16" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+              </ItemsControl>
+            </StackPanel>
+
+            <!-- TV Home: Apps. Steam Big Picture and SteamVR; Omnishelf comes back when either closes. -->
+            <StackPanel Classes="apps-strip" IsVisible="{Binding ShowAppsRow, FallbackValue=False}">
+              <TextBlock Text="{x:Static r:Strings.AppsCaps}" Classes="shelf-section" />
+              <StackPanel Orientation="Horizontal" Spacing="16" AutomationProperties.Name="{x:Static r:Strings.Apps}">
+                <Button Classes="cover app-card" Command="{Binding OpenBigPictureCommand}"
+                        AutomationProperties.Name="{Binding Source={x:Static r:Strings.SteamBigPicture}, StringFormat={x:Static r:Strings.XBackHereWhenYouCloseIt}}">
+                  <Border Classes="recent-card-body">
+                    <DockPanel>
+                      <Border Classes="app-icon">
+                        <Path Classes="app-mark" Data="M 1.5 2.5 L 14.5 2.5 L 14.5 11 L 1.5 11 Z M 5.5 14 L 10.5 14 M 8 11 L 8 14" />
+                      </Border>
+                      <StackPanel VerticalAlignment="Center" Spacing="2">
+                        <TextBlock Classes="recent-title" Text="{x:Static r:Strings.SteamBigPicture}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="muted recent-caption" Text="{x:Static r:Strings.BackHereWhenYouCloseIt}" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                    </DockPanel>
+                  </Border>
+                </Button>
+                <Button Classes="cover app-card" Command="{Binding StartSteamVrCommand}" IsVisible="{Binding HasSteamVr}"
+                        AutomationProperties.Name="{Binding Source={x:Static r:Strings.SteamVr}, StringFormat={x:Static r:Strings.XBackHereWhenYouCloseIt}}">
+                  <Border Classes="recent-card-body">
+                    <DockPanel>
+                      <Border Classes="app-icon">
+                        <Path Classes="app-mark" Data="M 1.5 5.2 C 1.5 4.3 2.2 3.6 3.1 3.6 L 12.9 3.6 C 13.8 3.6 14.5 4.3 14.5 5.2 L 14.5 9.6 C 14.5 10.5 13.8 11.2 12.9 11.2 L 10.6 11.2 L 9.4 9.6 C 8.7 8.7 7.3 8.7 6.6 9.6 L 5.4 11.2 L 3.1 11.2 C 2.2 11.2 1.5 10.5 1.5 9.6 Z" />
+                      </Border>
+                      <StackPanel VerticalAlignment="Center" Spacing="2">
+                        <TextBlock Classes="recent-title" Text="{x:Static r:Strings.SteamVr}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="muted recent-caption" Text="{x:Static r:Strings.ForYourHeadset}" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                    </DockPanel>
+                  </Border>
+                </Button>
+              </StackPanel>
+            </StackPanel>
+
+            <!-- Scanning: placeholder tiles the size of real covers, so nothing jumps when games arrive. -->
+            <StackPanel IsVisible="{Binding ShowSkeleton, FallbackValue=False}">
+              <!-- A shelf's shape too (a wide featured tile, covers, the ledge), so the page reads as the library loading. -->
+              <StackPanel Classes="shelf-skeleton" IsVisible="{Binding !IsSearching}">
+                <StackPanel Orientation="Horizontal" Spacing="10" ClipToBounds="True">
+                  <Border Classes="skeleton shelf-featured-skeleton" />
+                  <Border Classes="skeleton shelf-cover-skeleton" />
+                  <Border Classes="skeleton shelf-cover-skeleton" />
+                  <Border Classes="skeleton shelf-cover-skeleton" />
+                  <Border Classes="skeleton shelf-cover-skeleton" />
+                  <Border Classes="skeleton shelf-cover-skeleton" />
+                </StackPanel>
+                <Border Classes="shelf-skeleton-ledge" />
+              </StackPanel>
+              <TextBlock Text="{x:Static r:Strings.AllGames}" Classes="section" />
+              <ItemsControl ItemsSource="{Binding Skeletons}" AutomationProperties.Name="{x:Static r:Strings.LookingForGamesHeading}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <v:CoverGrid Classes="wall" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border Classes="skeleton" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+
+            <!-- Nothing found: say so, and show what each launcher reported, with Rescan. -->
+            <StackPanel IsVisible="{Binding IsEmpty, FallbackValue=False}" Spacing="12" MaxWidth="560" HorizontalAlignment="Left" Margin="0,48,0,0">
+              <TextBlock Text="{x:Static r:Strings.NoGamesFound}" Classes="page-title" />
+              <TextBlock TextWrapping="Wrap"
+                         Text="{x:Static r:Strings.OmnishelfLooksForInstalledGamesInSteam}" />
+              <ItemsControl ItemsSource="{Binding Sources}" ItemTemplate="{StaticResource SourceRow}" AutomationProperties.Name="{x:Static r:Strings.WhatEachLauncherReported}" />
+              <Button Content="{x:Static r:Strings.Rescan}" Classes="accent primary" Command="{Binding RefreshCommand}" HorizontalAlignment="Left" />
+            </StackPanel>
+
+            <StackPanel IsVisible="{Binding ShowWallNow, FallbackValue=True}">
+              <!-- Optional store sign-in, made easy to find: shows while a sign-in store
+                   is on this PC and nothing is imported; × hides it for good. Secondary button, no accent fill. -->
+              <Border Classes="signin-tip" IsVisible="{Binding ShowSignInTip}">
+                <Grid Classes="signin-tip-grid" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto">
+                  <ItemsControl Classes="signin-badges" ItemsSource="{Binding SignInTipBadges}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal" Spacing="6" />
+                      </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="x:String">
+                        <Border Classes="store-mark"><TextBlock Text="{Binding}" /></Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <StackPanel Grid.Column="1" Classes="signin-tip-text" Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="{x:Static r:Strings.SomeOfYourGamesMayBeMissing}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding SignInTipText}" Classes="muted" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <StackPanel Classes="signin-tip-buttons" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button Content="{x:Static r:Strings.SignInToStoresEllipsis}" Command="{Binding OpenStoreAccountsCommand}" />
+                    <Button Classes="icon" Command="{Binding HideSignInTipCommand}" AutomationProperties.Name="{x:Static r:Strings.HideThisTip}" ToolTip.Tip="{x:Static r:Strings.HideThisTip}">
+                      <Path Classes="icon close-mark" Data="M 3 3 L 11 11 M 11 3 L 3 11" />
+                    </Button>
+                  </StackPanel>
+                </Grid>
+              </Border>
+              <!-- VR: what the section is, and Start SteamVR when it's installed. -->
+              <Grid Classes="vr-header" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" IsVisible="{Binding ShowVrHeader}">
+                <TextBlock Text="{x:Static r:Strings.VrGamesNote}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <Button Classes="start-steamvr" IsVisible="{Binding HasSteamVr}" Command="{Binding StartSteamVrCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Path Classes="vr-mark" Data="M 1.5 5.2 C 1.5 4.3 2.2 3.6 3.1 3.6 L 12.9 3.6 C 13.8 3.6 14.5 4.3 14.5 5.2 L 14.5 9.6 C 14.5 10.5 13.8 11.2 12.9 11.2 L 10.6 11.2 L 9.4 9.6 C 8.7 8.7 7.3 8.7 6.6 9.6 L 5.4 11.2 L 3.1 11.2 C 2.2 11.2 1.5 10.5 1.5 9.6 Z" />
+                    <TextBlock Text="{x:Static r:Strings.StartSteamVr}" />
+                  </StackPanel>
+                </Button>
+              </Grid>
+              <!-- "All games · 37", with the launcher filter beside it (under it when narrow). -->
+              <Grid Classes="wall-heading" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
+                <TextBlock Text="{Binding WallHeading}" Classes="section" VerticalAlignment="Center" Margin="0,0,24,0" />
+                <ListBox Classes="chips wall-chips" ItemsSource="{Binding Filters}" SelectedItem="{Binding SelectedFilter}" IsVisible="{Binding ShowFilters}"
+                         AutomationProperties.Name="{x:Static r:Strings.ShowGamesFrom}">
+                  <ListBox.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <WrapPanel />
+                    </ItemsPanelTemplate>
+                  </ListBox.ItemsPanel>
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:LauncherFilterViewModel">
+                      <StackPanel Orientation="Horizontal" Spacing="6" AutomationProperties.Name="{Binding AccessibleName}">
+                        <TextBlock Text="{Binding Label}" />
+                        <TextBlock Text="{Binding Count}" Classes="muted" IsVisible="{Binding HasCount}" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </Grid>
+              <!-- Genres (IGDB, from Explore's game info): its own row under the heading, AND-ed with the launcher chips. -->
+              <StackPanel Classes="library-genres" IsVisible="{Binding ShowLibraryGenres}">
+                <ItemsControl ItemsSource="{Binding LibraryGenreChips}" Classes="genre-chips" AutomationProperties.Name="{x:Static r:Strings.GenreFilterName}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:LibraryGenreChipViewModel">
+                      <Button Classes="genre-chip library-genre" Classes.selected="{Binding IsSelected}" Classes.more="{Binding IsMore}"
+                              AutomationProperties.Name="{Binding AccessibleName}"
+                              Command="{Binding #Root.((vm:LibraryViewModel)DataContext).SelectLibraryGenreCommand}" CommandParameter="{Binding}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <TextBlock Text="{Binding Label}" />
+                          <TextBlock Text="{Binding Count}" Classes="muted" IsVisible="{Binding HasCount}" />
+                        </StackPanel>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding LibraryGenresMissing}" IsVisible="{Binding HasLibraryGenresMissing}" Classes="muted caption" TextWrapping="Wrap" />
+              </StackPanel>
+              <Grid Classes="library-genres-off" ColumnDefinitions="*,Auto" IsVisible="{Binding ShowLibraryGenresOff}">
+                <TextBlock Text="{x:Static r:Strings.TurnOnCoverArtToFilterByGenre}" Classes="muted caption" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Classes="link" Command="{Binding OpenPrivacySettingsCommand}" AutomationProperties.Name="{x:Static r:Strings.OpenPrivacySettings}">
+                  <TextBlock Text="{x:Static r:Strings.OpenPrivacySettings}" />
+                </Button>
+              </Grid>
+              <!-- Not installed, one store's chip on, that store not imported: what signing in would add. -->
+              <Border Classes="signin-line" IsVisible="{Binding ShowNotInstalledSignIn}">
+                <Grid ColumnDefinitions="*,Auto" Classes="signin-line-grid">
+                  <TextBlock Text="{Binding NotInstalledSignInText}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
+                  <Button Grid.Column="1" Classes="link signin-link" Command="{Binding SignInToStoreCommand}" CommandParameter="{Binding NotInstalledSignInStore}"
+                          AutomationProperties.Name="{Binding NotInstalledSignInLink}">
+                    <TextBlock Text="{Binding NotInstalledSignInLink}" />
+                  </Button>
+                </Grid>
+              </Border>
+              <TextBlock Text="{Binding SearchText, StringFormat={x:Static r:Strings.NoGamesMatchX}}" IsVisible="{Binding NoMatches}" Classes="muted" />
+              <TextBlock Text="{Binding SectionEmptyText}" IsVisible="{Binding HasSectionEmptyText}" Classes="muted" TextWrapping="Wrap" />
+              <StackPanel IsVisible="{Binding HasLibraryGenreEmpty}" Spacing="12" HorizontalAlignment="Left">
+                <TextBlock Text="{Binding LibraryGenreEmpty}" Classes="muted" TextWrapping="Wrap" />
+                <Button Content="{x:Static r:Strings.ClearFilters}" Classes="library-genre" HorizontalAlignment="Left" Command="{Binding ClearLibraryFiltersCommand}" />
+              </StackPanel>
+              <ItemsControl ItemsSource="{Binding AllGames}" ItemTemplate="{StaticResource CoverTile}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <v:CoverGrid Classes="wall" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+              </ItemsControl>
+
+              <!-- Searching: games owned but not installed, after the installed ones. -->
+              <TextBlock Text="{Binding MoreHeading}" Classes="section" IsVisible="{Binding HasMoreGames}" Margin="0,24,0,12" />
+              <ItemsControl ItemsSource="{Binding MoreGames}" ItemTemplate="{StaticResource CoverTile}" IsVisible="{Binding HasMoreGames}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <v:CoverGrid Classes="wall" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+              </ItemsControl>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+
+        <!-- Settings: five groups. Desktop: the group list on the left, the open group on the right.
+             Below 720 px: the list first, then one group at a time with a back button. -->
+        <DockPanel IsEnabled="{Binding !Overlay.IsVisible}">
+          <DockPanel.IsVisible>
+            <MultiBinding Converter="{x:Static BoolConverters.And}">
+              <Binding Path="!IsDetailOpen" FallbackValue="True" />
+              <Binding Path="ShowSourcesPage" FallbackValue="False" />
+            </MultiBinding>
+          </DockPanel.IsVisible>
+          <!-- Pinned above the group. Below 720 px it gets a bottom rule once the group scrolls (code-behind). -->
+          <Border Name="SettingsHead" DockPanel.Dock="Top" Classes="settings-head">
+            <TextBlock Text="{Binding SourcesSummary}" Classes="muted settings-count" />
+          </Border>
+          <!-- One tab stop: Up and Down move through it (code-behind), Tab goes on into the group. -->
+          <Border Name="SettingsList" Classes="settings-list" IsVisible="{Binding ShowSettingsList}">
+            <StackPanel Name="SettingsRows" KeyboardNavigation.TabNavigation="Once" AutomationProperties.Name="{x:Static r:Strings.SettingsGroupsName}">
+              <Button Classes="nav settings-row" Classes.selected="{Binding IsLibraryGroup}" Command="{Binding OpenSettingsGroupCommand}" CommandParameter="{x:Static vm:SettingsGroup.Library}"
+                      AutomationProperties.Name="{x:Static r:Strings.Library}">
+                <DockPanel>
+                  <Path Classes="icon settings-chevron" DockPanel.Dock="Right" Data="M 6 3 L 11 8 L 6 13" />
+                  <StackPanel Spacing="1">
+                    <TextBlock Classes="settings-row-name" Text="{x:Static r:Strings.Library}" />
+                    <TextBlock Classes="settings-row-summary" Text="{x:Static vm:LibraryViewModel.LibraryGroupSummary}" />
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+              <Button Classes="nav settings-row" Classes.selected="{Binding IsLaunchersGroup}" Command="{Binding OpenSettingsGroupCommand}" CommandParameter="{x:Static vm:SettingsGroup.Launchers}"
+                      AutomationProperties.Name="{x:Static r:Strings.LaunchersAndAccounts}">
+                <DockPanel>
+                  <Path Classes="icon settings-chevron" DockPanel.Dock="Right" Data="M 6 3 L 11 8 L 6 13" />
+                  <StackPanel Spacing="1">
+                    <TextBlock Classes="settings-row-name" Text="{x:Static r:Strings.LaunchersAndAccounts}" />
+                    <TextBlock Classes="settings-row-summary" Text="{Binding LaunchersGroupSummary}" />
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+              <Button Classes="nav settings-row" Classes.selected="{Binding IsDisplayGroup}" Command="{Binding OpenSettingsGroupCommand}" CommandParameter="{x:Static vm:SettingsGroup.Display}"
+                      AutomationProperties.Name="{x:Static r:Strings.DisplayAndStartup}">
+                <DockPanel>
+                  <Path Classes="icon settings-chevron" DockPanel.Dock="Right" Data="M 6 3 L 11 8 L 6 13" />
+                  <StackPanel Spacing="1">
+                    <TextBlock Classes="settings-row-name" Text="{x:Static r:Strings.DisplayAndStartup}" />
+                    <TextBlock Classes="settings-row-summary" Text="{x:Static vm:LibraryViewModel.DisplayGroupSummary}" />
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+              <Button Classes="nav settings-row" Classes.selected="{Binding IsPrivacyGroup}" Command="{Binding OpenSettingsGroupCommand}" CommandParameter="{x:Static vm:SettingsGroup.Privacy}"
+                      AutomationProperties.Name="{x:Static r:Strings.Privacy}">
+                <DockPanel>
+                  <Path Classes="icon settings-chevron" DockPanel.Dock="Right" Data="M 6 3 L 11 8 L 6 13" />
+                  <StackPanel Spacing="1">
+                    <TextBlock Classes="settings-row-name" Text="{x:Static r:Strings.Privacy}" />
+                    <TextBlock Classes="settings-row-summary" Text="{x:Static vm:LibraryViewModel.PrivacyGroupSummary}" />
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+              <Button Classes="nav settings-row" Classes.selected="{Binding IsAboutGroup}" Command="{Binding OpenSettingsGroupCommand}" CommandParameter="{x:Static vm:SettingsGroup.About}"
+                      AutomationProperties.Name="{x:Static r:Strings.UpdatesAndAbout}">
+                <DockPanel>
+                  <Path Classes="icon settings-chevron" DockPanel.Dock="Right" Data="M 6 3 L 11 8 L 6 13" />
+                  <StackPanel Spacing="1">
+                    <TextBlock Classes="settings-row-name" Text="{x:Static r:Strings.UpdatesAndAbout}" />
+                    <TextBlock Classes="settings-row-summary" Text="{x:Static vm:LibraryViewModel.AboutGroupSummary}" />
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+            </StackPanel>
+          </Border>
+
+          <ScrollViewer Name="SettingsPane" Classes="page settings-pane" IsVisible="{Binding ShowSettingsPane}">
+            <!-- The group fills the width up to 660 px, the same whatever its text says. -->
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1000*" MaxWidth="660" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+            <StackPanel Classes="settings-pane" Spacing="16">
+              <Button Classes="settings-back" Command="{Binding BackToSettingsListCommand}" IsVisible="{Binding ShowSettingsBack}"
+                      AutomationProperties.Name="{x:Static r:Strings.BackToSettingsName}">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <Path Classes="icon" Data="M 10 3 L 5 8 L 10 13" />
+                  <TextBlock Text="{x:Static r:Strings.BackToSettings}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+
+              <!-- Library -->
+              <StackPanel Spacing="16" IsVisible="{Binding IsLibraryGroup}">
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="settings-h2" Text="{x:Static r:Strings.Library}" />
+                  <TextBlock Classes="muted settings-lead" Text="{x:Static r:Strings.SettingsLibraryLead}" />
+                </StackPanel>
+                <Border Classes="settings-kicker"><TextBlock Text="{x:Static r:Strings.KickerWhatShows}" /></Border>
+                <StackPanel Spacing="4">
+                  <CheckBox IsChecked="{Binding ShowOwnedGames}" Content="{x:Static r:Strings.ShowGamesIOwnButHaventInstalled}" />
+                  <TextBlock Classes="muted explain under-check" TextWrapping="Wrap" Text="{x:Static r:Strings.FromFilesTheLaunchersKeepOnThis}" />
+                </StackPanel>
+                <StackPanel Spacing="4">
+                  <CheckBox IsChecked="{Binding MergeDuplicates}" Content="{x:Static r:Strings.ShowAGameOnceWhenSeveralLaunchers}" />
+                  <TextBlock Classes="muted explain under-check" TextWrapping="Wrap" Text="{x:Static r:Strings.GamesWithTheSameTitleAreCombined}" />
+                </StackPanel>
+                <DockPanel IsVisible="{Binding HasHidden}">
+                  <Button DockPanel.Dock="Right" Content="{x:Static r:Strings.ShowHiddenGames}" Command="{Binding ShowSectionCommand}" CommandParameter="{x:Static vm:LibrarySection.Hidden}"
+                          AutomationProperties.Name="{Binding HiddenGamesText, StringFormat={x:Static r:Strings.XShowHiddenGames}}" />
+                  <TextBlock Text="{Binding HiddenGamesText}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,16,0" />
+                </DockPanel>
+                <StackPanel Spacing="12">
+                  <StackPanel.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                      <Binding Path="HasDismissed" />
+                      <Binding Path="HasMarkedOwned" />
+                    </MultiBinding>
+                  </StackPanel.IsVisible>
+                  <Border Classes="settings-kicker"><TextBlock Text="{x:Static r:Strings.KickerExplore}" /></Border>
+                  <!-- Games hidden from Explore with Not interested, all brought back at once. -->
+                  <DockPanel IsVisible="{Binding HasDismissed}">
+                    <Button DockPanel.Dock="Right" Content="{x:Static r:Strings.ShowThemInExploreAgain}" Command="{Binding BringBackDismissedCommand}"
+                            AutomationProperties.Name="{Binding DismissedText, StringFormat={x:Static r:Strings.XShowThemInExploreAgain}}" />
+                    <TextBlock Text="{Binding DismissedText}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,16,0" />
+                  </DockPanel>
+                  <!-- Games marked I own this on an Explore card, all unmarked at once. -->
+                  <DockPanel IsVisible="{Binding HasMarkedOwned}">
+                    <Button DockPanel.Dock="Right" Content="{x:Static r:Strings.UnmarkThem}" Command="{Binding UnmarkOwnedCommand}"
+                            AutomationProperties.Name="{Binding MarkedOwnedText, StringFormat={x:Static r:Strings.XUnmarkThem}}" />
+                    <TextBlock Text="{Binding MarkedOwnedText}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,16,0" />
+                  </DockPanel>
+                </StackPanel>
+                <Border Classes="settings-kicker"><TextBlock Text="{x:Static r:Strings.KickerBackUpOrMove}" /></Border>
+                <StackPanel Spacing="8">
+                  <TextBlock Classes="muted explain" TextWrapping="Wrap" Text="{x:Static r:Strings.SavesTheseSettingsAndYourFavouritesHidden}" />
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Content="{x:Static r:Strings.ExportSettingsButton}" Command="{Binding ExportSettingsCommand}" />
+                    <Button Content="{x:Static r:Strings.ImportSettingsButton}" Command="{Binding ImportSettingsCommand}" />
+                  </StackPanel>
+                  <TextBlock Text="{Binding BackupNote}" IsVisible="{Binding HasBackupNote}" Classes="muted explain" TextWrapping="Wrap" />
+                </StackPanel>
+              </StackPanel>
+
+              <!-- Launchers and accounts -->
+              <StackPanel Spacing="16" IsVisible="{Binding IsLaunchersGroup}">
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="settings-h2" Text="{x:Static r:Strings.LaunchersAndAccounts}" />
+                  <TextBlock Classes="muted settings-lead" Text="{x:Static r:Strings.SettingsLaunchersLead}" />
+                </StackPanel>
+                <Border Classes="settings-kicker"><TextBlock Text="{x:Static r:Strings.KickerLaunchersOnThisPc}" /></Border>
+                <TextBlock Classes="muted explain" TextWrapping="Wrap" Text="{x:Static r:Strings.TurnALauncherOffAndOmnishelfStops}" />
+                <ItemsControl ItemsSource="{Binding Sources}" ItemTemplate="{StaticResource SourceRowWithSwitch}" Classes="sources-full" HorizontalAlignment="Stretch" AutomationProperties.Name="{x:Static r:Strings.WhatEachLauncherReported}" />
+                <Button Command="{Binding RefreshCommand}" HorizontalAlignment="Left" AutomationProperties.Name="{x:Static r:Strings.Rescan}">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Path Classes="icon" Data="M 13.5 8 A 5.5 5.5 0 1 1 11.9 4.1 M 13.5 1.8 L 13.5 5.2 L 10.1 5.2" />
+                    <TextBlock Text="{x:Static r:Strings.Rescan}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <!-- Optional store sign-in: off until the user signs in to a store. Import once; nothing signs in by itself. -->
+                <Border Classes="settings-kicker" x:Name="StoreAccountsKicker"><TextBlock Text="{x:Static r:Strings.KickerStoreAccounts}" /></Border>
+                <TextBlock Classes="muted explain" TextWrapping="Wrap" Text="{x:Static r:Strings.OptionalSignInExplain}" />
+                <TextBlock Text="{Binding NewAccountGamesText}" IsVisible="{Binding HasNewAccountGames}" TextWrapping="Wrap" />
+                <ItemsControl ItemsSource="{Binding Accounts}" HorizontalAlignment="Stretch" AutomationProperties.Name="{x:Static r:Strings.Accounts}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:AccountRowViewModel">
+                      <!-- The store name anchors the row; status and notes sit under it in body or text2. Narrow windows
+                           move the buttons under the text instead of squeezing it. -->
+                      <Border BorderBrush="{DynamicResource Divider}" BorderThickness="0,0,0,1" Padding="0,0,0,14" Margin="0,0,0,14">
+                      <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" Classes="account-row">
+                        <StackPanel Spacing="2">
+                          <!-- Preview: this store's sign-in hasn't imported on a real PC yet. -->
+                          <StackPanel Orientation="Horizontal" Spacing="8" AutomationProperties.Name="{Binding RowName}">
+                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <Border Classes="tag signin-preview" IsVisible="{Binding IsPreview}" VerticalAlignment="Center">
+                              <TextBlock Text="{x:Static r:Strings.Preview}" />
+                            </Border>
+                          </StackPanel>
+                          <TextBlock Text="{Binding Status}" Classes="muted explain" TextWrapping="Wrap" />
+                          <TextBlock Text="{Binding NewGamesText}" IsVisible="{Binding HasNewGames}" Classes="explain" TextWrapping="Wrap" />
+                          <!-- A failure: text2 with a neutral warning mark, never red (the update check and launch overlay do the same). -->
+                          <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasError}">
+                            <Path Data="M 7 1 L 13 12 L 1 12 Z M 7 5 L 7 8.5 M 7 10 L 7 10.6" Stroke="{DynamicResource TextSecondary}" StrokeThickness="1.3"
+                                  VerticalAlignment="Top" Margin="0,3,0,0" AutomationProperties.AccessibilityView="Raw" />
+                            <TextBlock Text="{Binding Error}" Classes="muted explain" TextWrapping="Wrap" MaxWidth="420" />
+                          </StackPanel>
+                          <TextBlock Text="{Binding WhatItGives}" Classes="muted explain" TextWrapping="Wrap" />
+                          <TextBlock Text="{x:Static r:Strings.PreviewSignInExplain}" IsVisible="{Binding IsPreview}" Classes="muted explain" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Top" Classes="account-buttons">
+                          <Button Content="{x:Static r:Strings.Forget}" IsVisible="{Binding IsImported}"
+                                  Command="{Binding #Root.((vm:LibraryViewModel)DataContext).ForgetStoreImportCommand}" CommandParameter="{Binding}"
+                                  AutomationProperties.Name="{Binding ForgetName}" />
+                          <Button Content="{Binding SignInLabel}" IsEnabled="{Binding CanSignIn}"
+                                  Command="{Binding #Root.((vm:LibraryViewModel)DataContext).SignInToStoreCommand}" CommandParameter="{Binding}"
+                                  AutomationProperties.Name="{Binding SignInName}" />
+                        </StackPanel>
+                      </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Border Classes="settings-kicker"><TextBlock Text="{x:Static r:Strings.KickerTroubleshooting}" /></Border>
+                <DockPanel>
+                  <Button Name="CreateReportButton" DockPanel.Dock="Right" VerticalAlignment="Top" Content="{x:Static r:Strings.CreateDetectionReportButton}" Command="{Binding CreateReportCommand}" />
+                  <TextBlock Classes="muted explain" TextWrapping="Wrap" Margin="0,0,16,0" Text="{x:Static r:Strings.ListsEachLauncherAndTheGamesFound}" />
+                </DockPanel>
+                <DockPanel IsVisible="{Binding HasReportNote}">
+                  <Button Name="ShowReportFolderButton" DockPanel.Dock="Right" VerticalAlignment="Top" Content="{x:Static r:Strings.ShowInFolder}" Command="{Binding ShowReportFolderCommand}"
+                          IsVisible="{Binding CanShowReportFolder}" />
+                  <TextBlock Text="{Binding ReportNote}" Classes="muted explain" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,16,0" />
+                </DockPanel>
+                <DockPanel>
+                  <Button Name="ReportProblemButton" DockPanel.Dock="Right" VerticalAlignment="Top" Content="{x:Static r:Strings.ReportAProblemButton}" Command="{Binding ReportProblemCommand}" />
+                  <TextBlock Classes="muted explain" TextWrapping="Wrap" Margin="0,0,16,0" Text="{x:Static r:Strings.ReportAProblemExplain}" />
+                </DockPanel>
+              </StackPanel>
+
+              <!-- Display and startup -->
+              <StackPanel Spacing="16" IsVisible="{Binding IsDisplayGroup}">
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="settings-h2" Text="{x:Static r:Strings.DisplayAndStartup}" />
+                  <TextBlock Classes="muted settings-lead" Text="{x:Static r:Strings.SettingsDisplayLead}" />
+                </StackPanel>
+                <Border Classes="settings-kicker"><TextBlock Text="{x:Static r:Strings.KickerTheme}" /></Border>
+                <StackPanel Spacing="8">
+                  <!-- A square segmented control: three buttons in one frame, the chosen one raised. -->
+                  <Border Classes="segmented" HorizontalAlignment="Left" AutomationProperties.Name="{x:Static r:Strings.ThemeName}">
+                    <StackPanel Orientation="Horizontal">
+                      <Button Classes="segment" Classes.selected="{Binding IsSystemTheme}" Content="{x:Static r:Strings.ThemeMatchWindows}" Command="{Binding SetThemeCommand}" CommandParameter="{x:Static vm:ThemeChoice.System}" />
+                      <Button Classes="segment" Classes.selected="{Binding IsLightTheme}" Content="{x:Static r:Strings.ThemeLight}" Command="{Binding SetThemeCommand}" CommandParameter="{x:Static vm:ThemeChoice.Light}" />
+                      <Button Classes="segment" Classes.selected="{Binding IsDarkTheme}" Content="{x:Static r:Strings.ThemeDark}" Command="{Binding SetThemeCommand}" CommandParameter="{x:Static vm:ThemeChoice.Dark}" />
+                    </StackPanel>
+                  </Border>
+                  <TextBlock Classes="muted explain" TextWrapping="Wrap" Text="{x:Static r:Strings.ThemeExplain}" />
+                </StackPanel>
+                <Border Classes="settings-kicker"><TextBlock Text="{x:Static r:Strings.KickerAccessibility}" /></Border>
+                <StackPanel Spacing="4">
+                  <CheckBox IsChecked="{Binding AccessibleMode}" Content="{x:Static r:Strings.AccessibleModeCheck}" />
+                  <TextBlock Classes="muted explain under-check" TextWrapping="Wrap" Text="{x:Static r:Strings.AccessibleModeExplain}" />
+                  <!-- The parts of the mode, usable while it's on (indented like Start in TV mode). -->
+                  <StackPanel Spacing="12" Margin="32,8,0,0" IsEnabled="{Binding AccessibleMode}">
+                    <StackPanel Spacing="6">
+                      <TextBlock Classes="settings-field-label" Text="{x:Static r:Strings.UiSizeLabel}" />
+                      <Border Classes="segmented" HorizontalAlignment="Left" AutomationProperties.Name="{x:Static r:Strings.UiSizeName}">
+                        <StackPanel Orientation="Horizontal">
+                          <Button Classes="segment" Classes.selected="{Binding IsScale100}" Content="{x:Static r:Strings.UiSize100}" Command="{Binding SetUiScaleCommand}" AutomationProperties.Name="{x:Static r:Strings.UiSize100Name}"><Button.CommandParameter><x:Int32>100</x:Int32></Button.CommandParameter></Button>
+                          <Button Classes="segment" Classes.selected="{Binding IsScale125}" Content="{x:Static r:Strings.UiSize125}" Command="{Binding SetUiScaleCommand}" AutomationProperties.Name="{x:Static r:Strings.UiSize125Name}"><Button.CommandParameter><x:Int32>125</x:Int32></Button.CommandParameter></Button>
+                          <Button Classes="segment" Classes.selected="{Binding IsScale150}" Content="{x:Static r:Strings.UiSize150}" Command="{Binding SetUiScaleCommand}" AutomationProperties.Name="{x:Static r:Strings.UiSize150Name}"><Button.CommandParameter><x:Int32>150</x:Int32></Button.CommandParameter></Button>
+                          <Button Classes="segment" Classes.selected="{Binding IsScale175}" Content="{x:Static r:Strings.UiSize175}" Command="{Binding SetUiScaleCommand}" AutomationProperties.Name="{x:Static r:Strings.UiSize175Name}"><Button.CommandParameter><x:Int32>175</x:Int32></Button.CommandParameter></Button>
+                        </StackPanel>
+                      </Border>
+                    </StackPanel>
+                    <StackPanel Spacing="4">
+                      <CheckBox IsChecked="{Binding HighContrast}" Content="{x:Static r:Strings.HighContrastCheck}" />
+                      <TextBlock Classes="muted explain under-check" TextWrapping="Wrap" Text="{x:Static r:Strings.HighContrastExplain}" />
+                    </StackPanel>
+                    <StackPanel Spacing="4">
+                      <CheckBox IsChecked="{Binding StrongFocus}" Content="{x:Static r:Strings.StrongFocusCheck}" />
+                      <TextBlock Classes="muted explain under-check" TextWrapping="Wrap" Text="{x:Static r:Strings.StrongFocusExplain}" />
+                    </StackPanel>
+                    <StackPanel Spacing="4">
+                      <CheckBox IsChecked="{Binding ReduceMotion}" Content="{x:Static r:Strings.ReduceMotionCheck}" />
+                      <TextBlock Classes="muted explain under-check" TextWrapping="Wrap" Text="{x:Static r:Strings.ReduceMotionExplain}" />
+                    </StackPanel>
+                  </StackPanel>
+                  <!-- Windows settings that apply even with the mode off: say so, so it doesn't look stuck. -->
+                  <TextBlock Classes="muted explain" Margin="0,8,0,0" TextWrapping="Wrap" Text="{x:Static r:Strings.WindowsContrastOn}" IsVisible="{Binding WindowsHighContrast}" />
+                  <TextBlock Classes="muted explain" Margin="0,8,0,0" TextWrapping="Wrap" Text="{x:Static r:Strings.WindowsMotionOff}" IsVisible="{Binding WindowsReducedMotion}" />
+                </StackPanel>
+                <Border Classes="settings-kicker"><TextBlock Text="{x:Static r:Strings.KickerTvMode}" /></Border>
+                <StackPanel Spacing="4">
+                  <CheckBox IsChecked="{Binding TvModeEnabled}" Content="{x:Static r:Strings.TryTVModePreview}" />
+                  <TextBlock Classes="muted explain under-check" TextWrapping="Wrap" Text="{x:Static r:Strings.FullScreenWithBiggerTilesForA}" />
+                </StackPanel>
+                <Border Classes="settings-kicker"><TextBlock Text="{x:Static r:Strings.KickerStartupAndClosing}" /></Border>
+                <StackPanel Spacing="4">
+                  <CheckBox IsChecked="{Binding KeepInTray}" Content="{x:Static r:Strings.KeepOmnishelfRunningInTheNotificationArea}" />
+                  <TextBlock Classes="muted explain under-check" TextWrapping="Wrap" Text="{x:Static r:Strings.ItKeepsTimingYourGamesAndNoticing}" />
+                </StackPanel>
+                <StackPanel Spacing="4" IsVisible="{Binding CanStartAtSignIn}">
+                  <CheckBox IsChecked="{Binding StartAtSignIn}" Content="{x:Static r:Strings.StartOmnishelfWhenISignInTo}" />
+                  <TextBlock Classes="muted explain under-check" TextWrapping="Wrap" Text="{Binding StartAtSignInCaption}" />
+                  <!-- TV preview: start straight into TV mode, like a console. Indented under start at sign-in, usable only when that's on. -->
+                  <StackPanel Spacing="4" Margin="32,8,0,0">
+                    <CheckBox IsChecked="{Binding StartInTvAtSignIn}" IsEnabled="{Binding CanStartInTv}" Content="{x:Static r:Strings.StartInTVModeLikeAConsole}" />
+                    <TextBlock Classes="muted explain under-check" TextWrapping="Wrap" Text="{x:Static r:Strings.OpensFullScreenInTVModeWhen}" />
+                    <!-- Greyed out: say why, so it doesn't look broken. -->
+                    <TextBlock Classes="muted explain under-check" TextWrapping="Wrap" Text="{x:Static r:Strings.StartInTvNeedsBoth}" IsVisible="{Binding !CanStartInTv}" />
+                  </StackPanel>
+                </StackPanel>
+              </StackPanel>
+
+              <!-- Privacy -->
+              <StackPanel Spacing="16" IsVisible="{Binding IsPrivacyGroup}">
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="settings-h2" Text="{x:Static r:Strings.Privacy}" />
+                  <TextBlock Classes="muted settings-lead" Text="{x:Static r:Strings.SettingsPrivacyLead}" />
+                </StackPanel>
+                <TextBlock Classes="muted explain" TextWrapping="Wrap" Text="{x:Static r:Strings.OmnishelfReadsTheFilesYourLaunchersKeep}" />
+                <HyperlinkButton Name="PrivacyPolicyLink" Classes="about-link" HorizontalAlignment="Left" Content="{x:Static r:Strings.ReadTheFullPrivacyPolicy}" NavigateUri="{x:Static vm:LibraryViewModel.PrivacyUri}" />
+                <Border Classes="settings-kicker"><TextBlock Text="{x:Static r:Strings.KickerArtAndGameInfo}" /></Border>
+                <StackPanel Spacing="4">
+                  <CheckBox IsChecked="{Binding DownloadCovers}" Content="{x:Static r:Strings.DownloadCoverArtAndGameInfo}" />
+                  <TextBlock Classes="muted explain under-check" TextWrapping="Wrap" Text="{x:Static r:Strings.CoversAndTheDescriptionScreenshotsAndDetails}" />
+                  <StackPanel Spacing="4" Margin="32,8,0,0">
+                    <!-- Preview builds: shown ticked and greyed, but kept a tab stop so screen readers read why. -->
+                    <CheckBox Name="ArtServerCheck" IsChecked="{Binding UseStagingArtServer}" IsEnabled="{Binding DownloadCovers}" Content="{x:Static r:Strings.UseTheTestArtServer}"
+                              Classes.fixed="{Binding ArtServerFixed}" IsHitTestVisible="{Binding !ArtServerFixed}"
+                              AutomationProperties.HelpText="{Binding ArtServerHelp}" />
+                    <TextBlock Classes="muted explain under-check" TextWrapping="Wrap" Text="{x:Static r:Strings.TestArtServerExplain}" IsVisible="{Binding !ArtServerFixed}" />
+                    <TextBlock Classes="muted explain under-check" TextWrapping="Wrap" Text="{x:Static r:Strings.PreviewBuildsUseTestArtServer}" IsVisible="{Binding ArtServerFixed}" />
+                  </StackPanel>
+                </StackPanel>
+                <Border Classes="settings-kicker"><TextBlock Text="{x:Static r:Strings.KickerWeeklySummary}" /></Border>
+                <StackPanel Spacing="4">
+                  <CheckBox IsChecked="{Binding ShareUsageStats}" Content="{x:Static r:Strings.SendAnAnonymousSummaryOnceAWeek}" />
+                  <TextBlock Classes="muted explain under-check" TextWrapping="Wrap" Text="{x:Static r:Strings.HelpsDecideWhichLaunchersAndWindowsVersions}" />
+                  <Expander Header="{x:Static r:Strings.ShowExactlyWhatsSent}" Margin="32,4,0,0" HorizontalAlignment="Stretch" Classes="stats-preview">
+                    <StackPanel Spacing="8">
+                      <SelectableTextBlock Text="{Binding StatsPreview}" TextWrapping="Wrap" FontFamily="Cascadia Mono, Consolas, Menlo, monospace" FontSize="13"
+                                           Foreground="{DynamicResource TextPrimary}" AutomationProperties.Name="{x:Static r:Strings.TheSummaryThatsSent}" />
+                      <TextBlock Text="{Binding StatsLastSentText}" Classes="muted explain" />
+                    </StackPanel>
+                  </Expander>
+                </StackPanel>
+                <Border Classes="settings-kicker"><TextBlock Text="{x:Static r:Strings.KickerAlwaysOn}" /></Border>
+                <StackPanel Spacing="4">
+                  <TextBlock Text="{x:Static r:Strings.Updates}" FontWeight="SemiBold" />
+                  <TextBlock Classes="muted explain" TextWrapping="Wrap" Text="{x:Static r:Strings.OmnishelfChecksGitHubForANewVersion}" />
+                </StackPanel>
+                <StackPanel Spacing="4" IsVisible="{Binding RulesUpdatesEnabled}">
+                  <TextBlock Text="{x:Static r:Strings.DetectionUpdates}" FontWeight="SemiBold" />
+                  <TextBlock Classes="muted explain" TextWrapping="Wrap" Text="{x:Static r:Strings.ASmallSignedFileFromOmnishelfsGitHub}" />
+                </StackPanel>
+              </StackPanel>
+
+              <!-- Updates and about -->
+              <StackPanel Spacing="16" IsVisible="{Binding IsAboutGroup}">
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="settings-h2" Text="{x:Static r:Strings.UpdatesAndAbout}" />
+                  <TextBlock Classes="muted settings-lead" Text="{x:Static r:Strings.SettingsAboutLead}" />
+                </StackPanel>
+                <Border Classes="settings-kicker"><TextBlock Text="{x:Static r:Strings.KickerVersion}" /></Border>
+                <!-- One block for updates: the version, what the last check found, Beta updates, and the button.
+                     A copy that wasn't installed with Setup shows only the version and why updates are off. -->
+                <Border Classes="update-row">
+                  <DockPanel>
+                    <Button DockPanel.Dock="Right" Classes="check-updates" Command="{Binding CheckForUpdatesCommand}" VerticalAlignment="Top"
+                            IsVisible="{Binding UpdatesAvailable}" AutomationProperties.Name="{Binding CheckButtonText}">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Path Classes="icon" Data="M 13.5 8 A 5.5 5.5 0 1 1 11.9 4.1 M 13.5 1.8 L 13.5 5.2 L 10.1 5.2" />
+                        <TextBlock Text="{Binding CheckButtonText}" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                    <StackPanel Spacing="2" VerticalAlignment="Center" Margin="0,0,16,0">
+                      <TextBlock Text="{x:Static vm:LibraryViewModel.AppVersionText}" FontWeight="SemiBold" />
+                      <TextBlock Text="{Binding UpdateStatusText}" Classes="muted explain" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                      <!-- So a screenshot or bug report shows which art server was in use. -->
+                      <TextBlock Text="{x:Static r:Strings.ArtTestServer}" Classes="muted explain" IsVisible="{Binding UseStagingArtServer}" />
+                      <StackPanel Spacing="4" Margin="0,12,0,0" IsVisible="{Binding UpdatesAvailable}">
+                        <CheckBox IsChecked="{Binding BetaUpdates}" Content="{x:Static r:Strings.BetaUpdates}" />
+                        <TextBlock Classes="muted explain under-check" TextWrapping="Wrap" Text="{x:Static r:Strings.AlsoInstallBetaVersionsNewerFeaturesA}" />
+                      </StackPanel>
+                    </StackPanel>
+                  </DockPanel>
+                </Border>
+                <Border Classes="settings-kicker"><TextBlock Text="{x:Static r:Strings.KickerLicence}" /></Border>
+                <StackPanel Spacing="8">
+                  <WrapPanel Orientation="Horizontal">
+                    <TextBlock Text="{x:Static r:Strings.FreeAndOpenSourceUnderTheMIT}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <HyperlinkButton Classes="about-link" Content="{x:Static vm:LibraryViewModel.RepoDisplay}" NavigateUri="{x:Static vm:LibraryViewModel.RepoUri}" Margin="0,0,12,0" />
+                    <HyperlinkButton Classes="about-link" Content="{x:Static r:Strings.OpenSourceLicences}" NavigateUri="{x:Static vm:LibraryViewModel.NoticesUri}" />
+                  </WrapPanel>
+                  <TextBlock Classes="muted explain" TextWrapping="Wrap" Text="{x:Static r:Strings.NotMadeByOrAffiliatedWithValve}" />
+                </StackPanel>
+              </StackPanel>
+            </StackPanel>
+            </Grid>
+          </ScrollViewer>
+        </DockPanel>
+
+        <!-- Hidden games, each with Unhide. -->
+        <ScrollViewer Classes="page" IsEnabled="{Binding !Overlay.IsVisible}">
+          <ScrollViewer.IsVisible>
+            <MultiBinding Converter="{x:Static BoolConverters.And}">
+              <Binding Path="!IsDetailOpen" FallbackValue="True" />
+              <Binding Path="ShowHiddenPage" FallbackValue="False" />
+            </MultiBinding>
+          </ScrollViewer.IsVisible>
+          <StackPanel>
+            <TextBlock Text="{x:Static r:Strings.HiddenGamesStayOutOfTheLibrary}" Classes="muted" Margin="0,0,0,16" TextWrapping="Wrap" />
+            <ItemsControl ItemsSource="{Binding HiddenGames}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:GameTileViewModel">
+                  <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,0,0,8">
+                    <TextBlock Text="{Binding Title}" VerticalAlignment="Center" Classes="hidden-title" TextTrimming="CharacterEllipsis"
+                               ToolTip.Tip="{Binding Title}" AutomationProperties.Name="{Binding Title}" />
+                    <TextBlock Text="{Binding SourceName}" Classes="muted hidden-source" VerticalAlignment="Center" />
+                    <Button Content="{x:Static r:Strings.Unhide}" AutomationProperties.Name="{Binding Title, StringFormat={x:Static r:Strings.UnhideX}}"
+                            Command="{Binding #Root.((vm:LibraryViewModel)DataContext).UnhideCommand}" CommandParameter="{Binding}" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+
+        <!-- Explore: games you might enjoy. New to you (IGDB's similar games, scored on this PC from play time
+             and tags), then games already owned but barely played. Each card says why it is here. -->
+        <ScrollViewer Classes="page" x:Name="ExplorePage" IsEnabled="{Binding !Overlay.IsVisible}" HorizontalScrollBarVisibility="Disabled">
+          <ScrollViewer.IsVisible>
+            <MultiBinding Converter="{x:Static BoolConverters.And}">
+              <Binding Path="!IsDetailOpen" FallbackValue="True" />
+              <Binding Path="ShowExplorePage" FallbackValue="False" />
+            </MultiBinding>
+          </ScrollViewer.IsVisible>
+          <StackPanel Spacing="4">
+            <!-- View switch: For you (from your games) or the New and Upcoming lists (the same for everyone). -->
+            <Border Classes="segmented explore-views" HorizontalAlignment="Left" AutomationProperties.Name="{x:Static r:Strings.ExploreViewName}" Margin="0,0,0,12">
+              <StackPanel Orientation="Horizontal">
+                <Button Classes="segment explore-control" Classes.selected="{Binding IsForYouView}" Content="{x:Static r:Strings.ExploreForYou}"
+                        Command="{Binding SetExploreViewCommand}" CommandParameter="{x:Static vm:ExploreView.ForYou}" />
+                <Button Classes="segment explore-control" Classes.selected="{Binding IsNewView}" Content="{x:Static r:Strings.ExploreViewNewLabel}"
+                        Command="{Binding SetExploreViewCommand}" CommandParameter="{x:Static vm:ExploreView.New}" />
+                <Button Classes="segment explore-control" Classes.selected="{Binding IsUpcomingView}" Content="{x:Static r:Strings.ExploreUpcoming}"
+                        Command="{Binding SetExploreViewCommand}" CommandParameter="{x:Static vm:ExploreView.Upcoming}" />
+              </StackPanel>
+            </Border>
+            <TextBlock Text="{Binding Taste}" IsVisible="{Binding ShowTaste}" Classes="explore-taste" TextWrapping="Wrap" />
+            <TextBlock Text="{x:Static r:Strings.ExplorePrivacyNote}" IsVisible="{Binding IsForYouView}" Classes="muted caption explain" TextWrapping="Wrap" HorizontalAlignment="Left" />
+            <!-- Genre chips: single choice, two rows at most, then More genres. Square, never pills.
+                 New and Upcoming with a taste profile: the Order switch at the end of the row (under the chips when narrow). -->
+            <DockPanel Margin="0,12,0,0">
+            <Border Classes="segmented explore-order" IsVisible="{Binding ShowOrder}" AutomationProperties.Name="{x:Static r:Strings.ExploreOrderName}">
+              <StackPanel Orientation="Horizontal">
+                <Button Classes="segment explore-control" Classes.selected="{Binding IsMostFollowedOrder}" Content="{x:Static r:Strings.OrderMostFollowed}"
+                        Command="{Binding SetExploreOrderCommand}">
+                  <Button.CommandParameter><x:Boolean>False</x:Boolean></Button.CommandParameter>
+                </Button>
+                <Button Classes="segment explore-control" Classes.selected="{Binding IsBestMatchOrderShown}" Content="{x:Static r:Strings.OrderBestMatch}"
+                        Command="{Binding SetExploreOrderCommand}">
+                  <Button.CommandParameter><x:Boolean>True</x:Boolean></Button.CommandParameter>
+                </Button>
+              </StackPanel>
+            </Border>
+            <ItemsControl ItemsSource="{Binding GenreChips}" IsVisible="{Binding HasGenreChips}" Classes="genre-chips"
+                          AutomationProperties.Name="{x:Static r:Strings.GenreFilterName}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:GenreChipViewModel">
+                  <Button Classes="genre-chip explore-control" Classes.selected="{Binding IsSelected}" Classes.more="{Binding IsMore}" Classes.empty="{Binding IsEmpty}"
+                          Content="{Binding Label}" AutomationProperties.Name="{Binding AccessibleName}"
+                          Command="{Binding #Root.((vm:LibraryViewModel)DataContext).SelectGenreCommand}" CommandParameter="{Binding}" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            </DockPanel>
+            <TextBlock Text="{Binding ExploreProgress}" IsVisible="{Binding ShowExploreProgress}" Classes="muted caption" Margin="0,4,0,0"
+                       AutomationProperties.LiveSetting="Polite" />
+            <TextBlock Text="{Binding ExploreEmpty}" IsVisible="{Binding ShowExploreEmpty}" Classes="muted explain" TextWrapping="Wrap" Margin="0,16,0,0" />
+            <TextBlock Text="{Binding DiscoverEmpty}" IsVisible="{Binding HasDiscoverEmpty}" Classes="muted explain" TextWrapping="Wrap" Margin="0,16,0,0" />
+            <StackPanel IsVisible="{Binding HasGenreEmpty}" Spacing="12" Margin="0,16,0,0" HorizontalAlignment="Left">
+              <TextBlock Text="{Binding GenreEmpty}" Classes="muted explain" TextWrapping="Wrap" />
+              <Button Content="{x:Static r:Strings.ShowAllGenres}" Classes="explore-control" HorizontalAlignment="Left" Command="{Binding ShowAllGenreCardsCommand}" />
+            </StackPanel>
+
+            <!-- Loading a list with nothing to show yet: four quiet placeholder cards. -->
+            <ItemsControl ItemsSource="{x:Static vm:LibraryViewModel.ExploreSkeletons}" IsVisible="{Binding ShowExploreSkeletons}" Margin="0,20,0,0"
+                          AutomationProperties.AccessibilityView="Raw">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><v:FillWrap Classes="explore" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Classes="explore-card explore-skeleton">
+                    <DockPanel>
+                      <Border DockPanel.Dock="Left" Classes="explore-cover skeleton" />
+                      <StackPanel Classes="explore-body" Spacing="10" Margin="16,4,0,0">
+                        <Border Classes="skeleton skeleton-line" Width="180" />
+                        <Border Classes="skeleton skeleton-line" Width="110" />
+                        <Border Classes="skeleton skeleton-line" Width="150" />
+                      </StackPanel>
+                    </DockPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <StackPanel IsVisible="{Binding HasExploreCards}" Margin="0,20,0,0">
+              <TextBlock Text="{Binding CardsKicker}" Classes="eyebrow explore-kicker" Margin="0,0,0,2" />
+              <TextBlock Text="{Binding CardsLead}" Classes="muted caption" TextWrapping="Wrap" Margin="0,0,0,12" />
+              <TextBlock Text="{Binding SeedNote}" IsVisible="{Binding ShowSeedNote}" Classes="explore-seed" TextWrapping="Wrap" Margin="0,0,0,12" />
+              <!-- Cards fill the column: as many 420 px columns as fit, stretched up to 520 px; one column when narrow. -->
+              <ItemsControl ItemsSource="{Binding ExploreCards}" Classes="explore-cards">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><v:FillWrap Classes="explore" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:SuggestionViewModel">
+                    <Border Classes="explore-card" AutomationProperties.Name="{Binding AccessibleName}">
+                      <Panel>
+                        <DockPanel IsVisible="{Binding IsShowing}">
+                          <Border DockPanel.Dock="Left" Classes="art explore-cover">
+                            <Panel>
+                              <TextBlock Classes="ph-title" Text="{Binding PlaceholderTitle}" />
+                              <Image Classes="cover-art" Classes.loaded="{Binding HasCover}" Source="{Binding Cover}" Stretch="UniformToFill" />
+                            </Panel>
+                          </Border>
+                          <!-- Actions pinned to the bottom, so they line up across a row of cards. -->
+                          <DockPanel Classes="explore-body">
+                            <WrapPanel DockPanel.Dock="Bottom" Classes="explore-actions">
+                              <HyperlinkButton Classes="about-link igdb-link" NavigateUri="{Binding IgdbPage}"
+                                               AutomationProperties.Name="{Binding ViewOnIgdbName}" ToolTip.Tip="{Binding ViewOnIgdbName}"
+                                               Margin="0,0,16,0" VerticalAlignment="Center">
+                                <!-- Not in TV mode: a controller can't use the desktop browser it opens. -->
+                                <HyperlinkButton.IsVisible>
+                                  <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                    <Binding Path="HasIgdbPage" />
+                                    <Binding Path="!#Root.((vm:LibraryViewModel)DataContext).IsTvMode" />
+                                  </MultiBinding>
+                                </HyperlinkButton.IsVisible>
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                  <TextBlock Text="{x:Static r:Strings.ViewOnIgdb}" VerticalAlignment="Center" />
+                                  <!-- Opens the browser: a box with an arrow leaving it. -->
+                                  <Path Classes="external" Data="M 6 2.5 L 2.5 2.5 L 2.5 11.5 L 11.5 11.5 L 11.5 8 M 8 2.5 L 11.5 2.5 L 11.5 6 M 11.5 2.5 L 6.5 7.5" />
+                                </StackPanel>
+                              </HyperlinkButton>
+                              <Button Content="{x:Static r:Strings.IOwnThis}" AutomationProperties.Name="{Binding OwnThisName}" Margin="0,0,8,0"
+                                      Command="{Binding #Root.((vm:LibraryViewModel)DataContext).MarkSuggestionOwnedCommand}" CommandParameter="{Binding}" />
+                              <Button Content="{x:Static r:Strings.NotInterested}" AutomationProperties.Name="{Binding NotInterestedName}"
+                                      Command="{Binding #Root.((vm:LibraryViewModel)DataContext).DismissSuggestionCommand}" CommandParameter="{Binding}" />
+                            </WrapPanel>
+                            <StackPanel Spacing="4">
+                              <TextBlock Classes="explore-title" Text="{Binding Title}" ToolTip.Tip="{Binding Title}" />
+                              <TextBlock Classes="muted caption" Text="{Binding Caption}" TextTrimming="CharacterEllipsis" />
+                              <!-- How well it matches what you play: 5 squares plus the worded level, in the level's colour
+                                   (never colour alone), then the criteria that matched. Worked out on this PC. -->
+                              <StackPanel IsVisible="{Binding HasMatch}" Spacing="6" Margin="0,6,0,0">
+                                <StackPanel Orientation="Horizontal" Spacing="8" Classes="match-meter"
+                                            Classes.strong="{Binding Match.IsStrong}" Classes.good="{Binding Match.IsGood}"
+                                            Classes.some="{Binding Match.IsSome}" Classes.outside="{Binding Match.IsOutside}">
+                                  <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
+                                    <Border Classes="match-step" Classes.f="{Binding Match.Step1}" />
+                                    <Border Classes="match-step" Classes.f="{Binding Match.Step2}" />
+                                    <Border Classes="match-step" Classes.f="{Binding Match.Step3}" />
+                                    <Border Classes="match-step" Classes.f="{Binding Match.Step4}" />
+                                    <Border Classes="match-step" Classes.f="{Binding Match.Step5}" />
+                                  </StackPanel>
+                                  <TextBlock Classes="match-label" Text="{Binding Match.Label}" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <WrapPanel IsVisible="{Binding Match.HasCriteria}" Classes="match-tags">
+                                  <TextBlock Classes="muted caption match-on" Text="{x:Static r:Strings.MatchedOn}" VerticalAlignment="Center" />
+                                  <ItemsControl ItemsSource="{Binding Match.Criteria}">
+                                    <ItemsControl.ItemsPanel>
+                                      <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                      <DataTemplate x:DataType="x:String">
+                                        <Border Classes="match-tag"><TextBlock Text="{Binding}" /></Border>
+                                      </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                  </ItemsControl>
+                                </WrapPanel>
+                              </StackPanel>
+                              <TextBlock Classes="explore-reason" Text="{Binding FirstReason}" IsVisible="{Binding HasFirstReason}" ToolTip.Tip="{Binding FirstReason}" />
+                              <TextBlock Classes="explore-reason muted" Text="{Binding SecondReason}" IsVisible="{Binding HasSecondReason}" ToolTip.Tip="{Binding SecondReason}" />
+                            </StackPanel>
+                          </DockPanel>
+                        </DockPanel>
+                        <!-- Just hidden: a few seconds to change your mind, then the card goes. -->
+                        <StackPanel IsVisible="{Binding IsDismissed}" Spacing="8" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="16,0">
+                          <TextBlock Text="{Binding HiddenNote}" Classes="muted" TextAlignment="Center" HorizontalAlignment="Center" TextWrapping="Wrap" />
+                          <StackPanel Orientation="Horizontal" Spacing="16" HorizontalAlignment="Center">
+                            <!-- TV: the button that made the change undoes it. -->
+                            <TextBlock Text="{Binding PadUndoHint}" Classes="muted" VerticalAlignment="Center"
+                                       IsVisible="{Binding #Root.((vm:LibraryViewModel)DataContext).IsTvMode}" />
+                            <Button Content="{x:Static r:Strings.Undo}" AutomationProperties.Name="{Binding UndoName}"
+                                    Command="{Binding #Root.((vm:LibraryViewModel)DataContext).UndoDismissCommand}" CommandParameter="{Binding}" />
+                          </StackPanel>
+                        </StackPanel>
+                      </Panel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+
+            <StackPanel IsVisible="{Binding ShowBacklog}" Margin="0,20,0,0">
+              <TextBlock Text="{x:Static r:Strings.AlreadyOnYourShelf}" Classes="eyebrow explore-kicker" Margin="0,0,0,2" />
+              <TextBlock Text="{x:Static r:Strings.GamesYouOwnButHaventReallyPlayed}" Classes="muted caption" TextWrapping="Wrap" Margin="0,0,0,12" />
+              <ItemsControl ItemsSource="{Binding ShownBacklogPicks}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:BacklogPickViewModel">
+                    <Button Classes="cover explore-pick" Command="{Binding #Root.((vm:LibraryViewModel)DataContext).OpenGameCommand}" CommandParameter="{Binding Tile}"
+                            AutomationProperties.Name="{Binding AccessibleName}" ToolTip.Tip="{Binding Reason}">
+                      <StackPanel>
+                        <Border Classes="art explore-pick-cover" Background="{Binding Tile.PlaceholderBackground}">
+                          <Panel>
+                            <TextBlock Classes="ph-title" Text="{Binding Tile.PlaceholderTitle}" Foreground="{Binding Tile.PlaceholderForeground}" />
+                            <Image Classes="cover-art" Classes.loaded="{Binding Tile.HasCover}" Source="{Binding Tile.Cover}" Stretch="UniformToFill" />
+                          </Panel>
+                        </Border>
+                        <TextBlock Classes="explore-pick-title" Text="{Binding Tile.Title}" />
+                        <TextBlock Classes="muted caption" Text="{Binding Status}" TextTrimming="CharacterEllipsis" />
+                        <StackPanel IsVisible="{Binding HasMatch}" Orientation="Horizontal" Spacing="6" Margin="0,4,0,0" Classes="match-meter compact"
+                                    Classes.strong="{Binding Match.IsStrong}" Classes.good="{Binding Match.IsGood}"
+                                    Classes.some="{Binding Match.IsSome}" Classes.outside="{Binding Match.IsOutside}">
+                          <Border Classes="match-step f" VerticalAlignment="Center" />
+                          <TextBlock Classes="match-label" Text="{Binding Match.Label}" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <TextBlock Classes="muted caption" Text="{Binding Match.CriteriaLine}" IsVisible="{Binding Match.HasCriteria, FallbackValue=False}" TextWrapping="Wrap" />
+                        <TextBlock Classes="muted caption explore-pick-reason" Text="{Binding Reason}" />
+                      </StackPanel>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+
+        <!-- TV Settings (the last tab, or Menu's "All settings"): categories on the left, the chosen one's rows on
+             the right. Up and down move, left and right change a ‹ value ›, A presses, B goes back to the list.
+             Screen changes ask Keep or Go back and go back by themselves after 15 s. -->
+        <Grid x:Name="TvSettingsPage" IsVisible="{Binding IsTvSettingsTab}" Margin="96,16,96,16">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="440" />
+            <ColumnDefinition Width="*" MaxWidth="1148" />
+          </Grid.ColumnDefinitions>
+          <StackPanel x:Name="TvSettingsCategories" Spacing="4">
+            <TextBlock Classes="tv-settings-h1" Text="{x:Static r:Strings.Settings}" />
+            <Button Classes="tv-cat" Classes.selected="{Binding IsTvDisplayCategory}" Command="{Binding ShowTvSettingsCategoryCommand}" CommandParameter="{x:Static vm:TvSettingsCategory.Display}" AutomationProperties.Name="{x:Static r:Strings.TvDisplay}">
+              <StackPanel Orientation="Horizontal" Spacing="20">
+                <Viewbox Classes="tv-menu-icon"><Path Classes="icon" Data="M 2 3 L 14 3 L 14 11 L 2 11 Z M 5.5 14 L 10.5 14 M 8 11 L 8 14" /></Viewbox>
+                <TextBlock Text="{x:Static r:Strings.TvDisplay}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Classes="tv-cat" Classes.selected="{Binding IsTvSoundCategory}" Command="{Binding ShowTvSettingsCategoryCommand}" CommandParameter="{x:Static vm:TvSettingsCategory.Sound}" AutomationProperties.Name="{x:Static r:Strings.TvSound}">
+              <StackPanel Orientation="Horizontal" Spacing="20">
+                <Viewbox Classes="tv-menu-icon"><Path Classes="icon" Data="M 2 6 L 5 6 L 9 3 L 9 13 L 5 10 L 2 10 Z M 11.5 5.5 A 3.5 3.5 0 0 1 11.5 10.5 M 13 3.5 A 6 6 0 0 1 13 12.5" /></Viewbox>
+                <TextBlock Text="{x:Static r:Strings.TvSound}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Classes="tv-cat" Classes.selected="{Binding IsTvControllersCategory}" Command="{Binding ShowTvSettingsCategoryCommand}" CommandParameter="{x:Static vm:TvSettingsCategory.Controllers}" AutomationProperties.Name="{x:Static r:Strings.TvControllers}">
+              <StackPanel Orientation="Horizontal" Spacing="20">
+                <Viewbox Classes="tv-menu-icon"><Path Classes="icon" Data="M 4 5 L 12 5 A 3 3 0 0 1 15 8 L 14.5 11 A 1.5 1.5 0 0 1 11.9 11.7 L 10.5 10 L 5.5 10 L 4.1 11.7 A 1.5 1.5 0 0 1 1.5 11 L 1 8 A 3 3 0 0 1 4 5 Z M 4 7 L 4 9 M 3 8 L 5 8" /></Viewbox>
+                <TextBlock Text="{x:Static r:Strings.TvControllers}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Classes="tv-cat" Classes.selected="{Binding IsTvNetworkCategory}" Command="{Binding ShowTvSettingsCategoryCommand}" CommandParameter="{x:Static vm:TvSettingsCategory.Network}" AutomationProperties.Name="{x:Static r:Strings.TvNetworkAndBluetooth}">
+              <StackPanel Orientation="Horizontal" Spacing="20">
+                <Viewbox Classes="tv-menu-icon"><Path Classes="icon" Data="M 1.5 6 A 9 9 0 0 1 14.5 6 M 3.8 8.5 A 5.8 5.8 0 0 1 12.2 8.5 M 6 11 A 2.6 2.6 0 0 1 10 11 M 8 13.2 L 8.1 13.2" /></Viewbox>
+                <TextBlock Text="{x:Static r:Strings.TvNetworkAndBluetooth}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Classes="tv-cat" Classes.selected="{Binding IsTvModeCategory}" Command="{Binding ShowTvSettingsCategoryCommand}" CommandParameter="{x:Static vm:TvSettingsCategory.TvMode}" AutomationProperties.Name="{x:Static r:Strings.TvModeCategory}">
+              <StackPanel Orientation="Horizontal" Spacing="20">
+                <Viewbox Classes="tv-menu-icon"><Path Classes="icon" Data="M 1.5 3.5 L 14.5 3.5 L 14.5 11.5 L 1.5 11.5 Z M 5 14 L 11 14 M 5.5 1.5 L 8 3.5 L 10.5 1.5" /></Viewbox>
+                <TextBlock Text="{x:Static r:Strings.TvModeCategory}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Classes="tv-cat" Classes.selected="{Binding IsTvAccessibilityCategory}" Command="{Binding ShowTvSettingsCategoryCommand}" CommandParameter="{x:Static vm:TvSettingsCategory.Accessibility}" AutomationProperties.Name="{x:Static r:Strings.TvAccessibility}">
+              <StackPanel Orientation="Horizontal" Spacing="20">
+                <Viewbox Classes="tv-menu-icon"><Path Classes="icon" Data="M 8 1.5 A 1.5 1.5 0 1 1 7.99 1.5 M 2 5.5 L 14 5.5 M 8 5.5 L 8 9.5 M 8 9.5 L 5 14.5 M 8 9.5 L 11 14.5" /></Viewbox>
+                <TextBlock Text="{x:Static r:Strings.TvAccessibility}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Classes="tv-cat" Classes.selected="{Binding IsTvMoreCategory}" Command="{Binding ShowTvSettingsCategoryCommand}" CommandParameter="{x:Static vm:TvSettingsCategory.MoreWindows}" AutomationProperties.Name="{x:Static r:Strings.TvMoreWindowsSettings}">
+              <StackPanel Orientation="Horizontal" Spacing="20">
+                <Viewbox Classes="tv-menu-icon"><Path Classes="icon" Data="M 2 2 L 7.5 2 L 7.5 7.5 L 2 7.5 Z M 8.5 2 L 14 2 L 14 7.5 L 8.5 7.5 Z M 2 8.5 L 7.5 8.5 L 7.5 14 L 2 14 Z M 8.5 8.5 L 14 8.5 L 14 14 L 8.5 14 Z" /></Viewbox>
+                <TextBlock Text="{x:Static r:Strings.TvMoreWindowsSettings}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+
+          <ScrollViewer Grid.Column="1" x:Name="TvSettingsPane" Margin="48,8,0,0" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel>
+              <!-- Display -->
+              <StackPanel IsVisible="{Binding IsTvDisplayCategory}">
+                <TextBlock Classes="tv-settings-h2" Text="{x:Static r:Strings.TvDisplay}" />
+                <TextBlock Classes="muted tv-settings-lead" Text="{Binding DisplayLead}" />
+                <Border Classes="tv-row step step-resolution" IsVisible="{Binding HasTvDisplay}" AutomationProperties.Name="{x:Static r:Strings.Resolution}" AutomationProperties.HelpText="{Binding ResolutionText}">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Classes="tv-row-name" Text="{x:Static r:Strings.Resolution}" />
+                      <TextBlock Classes="tv-row-caption" Text="{x:Static r:Strings.ResolutionCaption}" />
+                    </StackPanel>
+                    <Grid Grid.Column="1" ColumnDefinitions="Auto,*,Auto" Width="420">
+                      <Button Classes="tv-chev" Command="{Binding PreviousResolutionCommand}" ><Path Classes="tv-chev-icon" Data="M 15 5 L 8 12 L 15 19" /></Button>
+                      <TextBlock Grid.Column="1" Classes="tv-row-value" Text="{Binding ResolutionText}" />
+                      <Button Grid.Column="2" Classes="tv-chev" Command="{Binding NextResolutionCommand}" ><Path Classes="tv-chev-icon" Data="M 9 5 L 16 12 L 9 19" /></Button>
+                    </Grid>
+                  </Grid>
+                </Border>
+                <Border Classes="tv-row step step-rate" IsVisible="{Binding CanChangeRate}" AutomationProperties.Name="{x:Static r:Strings.RefreshRate}" AutomationProperties.HelpText="{Binding RefreshText}">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Classes="tv-row-name" Text="{x:Static r:Strings.RefreshRate}" />
+                      <TextBlock Classes="tv-row-caption" Text="{x:Static r:Strings.RefreshRateCaption}" />
+                    </StackPanel>
+                    <Grid Grid.Column="1" ColumnDefinitions="Auto,*,Auto" Width="420">
+                      <Button Classes="tv-chev" Command="{Binding PreviousRateCommand}" ><Path Classes="tv-chev-icon" Data="M 15 5 L 8 12 L 15 19" /></Button>
+                      <TextBlock Grid.Column="1" Classes="tv-row-value" Text="{Binding RefreshText}" />
+                      <Button Grid.Column="2" Classes="tv-chev" Command="{Binding NextRateCommand}" ><Path Classes="tv-chev-icon" Data="M 9 5 L 16 12 L 9 19" /></Button>
+                    </Grid>
+                  </Grid>
+                </Border>
+                <Button Classes="tv-row" IsVisible="{Binding HdrAvailable}" Command="{Binding ToggleHdrCommand}" AutomationProperties.Name="{x:Static r:Strings.Hdr}">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Classes="tv-row-name" Text="{x:Static r:Strings.Hdr}" />
+                      <TextBlock Classes="tv-row-caption" Text="{x:Static r:Strings.HdrCaption}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                      <Border Classes="tv-seg" Classes.on="{Binding IsHdrOn}" CornerRadius="4,0,0,4"><TextBlock Text="{x:Static r:Strings.On}" /></Border>
+                      <Border Classes="tv-seg" Classes.on="{Binding IsHdrOff}" CornerRadius="0,4,4,0"><TextBlock Text="{x:Static r:Strings.Off}" /></Border>
+                    </StackPanel>
+                  </Grid>
+                </Button>
+                <Border Classes="tv-row step step-screens" IsVisible="{Binding ShowScreensRow}" AutomationProperties.Name="{x:Static r:Strings.WhichScreens}" AutomationProperties.HelpText="{Binding ScreensText}">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Classes="tv-row-name" Text="{x:Static r:Strings.WhichScreens}" />
+                      <TextBlock Classes="tv-row-caption" Text="{x:Static r:Strings.WhichScreensCaption}" />
+                    </StackPanel>
+                    <Grid Grid.Column="1" ColumnDefinitions="Auto,*,Auto" Width="420">
+                      <Button Classes="tv-chev" Command="{Binding PreviousScreensCommand}" ><Path Classes="tv-chev-icon" Data="M 15 5 L 8 12 L 15 19" /></Button>
+                      <TextBlock Grid.Column="1" Classes="tv-row-value" Text="{Binding ScreensText}" />
+                      <Button Grid.Column="2" Classes="tv-chev" Command="{Binding NextScreensCommand}" ><Path Classes="tv-chev-icon" Data="M 9 5 L 16 12 L 9 19" /></Button>
+                    </Grid>
+                  </Grid>
+                </Border>
+                <Button Classes="tv-row" Command="{Binding ToggleOnlyWhileInTvCommand}" AutomationProperties.Name="{x:Static r:Strings.OnlyWhileInTvMode}">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Classes="tv-row-name" Text="{x:Static r:Strings.OnlyWhileInTvMode}" />
+                      <TextBlock Classes="tv-row-caption" Text="{Binding TvOnlyCaption}" />
+                    </StackPanel>
+                    <Border Grid.Column="1" Classes="tv-switch" Classes.on="{Binding OnlyWhileInTv}"><Border Classes="knob" /></Border>
+                  </Grid>
+                </Button>
+                <Button Classes="tv-row" Command="{Binding OpenSettingsPageCommand}" CommandParameter="{x:Static svc:SettingsPage.Display}" AutomationProperties.Name="{x:Static r:Strings.ScaleNightLightAndMore}">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Classes="tv-row-name" Text="{x:Static r:Strings.ScaleNightLightAndMore}" />
+                      <TextBlock Classes="tv-row-caption" Text="{x:Static r:Strings.OpensWindowsDisplaySettings}" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Classes="tv-row-link" Text="{x:Static r:Strings.WindowsSettingsLink}" />
+                  </Grid>
+                </Button>
+                <TextBlock Classes="muted" TextWrapping="Wrap" Margin="4,12,0,0" Text="{Binding DisplayMessage}" IsVisible="{Binding HasDisplayMessage}" AutomationProperties.LiveSetting="Assertive" />
+              </StackPanel>
+
+              <!-- Sound -->
+              <StackPanel IsVisible="{Binding IsTvSoundCategory}">
+                <TextBlock Classes="tv-settings-h2" Text="{x:Static r:Strings.TvSound}" />
+                <TextBlock Classes="muted tv-settings-lead" Text="{x:Static r:Strings.TvSoundLead}" />
+                <Border Classes="tv-row step step-volume" IsVisible="{Binding HasAudio}" AutomationProperties.Name="{x:Static r:Strings.Volume}" AutomationProperties.HelpText="{Binding VolumeText}">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Classes="tv-row-name" Text="{x:Static r:Strings.Volume}" />
+                      <TextBlock Classes="tv-row-caption" Text="{x:Static r:Strings.VolumeCaption}" />
+                    </StackPanel>
+                    <Grid Grid.Column="1" ColumnDefinitions="Auto,*,Auto,Auto" Width="420">
+                      <Button Classes="tv-chev" Command="{Binding VolumeDownCommand}" ><Path Classes="tv-chev-icon" Data="M 15 5 L 8 12 L 15 19" /></Button>
+                      <ProgressBar Grid.Column="1" Classes="tv-level" Minimum="0" Maximum="100" Value="{Binding VolumePercent}" Opacity="{Binding VolumeBarOpacity}" />
+                      <TextBlock Grid.Column="2" Classes="tv-row-value" Text="{Binding VolumeText}" MinWidth="72" TextAlignment="Right" />
+                      <Button Grid.Column="3" Classes="tv-chev" Command="{Binding VolumeUpCommand}" ><Path Classes="tv-chev-icon" Data="M 9 5 L 16 12 L 9 19" /></Button>
+                    </Grid>
+                  </Grid>
+                </Border>
+                <Button Classes="tv-row" Command="{Binding OpenSettingsPageCommand}" CommandParameter="{x:Static svc:SettingsPage.Sound}" AutomationProperties.Name="{x:Static r:Strings.SoundOutput}">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Classes="tv-row-name" Text="{x:Static r:Strings.SoundOutput}" />
+                      <TextBlock Classes="tv-row-caption" Text="{Binding SoundOutputCaption}" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Classes="tv-row-link" Text="{x:Static r:Strings.WindowsSettingsLink}" />
+                  </Grid>
+                </Button>
+              </StackPanel>
+
+              <!-- Controllers -->
+              <StackPanel IsVisible="{Binding IsTvControllersCategory}">
+                <TextBlock Classes="tv-settings-h2" Text="{x:Static r:Strings.TvControllers}" />
+                <TextBlock Classes="muted tv-settings-lead" Text="{x:Static r:Strings.TvControllersLead}" />
+                <Border Classes="tv-row">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                    <TextBlock Classes="tv-row-name" VerticalAlignment="Center" Text="{x:Static r:Strings.Controller}" />
+                    <TextBlock Grid.Column="1" Classes="tv-row-link" Text="{Binding BatteryText}" />
+                  </Grid>
+                </Border>
+                <Button Classes="tv-row" Command="{Binding OpenSettingsPageCommand}" CommandParameter="{x:Static svc:SettingsPage.Bluetooth}" AutomationProperties.Name="{x:Static r:Strings.PairAControllerOrHeadset}">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Classes="tv-row-name" Text="{x:Static r:Strings.PairAControllerOrHeadset}" />
+                      <TextBlock Classes="tv-row-caption" Text="{x:Static r:Strings.OpensWindowsBluetoothSettings}" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Classes="tv-row-link" Text="{x:Static r:Strings.WindowsSettingsLink}" />
+                  </Grid>
+                </Button>
+              </StackPanel>
+
+              <!-- Network and Bluetooth -->
+              <StackPanel IsVisible="{Binding IsTvNetworkCategory}">
+                <TextBlock Classes="tv-settings-h2" Text="{x:Static r:Strings.TvNetworkAndBluetooth}" />
+                <TextBlock Classes="muted tv-settings-lead" Text="{x:Static r:Strings.TvNetworkLead}" />
+                <Button Classes="tv-row" Command="{Binding OpenSettingsPageCommand}" CommandParameter="{x:Static svc:SettingsPage.WiFi}" AutomationProperties.Name="{x:Static r:Strings.WiFi}">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Classes="tv-row-name" Text="{x:Static r:Strings.WiFi}" />
+                      <TextBlock Classes="tv-row-caption" Text="{x:Static r:Strings.WiFiCaption}" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Classes="tv-row-link" Text="{x:Static r:Strings.WindowsSettingsLink}" />
+                  </Grid>
+                </Button>
+                <Button Classes="tv-row" Command="{Binding OpenSettingsPageCommand}" CommandParameter="{x:Static svc:SettingsPage.Bluetooth}" AutomationProperties.Name="{x:Static r:Strings.Bluetooth}">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Classes="tv-row-name" Text="{x:Static r:Strings.Bluetooth}" />
+                      <TextBlock Classes="tv-row-caption" Text="{x:Static r:Strings.BluetoothCaption}" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Classes="tv-row-link" Text="{x:Static r:Strings.WindowsSettingsLink}" />
+                  </Grid>
+                </Button>
+              </StackPanel>
+
+              <!-- TV mode -->
+              <StackPanel IsVisible="{Binding IsTvModeCategory}">
+                <TextBlock Classes="tv-settings-h2" Text="{x:Static r:Strings.TvModeCategory}" />
+                <TextBlock Classes="muted tv-settings-lead" Text="{x:Static r:Strings.TvModeLead}" />
+                <Button Classes="tv-row" IsVisible="{Binding CanStartAtSignIn}" Command="{Binding ToggleConsoleStartCommand}" AutomationProperties.Name="{x:Static r:Strings.StartInTVModeLikeAConsole}">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Classes="tv-row-name" Text="{x:Static r:Strings.StartInTVModeLikeAConsole}" />
+                      <TextBlock Classes="tv-row-caption" Text="{x:Static r:Strings.OpensFullScreenInTVModeWhen}" />
+                    </StackPanel>
+                    <Border Grid.Column="1" Classes="tv-switch" Classes.on="{Binding IsConsoleStartOn}"><Border Classes="knob" /></Border>
+                  </Grid>
+                </Button>
+                <Button Classes="tv-row" Command="{Binding OpenTvSetupCommand}" AutomationProperties.Name="{x:Static r:Strings.SetUpAConsoleStart}">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Classes="tv-row-name" Text="{x:Static r:Strings.SetUpAConsoleStart}" />
+                      <TextBlock Classes="tv-row-caption" Text="{x:Static r:Strings.SetUpAConsoleStartCaption}" />
+                    </StackPanel>
+                  </Grid>
+                </Button>
+                <Button Classes="tv-row" Command="{Binding ExitTvCommand}" AutomationProperties.Name="{Binding ExitTvLabel}">
+                  <TextBlock Classes="tv-row-name" VerticalAlignment="Center" Text="{Binding ExitTvLabel}" />
+                </Button>
+              </StackPanel>
+
+              <!-- Accessibility: the same settings as desktop Settings, Display and startup. -->
+              <StackPanel IsVisible="{Binding IsTvAccessibilityCategory}">
+                <TextBlock Classes="tv-settings-h2" Text="{x:Static r:Strings.TvAccessibility}" />
+                <TextBlock Classes="muted tv-settings-lead" Text="{x:Static r:Strings.AccessibleModeExplain}" />
+                <Button Classes="tv-row" Command="{Binding ToggleAccessibleModeCommand}" AutomationProperties.Name="{x:Static r:Strings.AccessibleModeCheck}">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Classes="tv-row-name" Text="{x:Static r:Strings.AccessibleModeCheck}" />
+                      <TextBlock Classes="tv-row-caption" Text="{x:Static r:Strings.TvAccessibleModeCaption}" />
+                    </StackPanel>
+                    <Border Grid.Column="1" Classes="tv-switch" Classes.on="{Binding AccessibleMode}"><Border Classes="knob" /></Border>
+                  </Grid>
+                </Button>
+                <Border Classes="tv-row step step-scale" IsEnabled="{Binding AccessibleMode}" AutomationProperties.Name="{x:Static r:Strings.UiSizeLabel}" AutomationProperties.HelpText="{Binding UiScaleText}">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Classes="tv-row-name" Text="{x:Static r:Strings.UiSizeLabel}" />
+                      <TextBlock Classes="tv-row-caption" Text="{x:Static r:Strings.UiSizeName}" />
+                    </StackPanel>
+                    <Grid Grid.Column="1" ColumnDefinitions="Auto,*,Auto" Width="420">
+                      <Button Classes="tv-chev" Command="{Binding PreviousUiScaleCommand}" ><Path Classes="tv-chev-icon" Data="M 15 5 L 8 12 L 15 19" /></Button>
+                      <TextBlock Grid.Column="1" Classes="tv-row-value" Text="{Binding UiScaleText}" />
+                      <Button Grid.Column="2" Classes="tv-chev" Command="{Binding NextUiScaleCommand}" ><Path Classes="tv-chev-icon" Data="M 9 5 L 16 12 L 9 19" /></Button>
+                    </Grid>
+                  </Grid>
+                </Border>
+                <Button Classes="tv-row" IsEnabled="{Binding AccessibleMode}" Command="{Binding ToggleHighContrastCommand}" AutomationProperties.Name="{x:Static r:Strings.HighContrastCheck}">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Classes="tv-row-name" Text="{x:Static r:Strings.HighContrastCheck}" />
+                      <TextBlock Classes="tv-row-caption" Text="{x:Static r:Strings.HighContrastExplain}" />
+                    </StackPanel>
+                    <Border Grid.Column="1" Classes="tv-switch" Classes.on="{Binding HighContrast}"><Border Classes="knob" /></Border>
+                  </Grid>
+                </Button>
+                <Button Classes="tv-row" IsEnabled="{Binding AccessibleMode}" Command="{Binding ToggleStrongFocusCommand}" AutomationProperties.Name="{x:Static r:Strings.StrongFocusCheck}">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Classes="tv-row-name" Text="{x:Static r:Strings.StrongFocusCheck}" />
+                      <TextBlock Classes="tv-row-caption" Text="{x:Static r:Strings.StrongFocusExplain}" />
+                    </StackPanel>
+                    <Border Grid.Column="1" Classes="tv-switch" Classes.on="{Binding StrongFocus}"><Border Classes="knob" /></Border>
+                  </Grid>
+                </Button>
+                <Button Classes="tv-row" IsEnabled="{Binding AccessibleMode}" Command="{Binding ToggleReduceMotionCommand}" AutomationProperties.Name="{x:Static r:Strings.ReduceMotionCheck}">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Classes="tv-row-name" Text="{x:Static r:Strings.ReduceMotionCheck}" />
+                      <TextBlock Classes="tv-row-caption" Text="{x:Static r:Strings.ReduceMotionExplain}" />
+                    </StackPanel>
+                    <Border Grid.Column="1" Classes="tv-switch" Classes.on="{Binding ReduceMotion}"><Border Classes="knob" /></Border>
+                  </Grid>
+                </Button>
+                <TextBlock Classes="muted tv-settings-lead" Text="{x:Static r:Strings.WindowsContrastOn}" IsVisible="{Binding WindowsHighContrast}" />
+                <TextBlock Classes="muted tv-settings-lead" Text="{x:Static r:Strings.WindowsMotionOff}" IsVisible="{Binding WindowsReducedMotion}" />
+              </StackPanel>
+
+              <!-- More Windows settings -->
+              <StackPanel IsVisible="{Binding IsTvMoreCategory}">
+                <TextBlock Classes="tv-settings-h2" Text="{x:Static r:Strings.TvMoreWindowsSettings}" />
+                <TextBlock Classes="muted tv-settings-lead" Text="{x:Static r:Strings.TvMoreLead}" />
+                <Button Classes="tv-row" Command="{Binding OpenSettingsPageCommand}" CommandParameter="{x:Static svc:SettingsPage.NightLight}" AutomationProperties.Name="{x:Static r:Strings.NightLight}">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                    <TextBlock Classes="tv-row-name" VerticalAlignment="Center" Text="{x:Static r:Strings.NightLight}" />
+                    <TextBlock Grid.Column="1" Classes="tv-row-link" Text="{x:Static r:Strings.WindowsSettingsLink}" />
+                  </Grid>
+                </Button>
+                <Button Classes="tv-row" Command="{Binding OpenSettingsPageCommand}" CommandParameter="{x:Static svc:SettingsPage.GameBar}" AutomationProperties.Name="{x:Static r:Strings.GameBarAndCaptures}">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                    <TextBlock Classes="tv-row-name" VerticalAlignment="Center" Text="{x:Static r:Strings.GameBarAndCaptures}" />
+                    <TextBlock Grid.Column="1" Classes="tv-row-link" Text="{x:Static r:Strings.WindowsSettingsLink}" />
+                  </Grid>
+                </Button>
+                <Button Classes="tv-row" Command="{Binding OpenSettingsPageCommand}" CommandParameter="{x:Static svc:SettingsPage.PowerAndSleep}" AutomationProperties.Name="{x:Static r:Strings.SleepAndPower}">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                    <TextBlock Classes="tv-row-name" VerticalAlignment="Center" Text="{x:Static r:Strings.SleepAndPower}" />
+                    <TextBlock Grid.Column="1" Classes="tv-row-link" Text="{x:Static r:Strings.WindowsSettingsLink}" />
+                  </Grid>
+                </Button>
+                <Button Classes="tv-row" Command="{Binding OpenSettingsPageCommand}" CommandParameter="{x:Static svc:SettingsPage.WindowsUpdate}" AutomationProperties.Name="{x:Static r:Strings.WindowsUpdate}">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                    <TextBlock Classes="tv-row-name" VerticalAlignment="Center" Text="{x:Static r:Strings.WindowsUpdate}" />
+                    <TextBlock Grid.Column="1" Classes="tv-row-link" Text="{x:Static r:Strings.WindowsSettingsLink}" />
+                  </Grid>
+                </Button>
+              </StackPanel>
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
+
+        <!-- Game page: an art-backed hero (dark in both themes), then Your play, Details and Your copies
+             on the left and About on the right; one column in a narrow window. A row or section with
+             nothing to show is hidden, never left with an empty value. -->
+        <ScrollViewer IsVisible="{Binding IsDetailOpen, FallbackValue=False}" x:Name="GamePage" IsEnabled="{Binding !Overlay.IsVisible}">
+          <StackPanel DataContext="{Binding Page}" x:DataType="vm:GamePageViewModel">
+            <ThemeVariantScope RequestedThemeVariant="Dark">
+              <Panel Classes="page-hero">
+                <!-- The title's tint until the art arrives (or when there is none), so nothing moves when it does. -->
+                <Border Background="{Binding Tint}" />
+                <Image Classes="cover-art" Classes.loaded="{Binding HasBackdrop}" Source="{Binding Backdrop}" Stretch="UniformToFill" />
+                <Border Classes="page-hero-scrim-side" />
+                <Border Classes="page-hero-scrim-bottom" />
+                <Button Classes="hero-back" Command="{Binding #Root.((vm:LibraryViewModel)DataContext).BackCommand}"
+                        ToolTip.Tip="{x:Static r:Strings.BackToTheLibraryEsc}" AutomationProperties.Name="{x:Static r:Strings.BackToTheLibrary}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Path Classes="icon" Data="M 10 3 L 5 8 L 10 13" />
+                    <TextBlock Text="{x:Static r:Strings.Library}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <v:TwoColumn Classes="page-hero-head" LeftWidth="176" Gap="28" RowAlignment="Bottom">
+                  <Border Classes="art page-cover" Background="{Binding Tint}">
+                    <Panel>
+                      <TextBlock Classes="ph-title" Text="{Binding Tile.PlaceholderTitle}" Foreground="{Binding TintForeground}" />
+                      <Image Classes="cover-art" Classes.loaded="{Binding Tile.HasCover}" Source="{Binding Tile.Cover}" Stretch="UniformToFill" />
+                      <!-- While editing: the picked image, before it's saved. -->
+                      <Image Source="{Binding #Root.((vm:LibraryViewModel)DataContext).EditPreview}" Stretch="UniformToFill"
+                             IsVisible="{Binding #Root.((vm:LibraryViewModel)DataContext).HasEditPreview, FallbackValue=False}" />
+                      <Border Classes="preview-tag" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8"
+                              IsVisible="{Binding #Root.((vm:LibraryViewModel)DataContext).HasEditPreview, FallbackValue=False}">
+                        <TextBlock Text="{x:Static r:Strings.Preview}" />
+                      </Border>
+                    </Panel>
+                  </Border>
+                  <StackPanel Spacing="0">
+                    <TextBlock Classes="page-kicker" Text="{Binding Kicker}" IsVisible="{Binding HasKicker}" />
+                    <v:FitTitle Classes="page-hero-title" Text="{Binding Tile.PlaceholderTitle}" />
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                      <TextBlock Classes="page-hero-sub" Text="{Binding Tile.HeroCaption}" />
+                      <Border Classes="vr-chip" IsVisible="{Binding Tile.IsVr}" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <Path Classes="vr-mark" Data="M 1.5 5.2 C 1.5 4.3 2.2 3.6 3.1 3.6 L 12.9 3.6 C 13.8 3.6 14.5 4.3 14.5 5.2 L 14.5 9.6 C 14.5 10.5 13.8 11.2 12.9 11.2 L 10.6 11.2 L 9.4 9.6 C 8.7 8.7 7.3 8.7 6.6 9.6 L 5.4 11.2 L 3.1 11.2 C 2.2 11.2 1.5 10.5 1.5 9.6 Z" />
+                          <TextBlock Text="{Binding Tile.VrBadge}" />
+                        </StackPanel>
+                      </Border>
+                    </StackPanel>
+                    <WrapPanel Classes="page-actions">
+                      <Button Classes="page-play" Classes.accent="{Binding !#Root.((vm:LibraryViewModel)DataContext).IsEditing}" x:Name="PlayButton"
+                              IsEnabled="{Binding Tile.CanPlay}" Command="{Binding #Root.((vm:LibraryViewModel)DataContext).PlayCommand}"
+                              CommandParameter="{Binding Tile}" AutomationProperties.Name="{Binding Tile.PlayButtonName}">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                          <Path Classes="play-mark" IsVisible="{Binding Tile.IsInstalled}" Data="M 0 0 L 13 8 L 0 16 Z" />
+                          <Path Classes="ext-mark" IsVisible="{Binding Tile.IsNotInstalled}" Data="M 9 2.5 L 13.5 2.5 L 13.5 7 M 13.5 2.5 L 7.5 8.5 M 12 9.5 L 12 13.5 L 2.5 13.5 L 2.5 4 L 6.5 4" />
+                          <StackPanel VerticalAlignment="Center">
+                            <TextBlock Classes="play-label" Text="{Binding Tile.PlayLabel}" />
+                            <TextBlock Classes="play-hint" Text="{Binding PlayHint}">
+                              <!-- A disabled button (starting or playing) doesn't advertise a shortcut. -->
+                              <TextBlock.IsVisible>
+                                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                  <Binding Path="Tile.IsInstalled" />
+                                  <Binding Path="Tile.CanPlay" />
+                                </MultiBinding>
+                              </TextBlock.IsVisible>
+                            </TextBlock>
+                          </StackPanel>
+                        </StackPanel>
+                      </Button>
+                      <!-- Plays on screen or in VR: Play stays on screen, this starts SteamVR first. -->
+                      <Panel Classes="page-vr-slot">
+                      <Button Classes="glass page-vr" IsVisible="{Binding Tile.CanPlayInVr}" IsEnabled="{Binding Tile.CanPlay}"
+                              Command="{Binding #Root.((vm:LibraryViewModel)DataContext).PlayInVrCommand}" CommandParameter="{Binding Tile}"
+                              AutomationProperties.Name="{Binding Tile.PlayInVrName}">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                          <Path Classes="vr-mark big" Data="M 1.5 5.2 C 1.5 4.3 2.2 3.6 3.1 3.6 L 12.9 3.6 C 13.8 3.6 14.5 4.3 14.5 5.2 L 14.5 9.6 C 14.5 10.5 13.8 11.2 12.9 11.2 L 10.6 11.2 L 9.4 9.6 C 8.7 8.7 7.3 8.7 6.6 9.6 L 5.4 11.2 L 3.1 11.2 C 2.2 11.2 1.5 10.5 1.5 9.6 Z" />
+                          <StackPanel VerticalAlignment="Center">
+                            <TextBlock Classes="play-label" Text="{x:Static r:Strings.PlayInVr}" />
+                            <TextBlock Classes="play-hint" Text="{x:Static r:Strings.StartsSteamVr}" />
+                          </StackPanel>
+                        </StackPanel>
+                      </Button>
+                      </Panel>
+                      <Button Classes="glass fav" Classes.on="{Binding Tile.IsFavourite}"
+                                    Command="{Binding #Root.((vm:LibraryViewModel)DataContext).ToggleFavouriteCommand}" CommandParameter="{Binding Tile}"
+                                    ToolTip.Tip="{Binding Tile.FavouriteLabel}" AutomationProperties.Name="{Binding Tile.FavouriteLabel}">
+                        <Path Classes="heart" Data="M 8 13.5 C 8 13.5 2.5 10.2 2.5 6 A 2.8 2.8 0 0 1 8 4.4 A 2.8 2.8 0 0 1 13.5 6 C 13.5 10.2 8 13.5 8 13.5 Z" />
+                      </Button>
+                      <Button Classes="glass" x:Name="PageMore" ToolTip.Tip="{x:Static r:Strings.More}" AutomationProperties.Name="{Binding Tile.Title, StringFormat={x:Static r:Strings.MoreForX}}">
+                        <Path Classes="icon" Data="M 3 8 L 3.01 8 M 8 8 L 8.01 8 M 13 8 L 13.01 8" StrokeThickness="2.4" />
+                        <Button.Flyout>
+                          <MenuFlyout Placement="BottomEdgeAlignedLeft" ItemsSource="{Binding Menu}">
+                            <MenuFlyout.ItemContainerTheme>
+                              <ControlTheme TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}" x:DataType="vm:MenuEntry">
+                                <Setter Property="Header" Value="{Binding Header}" />
+                                <Setter Property="Icon" Value="{Binding IconElement}" />
+                                <Setter Property="Command" Value="{Binding Command}" />
+                                <Setter Property="CommandParameter" Value="{Binding Parameter}" />
+                              </ControlTheme>
+                            </MenuFlyout.ItemContainerTheme>
+                          </MenuFlyout>
+                        </Button.Flyout>
+                      </Button>
+                    </WrapPanel>
+                  </StackPanel>
+                </v:TwoColumn>
+              </Panel>
+            </ThemeVariantScope>
+
+            <StackPanel Classes="page-body">
+              <Border Classes="editor" IsVisible="{Binding #Root.((vm:LibraryViewModel)DataContext).IsEditing, FallbackValue=False}" MaxWidth="520" HorizontalAlignment="Left" Margin="0,0,0,28">
+                <StackPanel Spacing="10" DataContext="{Binding #Root.DataContext}" x:DataType="vm:LibraryViewModel">
+                  <TextBlock Text="{x:Static r:Strings.Title}" FontWeight="SemiBold" />
+                  <TextBox x:Name="EditTitleBox" Classes="field" Text="{Binding EditTitle}" MaxLength="200" AutomationProperties.Name="{x:Static r:Strings.Title}" />
+                  <TextBlock Classes="muted explain" TextWrapping="Wrap" Text="{x:Static r:Strings.LeaveItEmptyToUseTheLaunchers}" />
+                  <TextBlock Text="{x:Static r:Strings.Image}" FontWeight="SemiBold" Margin="0,6,0,0" />
+                  <WrapPanel>
+                    <Button Content="{x:Static r:Strings.ChooseAnImageButton}" Command="{Binding ChooseCoverCommand}" Margin="0,0,12,8" />
+                    <Button Content="{x:Static r:Strings.UseTheDefaultImage}" Command="{Binding ResetCoverCommand}" IsVisible="{Binding CanResetCover}" Margin="0,0,12,8" />
+                  </WrapPanel>
+                  <TextBlock Text="{Binding EditCoverNote}" IsVisible="{Binding HasEditCoverNote}" Classes="muted explain" TextWrapping="Wrap"
+                             AutomationProperties.LiveSetting="Polite" />
+                  <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,6,0,0">
+                    <Button Content="{x:Static r:Strings.Save}" Classes="accent" FontWeight="SemiBold" Command="{Binding SaveEditCommand}" />
+                    <Button Content="{x:Static r:Strings.Cancel}" Command="{Binding CancelEditCommand}" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+
+              <TextBlock Classes="muted" Text="{Binding NotInstalledNote}" IsVisible="{Binding HasNotInstalledNote}" TextWrapping="Wrap" />
+              <v:TwoColumn Classes="page-columns" LeftWidth="300" Gap="40">
+                <StackPanel Spacing="0">
+                  <StackPanel IsVisible="{Binding ShowPlaySection}">
+                    <TextBlock Classes="eyebrow" Text="{x:Static r:Strings.YourPlayCaps}" AutomationProperties.Name="{x:Static r:Strings.YourPlay}" />
+                    <!-- No playtime, and the game's store could bring it in: one text2 line and the store's sign-in. -->
+                    <StackPanel Classes="playtime-signin" Spacing="4" IsVisible="{Binding ShowPlaytimeSignIn}">
+                      <TextBlock Text="{Binding PlaytimeSignInText}" Classes="muted" TextWrapping="Wrap" />
+                      <Button Classes="link signin-link" Command="{Binding #Root.((vm:LibraryViewModel)DataContext).SignInToStoreCommand}" CommandParameter="{Binding SignInStore}"
+                              AutomationProperties.Name="{Binding PlaytimeSignInLink}">
+                        <TextBlock Text="{Binding PlaytimeSignInLink}" />
+                      </Button>
+                    </StackPanel>
+                    <Border Classes="stat-box" IsVisible="{Binding HasPlay}">
+                      <WrapPanel Classes="stats">
+                        <StackPanel Classes="stat" IsVisible="{Binding HasTimePlayed}">
+                          <TextBlock Classes="stat-value" Text="{Binding TimePlayed}" />
+                          <TextBlock Classes="stat-label" Text="{Binding TimePlayedLabel}" />
+                        </StackPanel>
+                        <StackPanel Classes="stat" IsVisible="{Binding HasLastPlayed}">
+                          <TextBlock Classes="stat-value" Text="{Binding LastPlayed}" />
+                          <TextBlock Classes="stat-label" Text="{x:Static r:Strings.LastPlayed}" />
+                        </StackPanel>
+                        <StackPanel Classes="stat" IsVisible="{Binding HasSessions}">
+                          <TextBlock Classes="stat-value" Text="{Binding Sessions}" />
+                          <TextBlock Classes="stat-label" Text="{x:Static r:Strings.Sessions}" />
+                        </StackPanel>
+                        <StackPanel Classes="stat" IsVisible="{Binding HasFirstPlayed}">
+                          <TextBlock Classes="stat-value" Text="{Binding FirstPlayed}" />
+                          <TextBlock Classes="stat-label" Text="{x:Static r:Strings.FirstPlayed}" />
+                        </StackPanel>
+                      </WrapPanel>
+                    </Border>
+                  </StackPanel>
+
+                  <StackPanel IsVisible="{Binding HasDetailRows}">
+                    <TextBlock Classes="eyebrow" Text="{x:Static r:Strings.DetailsCaps}" AutomationProperties.Name="{x:Static r:Strings.Details}" />
+                    <Grid Classes="facts" ColumnDefinitions="96,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+                      <TextBlock Grid.Row="0" Classes="fact-name" Text="{Binding Tile.VrDetailLabel}" IsVisible="{Binding Tile.IsVr}" />
+                      <TextBlock Grid.Row="0" Grid.Column="1" Classes="fact" Text="{Binding Tile.VrDetail}" IsVisible="{Binding Tile.IsVr}" TextWrapping="Wrap" />
+                      <TextBlock Grid.Row="1" Classes="fact-name" Text="{x:Static r:Strings.Developer}" IsVisible="{Binding HasDeveloper}" />
+                      <TextBlock Grid.Row="1" Grid.Column="1" Classes="fact" Text="{Binding Developer}" IsVisible="{Binding HasDeveloper}" />
+                      <TextBlock Grid.Row="2" Classes="fact-name" Text="{x:Static r:Strings.Publisher}" IsVisible="{Binding HasPublisher}" />
+                      <TextBlock Grid.Row="2" Grid.Column="1" Classes="fact" Text="{Binding Publisher}" IsVisible="{Binding HasPublisher}" />
+                      <TextBlock Grid.Row="3" Classes="fact-name" Text="{x:Static r:Strings.Released}" IsVisible="{Binding HasReleased}" />
+                      <TextBlock Grid.Row="3" Grid.Column="1" Classes="fact" Text="{Binding Released}" IsVisible="{Binding HasReleased}" />
+                      <TextBlock Grid.Row="4" Classes="fact-name" Text="{x:Static r:Strings.Genres}" IsVisible="{Binding HasGenres}" />
+                      <ItemsControl Grid.Row="4" Grid.Column="1" Classes="fact" ItemsSource="{Binding Genres}" IsVisible="{Binding HasGenres}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="x:String">
+                            <Border Classes="tag"><TextBlock Text="{Binding}" /></Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <TextBlock Grid.Row="5" Classes="fact-name" Text="{x:Static r:Strings.InstallSize}" IsVisible="{Binding HasInstallSize}" />
+                      <TextBlock Grid.Row="5" Grid.Column="1" Classes="fact" Text="{Binding InstallSize}" IsVisible="{Binding HasInstallSize}" />
+                      <TextBlock Grid.Row="6" Classes="fact-name" Text="{x:Static r:Strings.Folder}" IsVisible="{Binding HasFolder}" />
+                      <Button Grid.Row="6" Grid.Column="1" Classes="fact link" IsVisible="{Binding HasFolder}"
+                              Command="{Binding #Root.((vm:LibraryViewModel)DataContext).OpenFolderCommand}" CommandParameter="{Binding Tile}"
+                              ToolTip.Tip="{Binding Folder}" AutomationProperties.Name="{Binding Folder, StringFormat={x:Static r:Strings.OpenTheInstallFolderX}}">
+                        <TextBlock Text="{Binding Folder}" TextTrimming="CharacterEllipsis" />
+                      </Button>
+                    </Grid>
+                  </StackPanel>
+
+                  <StackPanel IsVisible="{Binding HasCopies}">
+                    <TextBlock Classes="eyebrow" Text="{x:Static r:Strings.YourCopiesCaps}" AutomationProperties.Name="{x:Static r:Strings.YourCopies}" />
+                    <ItemsControl ItemsSource="{Binding Copies}" AutomationProperties.Name="{x:Static r:Strings.LaunchersWithThisGame}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:CopyRow">
+                          <Border Classes="copy">
+                            <DockPanel>
+                              <Border Classes="badge" DockPanel.Dock="Left"><TextBlock Text="{Binding Badge}" /></Border>
+                              <Button DockPanel.Dock="Right" Classes="mini" IsVisible="{Binding HasAction}" IsEnabled="{Binding Tile.CanPlay}"
+                                      Command="{Binding #Root.((vm:LibraryViewModel)DataContext).PlayCommand}" CommandParameter="{Binding Tile}"
+                                      AutomationProperties.Name="{Binding ActionName}">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                  <TextBlock Text="{Binding ActionLabel}" />
+                                  <Path Classes="icon small" IsVisible="{Binding OpensLauncher}" Data="M 9 2.5 L 13.5 2.5 L 13.5 7 M 13.5 2.5 L 7.5 8.5 M 12 9.5 L 12 13.5 L 2.5 13.5 L 2.5 4 L 6.5 4" />
+                                </StackPanel>
+                              </Button>
+                              <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Name}" />
+                                <TextBlock Classes="muted copy-status" Text="{Binding Status}" />
+                                <Button Classes="link copy-pick" IsVisible="{Binding CanUseForPlay}"
+                                        Command="{Binding #Root.((vm:LibraryViewModel)DataContext).UseForPlayCommand}" CommandParameter="{Binding Tile}"
+                                        AutomationProperties.Name="{Binding UseForPlayName}">
+                                  <TextBlock Text="{x:Static r:Strings.UseForPlay}" />
+                                </Button>
+                                <Button Classes="link copy-pick" IsVisible="{Binding CanLetPlayChoose}"
+                                        Command="{Binding #Root.((vm:LibraryViewModel)DataContext).LetPlayChooseCommand}" CommandParameter="{Binding Tile}"
+                                        AutomationProperties.Name="{Binding LetPlayChooseName}">
+                                  <TextBlock Text="{x:Static r:Strings.BackToAutomatic}" />
+                                </Button>
+                              </StackPanel>
+                            </DockPanel>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </StackPanel>
+
+                <StackPanel IsVisible="{Binding ShowAboutSkeleton}" Classes="about about-skeleton" AutomationProperties.Name="{x:Static r:Strings.LoadingDetails}">
+                  <TextBlock Classes="eyebrow" Text="{x:Static r:Strings.AboutCaps}" AutomationProperties.AccessibilityView="Raw" />
+                  <Border Classes="skeleton line" Margin="0,0,24,0" />
+                  <Border Classes="skeleton line" Margin="0,0,64,0" />
+                  <Border Classes="skeleton line" Margin="0,0,12,0" />
+                  <Border Classes="skeleton line" Margin="0,0,240,0" />
+                </StackPanel>
+                <StackPanel IsVisible="{Binding HasAbout}" Classes="about">
+                  <TextBlock Classes="eyebrow" Text="{x:Static r:Strings.AboutCaps}" AutomationProperties.Name="{x:Static r:Strings.About}" />
+                  <ItemsControl ItemsSource="{Binding Shots}" IsVisible="{Binding HasShots}" Margin="0,0,0,18" AutomationProperties.Name="{x:Static r:Strings.Screenshots}">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate><v:CoverGrid Columns="3" Gap="8" ItemAspect="0.5625" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:ShotTile">
+                        <Border Classes="shot" Background="{DynamicResource SurfaceRaised}">
+                          <Panel>
+                            <Image Classes="cover-art" Classes.loaded="{Binding Image, Converter={x:Static ObjectConverters.IsNotNull}}" Source="{Binding Image}" Stretch="UniformToFill" />
+                            <Border Classes="shot-more" IsVisible="{Binding HasMore}">
+                              <TextBlock Text="{Binding More}" />
+                            </Border>
+                          </Panel>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <SelectableTextBlock Classes="summary" Text="{Binding Summary}" IsVisible="{Binding HasSummary}" />
+                  <Button Classes="link more" IsVisible="{Binding IsSummaryCut}" AutomationProperties.Name="{x:Static r:Strings.ShowTheWholeDescription}"
+                          Command="{Binding #Root.((vm:LibraryViewModel)DataContext).ToggleSummaryCommand}">
+                    <TextBlock Text="{x:Static r:Strings.More}" />
+                  </Button>
+                  <TextBlock Classes="muted attribution" Text="{x:Static r:Strings.DescriptionAndImagesFromIGDB}" IsVisible="{Binding HasAttribution}" />
+                </StackPanel>
+              </v:TwoColumn>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+
+      </Panel>
+    </DockPanel>
+
+      <!-- Launch overlay: starting, waiting on the launcher, confirm a direct run, or an error with next steps.
+       Its scrim covers the whole window, sidebar included. -->
+      <Border Grid.RowSpan="2" Grid.ColumnSpan="2" IsVisible="{Binding Overlay.IsVisible, FallbackValue=False}" Background="{DynamicResource Scrim}">
+        <Border Classes="dialog" x:Name="LaunchDialog" DataContext="{Binding Overlay}" x:DataType="vm:LaunchOverlayViewModel"
+                HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="520" Margin="16">
+          <StackPanel Spacing="12">
+            <TextBlock Text="{Binding Heading}" Classes="section" Margin="0" TextWrapping="Wrap" />
+            <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" />
+            <TextBlock Text="{Binding Message}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />
+            <TextBlock Text="{Binding ExePath}" IsVisible="{Binding IsConfirm}" FontFamily="Consolas, monospace" TextWrapping="Wrap"
+                       Classes="muted" />
+            <TextBlock IsVisible="{Binding FromInternet}" TextWrapping="Wrap"
+                       Text="{x:Static r:Strings.ThisFileWasDownloadedFromTheInternet}" />
+            <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
+              <Button Content="{x:Static r:Strings.RunIt}" Classes="accent" IsVisible="{Binding IsConfirm}"
+                      Command="{Binding #Root.((vm:LibraryViewModel)DataContext).ConfirmRunCommand}" />
+              <Button Content="{x:Static r:Strings.TryAgain}" Classes="accent" IsVisible="{Binding IsError}"
+                      Command="{Binding #Root.((vm:LibraryViewModel)DataContext).TryAgainCommand}" />
+              <Button Content="{Binding Tile.SourceName, StringFormat={x:Static r:Strings.OpenX}}" IsVisible="{Binding CanOpenLauncher}"
+                      Command="{Binding #Root.((vm:LibraryViewModel)DataContext).OpenInLauncherCommand}" />
+              <Button Content="{x:Static r:Strings.StopWaiting}" IsVisible="{Binding IsWaiting}"
+                      Command="{Binding #Root.((vm:LibraryViewModel)DataContext).StopWaitingCommand}" />
+              <Button Content="{x:Static r:Strings.Close}" x:Name="OverlayClose"
+                      Command="{Binding #Root.((vm:LibraryViewModel)DataContext).BackCommand}" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </Border>
+
+      <!-- TV mode: quick settings (Menu on a controller, or the power icon): a full-height panel on the right
+           with what's changed most from the sofa (volume, sound, screen, HDR), the controller's battery, All
+           settings, then power. B or Menu closes it. -->
+      <Border Grid.RowSpan="2" Grid.ColumnSpan="2" IsVisible="{Binding IsPowerMenuOpen}" Background="{DynamicResource Scrim}">
+        <Border Classes="tv-quick" x:Name="PowerMenu" HorizontalAlignment="Right" VerticalAlignment="Stretch" Width="600">
+          <DockPanel>
+          <StackPanel DockPanel.Dock="Bottom" Classes="tv-panel-hints" Orientation="Horizontal" Spacing="24" AutomationProperties.AccessibilityView="Raw">
+            <StackPanel Orientation="Horizontal" Spacing="12"><Border Classes="pad-btn wide"><TextBlock Text="◂ ▸" /></Border><TextBlock Text="{x:Static r:Strings.ChangeCaps}" Classes="hint-label" /></StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12"><Border Classes="pad-btn a"><TextBlock Text="{x:Static r:Strings.A}" /></Border><TextBlock Text="{x:Static r:Strings.SelectCaps}" Classes="hint-label" /></StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12"><Border Classes="pad-btn"><TextBlock Text="{x:Static r:Strings.B}" /></Border><Border Classes="pad-key" VerticalAlignment="Center"><TextBlock Text="{x:Static r:Strings.MENU}" /></Border><TextBlock Text="{x:Static r:Strings.CloseCaps}" Classes="hint-label" /></StackPanel>
+          </StackPanel>
+          <StackPanel Spacing="4">
+            <TextBlock Text="{x:Static r:Strings.QuickSettings}" Classes="tv-panel-heading" />
+            <StackPanel Spacing="4" IsVisible="{Binding !IsPowerConfirm}">
+              <Button Classes="tv-menu-item step-volume" HorizontalContentAlignment="Stretch" Command="{Binding ToggleMuteCommand}" IsVisible="{Binding HasAudio}" AutomationProperties.Name="{x:Static r:Strings.Volume}" AutomationProperties.HelpText="{Binding VolumeText}">
+                <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="16">
+                  <Viewbox Classes="tv-menu-icon"><Path Classes="icon" Data="M 2 6 L 5 6 L 9 3 L 9 13 L 5 10 L 2 10 Z M 11.5 5.5 A 3.5 3.5 0 0 1 11.5 10.5 M 13 3.5 A 6 6 0 0 1 13 12.5" /></Viewbox>
+                  <TextBlock Grid.Column="1" Text="{x:Static r:Strings.Volume}" VerticalAlignment="Center" />
+                  <ProgressBar Grid.Column="2" Classes="tv-level" Minimum="0" Maximum="100" Value="{Binding VolumePercent}" Opacity="{Binding VolumeBarOpacity}" Margin="16,0,0,0" />
+                  <TextBlock Grid.Column="3" Classes="tv-menu-value" Text="{Binding VolumeText}" MinWidth="64" TextAlignment="Right" />
+                </Grid>
+              </Button>
+              <Button Classes="tv-menu-item" HorizontalContentAlignment="Stretch" Command="{Binding OpenSettingsPageCommand}" CommandParameter="{x:Static svc:SettingsPage.Sound}" AutomationProperties.Name="{x:Static r:Strings.SoundOutput}">
+                <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="16">
+                  <Viewbox Classes="tv-menu-icon"><Path Classes="icon" Data="M 3 9 L 3 12 A 1 1 0 0 0 5 12 L 5 9 A 1 1 0 0 0 3 9 Z M 11 9 L 11 12 A 1 1 0 0 0 13 12 L 13 9 A 1 1 0 0 0 11 9 Z M 3 10 L 3 8 A 5 5 0 0 1 13 8 L 13 10" /></Viewbox>
+                  <TextBlock Grid.Column="1" Text="{x:Static r:Strings.SoundOutput}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="2" Classes="tv-menu-value" Text="{Binding AudioName}" TextTrimming="CharacterEllipsis" Margin="16,0,0,0" />
+                </Grid>
+              </Button>
+              <Button Classes="tv-menu-item" HorizontalContentAlignment="Stretch" Command="{Binding OpenTvSettingsCommand}" IsVisible="{Binding HasTvDisplay}" AutomationProperties.Name="{x:Static r:Strings.Resolution}" AutomationProperties.HelpText="{Binding ScreenSummary}">
+                <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="16">
+                  <Viewbox Classes="tv-menu-icon"><Path Classes="icon" Data="M 2 3 L 14 3 L 14 11 L 2 11 Z M 5.5 14 L 10.5 14 M 8 11 L 8 14" /></Viewbox>
+                  <TextBlock Grid.Column="1" Text="{x:Static r:Strings.Resolution}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="2" Classes="tv-menu-value" Text="{Binding ScreenSummary}" />
+                </Grid>
+              </Button>
+              <Button Classes="tv-menu-item" HorizontalContentAlignment="Stretch" Command="{Binding ToggleHdrCommand}" IsVisible="{Binding HdrAvailable}" AutomationProperties.Name="{x:Static r:Strings.Hdr}" AutomationProperties.HelpText="{Binding HdrText}">
+                <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="16">
+                  <Viewbox Classes="tv-menu-icon"><Path Classes="icon" Data="M 8 2.5 A 5.5 5.5 0 1 0 8 13.5 Z M 8 2.5 A 5.5 5.5 0 0 1 8 13.5" /></Viewbox>
+                  <TextBlock Grid.Column="1" Text="{x:Static r:Strings.Hdr}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="2" Classes="tv-menu-value" Text="{Binding HdrText}" />
+                </Grid>
+              </Button>
+              <Border Classes="tv-menu-info" IsVisible="{Binding HasController}">
+                <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="16">
+                  <Viewbox Classes="tv-menu-icon"><Path Classes="icon" Stroke="{DynamicResource TextPrimary}" Data="M 4 5 L 12 5 A 3 3 0 0 1 15 8 L 14.5 11 A 1.5 1.5 0 0 1 11.9 11.7 L 10.5 10 L 5.5 10 L 4.1 11.7 A 1.5 1.5 0 0 1 1.5 11 L 1 8 A 3 3 0 0 1 4 5 Z M 4 7 L 4 9 M 3 8 L 5 8" /></Viewbox>
+                  <TextBlock Grid.Column="1" Text="{x:Static r:Strings.Controller}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="2" Classes="tv-menu-value" Text="{Binding BatteryText}" />
+                </Grid>
+              </Border>
+              <Button Classes="tv-menu-item" Command="{Binding OpenTvSettingsCommand}" AutomationProperties.Name="{x:Static r:Strings.AllSettings}">
+                <StackPanel Orientation="Horizontal" Spacing="16">
+                  <Viewbox Classes="tv-menu-icon"><Path Classes="icon" Data="M 8 5.8 A 2.2 2.2 0 1 0 8 10.2 A 2.2 2.2 0 1 0 8 5.8 Z M 8 1.5 L 8 3.5 M 8 12.5 L 8 14.5 M 1.5 8 L 3.5 8 M 12.5 8 L 14.5 8 M 3.4 3.4 L 4.8 4.8 M 11.2 11.2 L 12.6 12.6 M 3.4 12.6 L 4.8 11.2 M 11.2 4.8 L 12.6 3.4" /></Viewbox>
+                  <TextBlock Text="{x:Static r:Strings.AllSettings}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Border Classes="tv-menu-divider" />
+              <Button Classes="tv-menu-item" Command="{Binding SleepPcCommand}" AutomationProperties.Name="{x:Static r:Strings.Sleep}">
+                <StackPanel Orientation="Horizontal" Spacing="16">
+                  <Viewbox Classes="tv-menu-icon"><Path Classes="icon" Data="M 12.5 10.2 A 5.5 5.5 0 1 1 6.2 2.6 A 4.4 4.4 0 0 0 12.5 10.2 Z" /></Viewbox>
+                  <TextBlock Text="{x:Static r:Strings.Sleep}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Classes="tv-menu-item" Command="{Binding RestartPcCommand}" AutomationProperties.Name="{x:Static r:Strings.Restart}">
+                <StackPanel Orientation="Horizontal" Spacing="16">
+                  <Viewbox Classes="tv-menu-icon"><Path Classes="icon" Data="M 13.5 8 A 5.5 5.5 0 1 1 11.9 4.1 M 13.5 1.8 L 13.5 5.2 L 10.1 5.2" /></Viewbox>
+                  <TextBlock Text="{x:Static r:Strings.Restart}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Classes="tv-menu-item" Command="{Binding ShutDownPcCommand}" AutomationProperties.Name="{x:Static r:Strings.ShutDown}">
+                <StackPanel Orientation="Horizontal" Spacing="16">
+                  <Viewbox Classes="tv-menu-icon"><Path Classes="icon" Data="M 8 1.5 L 8 7.5 M 4.6 3.6 A 5.5 5.5 0 1 0 11.4 3.6" /></Viewbox>
+                  <TextBlock Text="{x:Static r:Strings.ShutDown}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Border Classes="tv-menu-divider" />
+              <Button Classes="tv-menu-item" Command="{Binding ExitTvCommand}" AutomationProperties.Name="{Binding ExitTvLabel}">
+                <StackPanel Orientation="Horizontal" Spacing="16">
+                  <Viewbox Classes="tv-menu-icon"><Path Classes="icon" Data="M 2 3 L 14 3 L 14 11 L 2 11 Z M 5.5 14 L 10.5 14 M 8 11 L 8 14" /></Viewbox>
+                  <TextBlock Text="{Binding ExitTvLabel}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Classes="tv-menu-item" Command="{Binding OpenTvSetupCommand}" AutomationProperties.Name="{x:Static r:Strings.SetUpAConsoleStart}">
+                <StackPanel Orientation="Horizontal" Spacing="16">
+                  <Viewbox Classes="tv-menu-icon"><Path Classes="icon" Data="M 3 4 L 13 4 M 3 8 L 13 8 M 3 12 L 9 12" /></Viewbox>
+                  <TextBlock Text="{x:Static r:Strings.SetUpAConsoleStart}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <TextBlock Text="{Binding PowerMessage}" IsVisible="{Binding HasPowerMessage}" Classes="muted" TextWrapping="Wrap" Margin="12,8,12,0"
+                         AutomationProperties.LiveSetting="Assertive" />
+              <TextBlock Text="{Binding DisplayMessage}" IsVisible="{Binding HasDisplayMessage}" Classes="muted" TextWrapping="Wrap" Margin="12,8,12,0"
+                         AutomationProperties.LiveSetting="Assertive" />
+            </StackPanel>
+            <!-- Restart and Shut down ask first, naming a game that's still running; focus starts on Cancel. -->
+            <StackPanel Spacing="16" IsVisible="{Binding IsPowerConfirm}" Margin="12,0">
+              <TextBlock Text="{Binding PowerConfirmText}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <Button Classes="tv-setup-link" Content="{Binding PowerConfirmLabel}" Command="{Binding ConfirmPowerCommand}" />
+                <Button Classes="tv-setup-link" x:Name="PowerCancel" Content="{x:Static r:Strings.Cancel}" Command="{Binding CancelPowerConfirmCommand}" />
+              </StackPanel>
+            </StackPanel>
+          </StackPanel>
+          </DockPanel>
+        </Border>
+      </Border>
+
+      <!-- TV mode: a screen change waits for Keep; it goes back by itself when the countdown ends, when B is
+           pressed or when Omnishelf loses focus, so a TV that can't show the new mode fixes itself. Focus starts
+           on Go back. -->
+      <Border Grid.RowSpan="2" Grid.ColumnSpan="2" IsVisible="{Binding IsDisplayConfirmOpen}" Background="{DynamicResource Scrim}">
+        <Border Classes="dialog tv-panel" x:Name="DisplayConfirm" HorizontalAlignment="Center" VerticalAlignment="Center" Width="640">
+          <StackPanel Spacing="16" Margin="12,0">
+            <TextBlock Text="{x:Static r:Strings.KeepTheseScreenSettings}" Classes="tv-panel-heading" Margin="0" />
+            <TextBlock Text="{Binding DisplayConfirmText}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />
+            <TextBlock Text="{x:Static r:Strings.WindowsPAlsoSwitchesScreens}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding IsScreensChangePending}" />
+            <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,8,0,0">
+              <Button Classes="tv-setup-link" x:Name="DisplayGoBack" Content="{x:Static r:Strings.GoBack}" Command="{Binding RevertDisplayCommand}" />
+              <Button Classes="tv-setup-link" Content="{x:Static r:Strings.Keep}" Command="{Binding KeepDisplayCommand}" />
+            </StackPanel>
+            <ProgressBar Classes="tv-level" Minimum="0" Maximum="1" Value="{Binding RevertProgress}" Margin="0,8,0,0" />
+            <StackPanel Classes="tv-panel-hints" Orientation="Horizontal" Spacing="40" AutomationProperties.AccessibilityView="Raw">
+              <StackPanel Orientation="Horizontal" Spacing="12"><Border Classes="pad-btn a"><TextBlock Text="{x:Static r:Strings.A}" /></Border><TextBlock Text="{x:Static r:Strings.SelectCaps}" Classes="hint-label" /></StackPanel>
+              <StackPanel Orientation="Horizontal" Spacing="12"><Border Classes="pad-btn"><TextBlock Text="{x:Static r:Strings.B}" /></Border><TextBlock Text="{x:Static r:Strings.GoBackCaps}" Classes="hint-label" /></StackPanel>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </Border>
+
+      <!-- TV mode: what Windows needs for a console start. Links to Windows Settings only; Omnishelf changes none of it. -->
+      <Border Grid.RowSpan="2" Grid.ColumnSpan="2" IsVisible="{Binding IsTvSetupOpen}" Background="{DynamicResource Scrim}">
+        <Border Classes="dialog tv-panel" x:Name="TvSetup" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="960" Margin="96,48">
+          <DockPanel>
+          <!-- Its own hints, since the bar behind the scrim belongs to the page. -->
+          <StackPanel DockPanel.Dock="Bottom" Classes="tv-panel-hints" Orientation="Horizontal" Spacing="40" AutomationProperties.AccessibilityView="Raw">
+            <StackPanel Orientation="Horizontal" Spacing="12"><Border Classes="pad-btn a"><TextBlock Text="{x:Static r:Strings.A}" /></Border><TextBlock Text="{x:Static r:Strings.SelectCaps}" Classes="hint-label" /></StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12"><Border Classes="pad-btn"><TextBlock Text="{x:Static r:Strings.B}" /></Border><TextBlock Text="{x:Static r:Strings.CloseCaps}" Classes="hint-label" /></StackPanel>
+          </StackPanel>
+          <ScrollViewer x:Name="TvSetupScroll" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="32" Margin="0,0,32,0">
+              <StackPanel Spacing="8">
+                <TextBlock Text="{x:Static r:Strings.SetUpAConsoleStart}" Classes="tv-panel-heading" Margin="0" />
+                <TextBlock Classes="muted tv-setup-body" TextWrapping="Wrap"
+                           Text="{x:Static r:Strings.ThreeWindowsSettingsMakeThisPCStart}" />
+              </StackPanel>
+              <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="24" RowSpacing="12" Classes="tv-setup-step">
+                <TextBlock Text="{x:Static r:Strings.N1SignInAutomatically}" Classes="tv-setup-title" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Classes="tv-setup-link" Content="{x:Static r:Strings.SignInOptions}" VerticalAlignment="Center"
+                        Command="{Binding OpenSettingsPageCommand}" CommandParameter="{x:Static svc:SettingsPage.SignInOptions}" />
+                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="muted tv-setup-body" TextWrapping="Wrap"
+                           Text="{x:Static r:Strings.InSignInOptionsTurnOffOnly}" />
+              </Grid>
+              <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="24" RowSpacing="12" Classes="tv-setup-step">
+                <TextBlock Text="{x:Static r:Strings.N2NoSignInAfterSleep}" Classes="tv-setup-title" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Classes="tv-setup-link" Content="{x:Static r:Strings.SignInOptions}" VerticalAlignment="Center"
+                        Command="{Binding OpenSettingsPageCommand}" CommandParameter="{x:Static svc:SettingsPage.SignInOptions}" />
+                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="muted tv-setup-body" TextWrapping="Wrap"
+                           Text="{x:Static r:Strings.InSignInOptionsSetIfYouve}" />
+              </Grid>
+              <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="24" RowSpacing="12" Classes="tv-setup-step">
+                <TextBlock Text="{x:Static r:Strings.N3WakeWithAController}" Classes="tv-setup-title" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Classes="tv-setup-link" Content="{x:Static r:Strings.PowerSettings}" VerticalAlignment="Center"
+                        Command="{Binding OpenSettingsPageCommand}" CommandParameter="{x:Static svc:SettingsPage.PowerAndSleep}" />
+                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="muted tv-setup-body" TextWrapping="Wrap"
+                           Text="{x:Static r:Strings.AControllerOnUSBOrAnXbox}" />
+              </Grid>
+              <TextBlock Classes="muted tv-setup-body" TextWrapping="Wrap"
+                         Text="{x:Static r:Strings.OnAHandheldThatStartsInXbox}" />
+              <Button Content="{x:Static r:Strings.Done}" HorizontalAlignment="Left" Classes="tv-setup-done" Command="{Binding CloseTvSetupCommand}" />
+            </StackPanel>
+          </ScrollViewer>
+          </DockPanel>
+        </Border>
+      </Border>
+
+      <!-- Console start: black over everything until the library is ready, so the desktop never flashes. -->
+      <Border Grid.RowSpan="2" Grid.ColumnSpan="2" Classes="console-splash" x:Name="ConsoleSplash" IsVisible="{Binding IsSplashShowing}">
+        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource StartScreenContent}" />
+      </Border>
+
+      <!-- First scan: the start screen over everything, until the launchers have answered. -->
+      <Border Grid.RowSpan="2" Grid.ColumnSpan="2" Classes="start-backdrop" x:Name="StartScreen" IsVisible="{Binding ShowStartScreen}">
+        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource StartScreenContent}" />
+      </Border>
+  </Grid>
+  </LayoutTransformControl>
+</Window>

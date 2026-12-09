@@ -1,0 +1,2691 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:Omnishelf.App.Views">
+  <Style Selector="Window">
+    <Setter Property="Background" Value="{DynamicResource ShellBackground}" />
+    <Setter Property="FontFamily" Value="{StaticResource BodyFont}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+
+  <!-- Buttons (style C): square 4 px corners, a quiet edge, and five clear states. Hover is lighter,
+       pressed is darker, keyboard focus is a 2 px accent ring just outside, disabled is dimmed. Styles
+       below (cover tiles, nav, hero, links) set their own looks on top of this. -->
+  <Style Selector="Button, ToggleButton">
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="FocusAdorner">
+      <FocusAdornerTemplate>
+        <!-- Unclipped: the adorner layer otherwise cuts off a ring that sits outside the control. -->
+        <Border BorderThickness="2" BorderBrush="{DynamicResource Accent}" Margin="-3" CornerRadius="5" AdornerLayer.IsClipEnabled="False" />
+      </FocusAdornerTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Button:not(.accent):not(.cover):not(.nav):not(.tv):not(.tv-tab):not(.tv-key):not(.link):not(.glass):not(.hero-back):not(.segment)">
+    <Setter Property="Background" Value="{DynamicResource Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="Button:not(.accent):not(.cover):not(.nav):not(.tv):not(.tv-tab):not(.tv-key):not(.link):not(.glass):not(.hero-back):not(.segment):pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TextSecondary}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="Button:not(.accent):not(.cover):not(.nav):not(.tv):not(.tv-tab):not(.tv-key):not(.link):not(.glass):not(.hero-back):not(.segment):pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ChipOn}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TextSecondary}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="Button:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Opacity" Value="0.45" />
+  </Style>
+
+  <Style Selector="TextBlock.section">
+    <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
+    <Setter Property="FontSize" Value="{StaticResource SectionFontSize}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Margin" Value="0,8,0,12" />
+  </Style>
+
+  <Style Selector="TextBlock.muted">
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+  </Style>
+  <Style Selector="TextBlock.caption">
+    <Setter Property="FontSize" Value="{StaticResource CaptionFontSize}" />
+  </Style>
+
+  <!-- Explanatory copy under a setting: readable size, short lines. -->
+  <Style Selector="TextBlock.explain">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="MaxWidth" Value="640" />
+    <!-- Stretches to the column (up to 640), so the card keeps its width whatever the status says. -->
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+  </Style>
+
+  <Style Selector="TextBlock.page-title">
+    <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
+    <Setter Property="FontSize" Value="{StaticResource PageTitleFontSize}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.page-heading">
+    <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
+    <Setter Property="FontSize" Value="22" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Margin" Value="0,0,16,0" />
+  </Style>
+
+  <!-- Title bar: the window's own buttons sit on it, top right. -->
+  <Style Selector="Border.titlebar">
+    <Setter Property="Height" Value="32" />
+    <Setter Property="Background" Value="{DynamicResource Surface}" />
+  </Style>
+
+  <!-- Sidebar: sections, status, TV mode. -->
+  <Style Selector="Border.sidebar">
+    <Setter Property="Width" Value="208" />
+    <Setter Property="Background" Value="{DynamicResource Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
+    <Setter Property="BorderThickness" Value="0,0,1,0" />
+  </Style>
+  <!-- Bottom tab bar (narrow windows only): icon over a short label, the current tab marked by an accent
+       line along its top edge and the primary text colour. Square, as everywhere else. -->
+  <Style Selector="Border.tabbar">
+    <Setter Property="IsVisible" Value="False" />
+    <Setter Property="Height" Value="56" />
+    <Setter Property="Background" Value="{DynamicResource Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource EdgeStrong}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+  </Style>
+  <Style Selector="Button.tab">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="VerticalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="BorderThickness" Value="0,2,0,0" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Padding" Value="0,4" />
+  </Style>
+  <Style Selector="Button.tab StackPanel">
+    <Setter Property="Spacing" Value="4" />
+  </Style>
+  <Style Selector="Button.tab Path.icon">
+    <Setter Property="Width" Value="18" />
+    <Setter Property="Height" Value="18" />
+    <Setter Property="Stretch" Value="Uniform" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.tab TextBlock">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.tab:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.tab:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="Button.tab.selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="Button.tab.selected, Button.tab:pointerover">
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="Button.tab.selected TextBlock">
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Ellipse.tab-dot">
+    <Setter Property="Width" Value="{StaticResource StatusDotSize}" />
+    <Setter Property="Height" Value="{StaticResource StatusDotSize}" />
+    <Setter Property="Fill" Value="{DynamicResource StatusError}" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+    <Setter Property="Margin" Value="0,-2,-6,0" />
+  </Style>
+  <Style Selector="TextBlock.wordmark">
+    <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="1" />
+  </Style>
+
+  <!-- Nav items: flat rows; the current one is raised with a 3 px accent bar on the left. -->
+  <Style Selector="Button.nav, Button.tv">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="10,7" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="BorderThickness" Value="3,0,0,0" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.tv">
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
+  </Style>
+  <Style Selector="Button.nav:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.nav:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="Button.tv:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.tv:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="Button.nav.selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="Button.nav.selected">
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
+  <!-- Keyboard hints: Ctrl F, F11. -->
+  <Style Selector="Border.kbd">
+    <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="5,1" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.kbd TextBlock">
+    <Setter Property="FontSize" Value="{StaticResource CaptionFontSize}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+  </Style>
+
+  <Style Selector="Button.icon">
+    <Setter Property="Padding" Value="9" />
+  </Style>
+
+  <!-- Header -->
+  <Style Selector="Border.header">
+    <Setter Property="Padding" Value="32,20,32,4" />
+  </Style>
+  <Style Selector="TextBox.search">
+    <Setter Property="Width" Value="280" />
+    <!-- Column here, not on the control: the compact layout moves it to a row of its own. -->
+    <Setter Property="Grid.Column" Value="2" />
+  </Style>
+  <!-- Form fields keep the raised surface when focused, as the search box does (never pure black). -->
+  <Style Selector="TextBox.field:focus /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
+  </Style>
+  <!-- The usage summary preview: raised surface, not the expander's default black. -->
+  <Style Selector="Expander.stats-preview /template/ Border#ExpanderContent">
+    <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
+  </Style>
+  <Style Selector="Expander.stats-preview /template/ ToggleButton#ExpanderHeader">
+    <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
+  </Style>
+  <Style Selector="HyperlinkButton.about-link">
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+  </Style>
+  <!-- Settings > Accounts: buttons beside the text, or under it in narrow windows. -->
+  <Style Selector="StackPanel.account-buttons">
+    <Setter Property="Grid.Column" Value="1" />
+    <Setter Property="Margin" Value="16,0,0,0" />
+  </Style>
+  <Style Selector="Window.narrow StackPanel.account-buttons">
+    <Setter Property="Grid.Column" Value="0" />
+    <Setter Property="Grid.Row" Value="1" />
+    <Setter Property="Margin" Value="0,8,0,0" />
+  </Style>
+  <Style Selector="TextBlock.settings-heading">
+    <Setter Property="FontSize" Value="16" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Margin" Value="0,12,0,0" />
+  </Style>
+  <Style Selector="Border.preview-tag">
+    <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
+    <Setter Property="Padding" Value="6,2" />
+  </Style>
+  <Style Selector="Border.preview-tag TextBlock">
+    <Setter Property="FontSize" Value="{StaticResource CaptionFontSize}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="Button.exit-tv">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="TextBlock.status-narrow">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="Border.notice">
+    <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
+    <Setter Property="Padding" Value="32,10" />
+  </Style>
+
+  <!-- Launcher filter (style C): one segmented control. Segments share their edges, the ends have
+       4 px corners, the chosen one is a raised fill with a strong edge (the accent stays for Play). -->
+  <Style Selector="ListBox.chips">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+  </Style>
+  <Style Selector="ListBox.chips ListBoxItem">
+    <Setter Property="Padding" Value="12,5" />
+    <Setter Property="Margin" Value="0,0,-1,8" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
+    <Setter Property="Background" Value="{DynamicResource Surface}" />
+    <Setter Property="CornerRadius" Value="0" />
+  </Style>
+  <Style Selector="ListBox.chips ListBoxItem:nth-child(1)">
+    <Setter Property="CornerRadius" Value="4,0,0,4" />
+  </Style>
+  <Style Selector="ListBox.chips ListBoxItem:nth-last-child(1)">
+    <Setter Property="CornerRadius" Value="0,4,4,0" />
+  </Style>
+  <Style Selector="ListBox.chips ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="ListBox.chips ListBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ChipOn}" />
+  </Style>
+  <Style Selector="ListBox.chips ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.chips ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ChipOn}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TextSecondary}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="ListBox.chips ListBoxItem:selected">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="ZIndex" Value="1" />
+  </Style>
+  <Style Selector="ListBox.chips ListBoxItem:focus-visible">
+    <Setter Property="ZIndex" Value="2" />
+  </Style>
+
+  <!-- Cover tile: fills its grid cell, square corners, a visible 2 px accent ring on keyboard focus. -->
+  <Style Selector="Button.cover">
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="{StaticResource FocusRingThickness}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="VerticalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="Button.cover:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
+  </Style>
+  <Style Selector="Button.cover:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.cover:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+  </Style>
+
+  <Style Selector="Border.art">
+    <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <Style Selector="Border.page-art">
+    <Setter Property="Width" Value="{StaticResource CoverWidth}" />
+    <Setter Property="Height" Value="{StaticResource CoverHeight}" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+  </Style>
+
+  <!-- Placeholder art: the launcher top left, the title in capitals bottom left. -->
+  <Style Selector="TextBlock.ph-source">
+    <Setter Property="Margin" Value="10,8" />
+    <Setter Property="FontSize" Value="{StaticResource CaptionFontSize}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Opacity" Value="0.8" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+  </Style>
+  <Style Selector="TextBlock.ph-source.below-badge">
+    <Setter Property="Margin" Value="10,44,10,8" />
+  </Style>
+  <Style Selector="Grid.ph-source-row">
+    <Setter Property="Margin" Value="10,8" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+  </Style>
+  <Style Selector="Grid.ph-source-row.below-badge">
+    <Setter Property="Margin" Value="10,44,10,8" />
+  </Style>
+  <Style Selector="Grid.ph-source-row > TextBlock">
+    <Setter Property="FontSize" Value="{StaticResource CaptionFontSize}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Opacity" Value="0.8" />
+  </Style>
+  <Style Selector="TextBlock.ph-title">
+    <Setter Property="Margin" Value="10" />
+    <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
+    <Setter Property="FontSize" Value="16" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LineHeight" Value="18" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="MaxLines" Value="4" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="VerticalAlignment" Value="Bottom" />
+  </Style>
+  <Style Selector="TextBlock.ph-title.wide">
+    <Setter Property="FontSize" Value="18" />
+    <Setter Property="LineHeight" Value="20" />
+    <Setter Property="MaxLines" Value="2" />
+  </Style>
+  <Style Selector="Border.page-art TextBlock.ph-title">
+    <Setter Property="FontSize" Value="26" />
+    <Setter Property="LineHeight" Value="28" />
+    <Setter Property="Margin" Value="16" />
+  </Style>
+
+  <!-- Owned but not installed: the grey cover lifts on hover and focus; a neutral download badge. -->
+  <Style Selector="Image.cover-grey">
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.15" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Button.cover:pointerover Image.cover-grey, Button.cover:focus-visible Image.cover-grey">
+    <Setter Property="Opacity" Value="0" />
+  </Style>
+  <Style Selector="Border.not-installed Path">
+    <Setter Property="Width" Value="12" />
+    <Setter Property="Height" Value="12" />
+  </Style>
+  <Style Selector="Border.not-installed">
+    <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="5" />
+    <Setter Property="Margin" Value="8" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+  </Style>
+
+  <Style Selector="Border.marker">
+    <Setter Property="Background" Value="{DynamicResource Accent}" />
+    <Setter Property="Padding" Value="6,2" />
+    <Setter Property="Margin" Value="8" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+  </Style>
+  <Style Selector="Border.marker TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+    <Setter Property="FontSize" Value="{StaticResource CaptionFontSize}" />
+  </Style>
+  <Style Selector="Border.fav">
+    <Setter Property="Background" Value="{DynamicResource Accent}" />
+    <Setter Property="Padding" Value="5,1" />
+    <Setter Property="Margin" Value="8" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+  </Style>
+  <Style Selector="Border.fav TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+    <Setter Property="FontSize" Value="{StaticResource CaptionFontSize}" />
+  </Style>
+
+  <Style Selector="Border.dialog">
+    <Setter Property="Background" Value="{DynamicResource Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="24" />
+    <Setter Property="MinWidth" Value="420" />
+  </Style>
+
+  <!-- Primary actions use the shelf accent, not the system accent. -->
+  <Style Selector="Button.accent /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Accent}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+  </Style>
+  <Style Selector="Button.accent:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AccentHover}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+  </Style>
+  <Style Selector="Button.accent:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AccentPressed}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+  </Style>
+  <Style Selector="Button.accent:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+  </Style>
+  <Style Selector="Button.primary">
+    <Setter Property="Padding" Value="24,8" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
+  <Style Selector="ProgressBar">
+    <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+  </Style>
+
+  <!-- Covers fill the box (centre-cropped, never stretched) and fade in; the box never changes size. -->
+  <Style Selector="Image.cover-art">
+    <Setter Property="Opacity" Value="0" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.15" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Image.cover-art.loaded">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <!-- Scanning placeholders: the same cells as cover tiles, gently pulsing. -->
+  <Style Selector="Border.skeleton">
+    <Setter Property="Background" Value="{DynamicResource SkeletonFill}" />
+  </Style>
+  <!-- With "Animation effects" off in Windows, placeholders and the busy line hold still. -->
+  <Style Selector="Window:not(.reduce-motion) Border.skeleton">
+    <Style.Animations>
+      <Animation Duration="0:0:1.4" IterationCount="Infinite" PlaybackDirection="Alternate">
+        <KeyFrame Cue="0%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+        <KeyFrame Cue="100%"><Setter Property="Opacity" Value="0.55" /></KeyFrame>
+      </Animation>
+    </Style.Animations>
+  </Style>
+
+  <Style Selector="Border.skeleton">
+    <Setter Property="CornerRadius" Value="2" />
+  </Style>
+  <!-- Loading shapes for the shelf (first scan) and the game page's About lines. -->
+  <Style Selector="StackPanel.shelf-skeleton">
+    <Setter Property="Margin" Value="0,8,0,24" />
+  </Style>
+  <Style Selector="Border.shelf-featured-skeleton">
+    <Setter Property="Width" Value="288" />
+    <Setter Property="Height" Value="180" />
+    <Setter Property="VerticalAlignment" Value="Bottom" />
+  </Style>
+  <Style Selector="Border.shelf-cover-skeleton">
+    <Setter Property="Width" Value="112" />
+    <Setter Property="Height" Value="166" />
+    <Setter Property="VerticalAlignment" Value="Bottom" />
+  </Style>
+  <Style Selector="Border.shelf-skeleton-ledge">
+    <Setter Property="Height" Value="4" />
+    <Setter Property="Margin" Value="0,2,0,0" />
+    <Setter Property="Background" Value="{DynamicResource Divider}" />
+  </Style>
+  <Style Selector="Window.tv Border.shelf-featured-skeleton">
+    <Setter Property="Width" Value="554" />
+    <Setter Property="Height" Value="346" />
+  </Style>
+  <Style Selector="Window.tv Border.shelf-cover-skeleton">
+    <Setter Property="Width" Value="214" />
+    <Setter Property="Height" Value="318" />
+  </Style>
+  <Style Selector="Window.narrow Border.shelf-featured-skeleton">
+    <Setter Property="Width" Value="200" />
+    <Setter Property="Height" Value="120" />
+  </Style>
+  <Style Selector="Window.narrow Border.shelf-cover-skeleton">
+    <Setter Property="Width" Value="76" />
+    <Setter Property="Height" Value="112" />
+  </Style>
+  <Style Selector="Border.skeleton.line">
+    <Setter Property="Height" Value="11" />
+    <Setter Property="Margin" Value="0,0,0,9" />
+  </Style>
+  <Style Selector="StackPanel.about-skeleton">
+    <Setter Property="Spacing" Value="9" />
+  </Style>
+
+  <!-- Still loading: a 2 px accent line along the top of the page, square ends. -->
+  <Style Selector="ProgressBar.busy-line">
+    <Setter Property="Height" Value="2" />
+    <Setter Property="MinHeight" Value="2" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    <Setter Property="CornerRadius" Value="0" />
+  </Style>
+  <Style Selector="Window.reduce-motion ProgressBar.busy-line">
+    <Setter Property="IsIndeterminate" Value="False" />
+    <Setter Property="Minimum" Value="0" />
+    <Setter Property="Maximum" Value="1" />
+    <Setter Property="Value" Value="1" />
+  </Style>
+  <Style Selector="Window.tv ProgressBar.busy-line">
+    <Setter Property="Height" Value="3" />
+    <Setter Property="MinHeight" Value="3" />
+  </Style>
+
+  <!-- Start screen: centred mark and wordmark, an accent line that fills as launchers answer, and each
+       launcher's result. Over the shell colour on the desktop; the console splash keeps it on black. -->
+  <Style Selector="Border.start-backdrop">
+    <Setter Property="Background" Value="{DynamicResource ShellBackground}" />
+  </Style>
+  <Style Selector="StackPanel.start-screen">
+    <Setter Property="Spacing" Value="20" />
+    <Setter Property="Margin" Value="24" />
+    <Setter Property="MaxWidth" Value="680" />
+  </Style>
+  <Style Selector="Viewbox.start-mark">
+    <Setter Property="Width" Value="88" />
+    <Setter Property="Height" Value="88" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.start-word">
+    <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="30" />
+    <Setter Property="LetterSpacing" Value="4.8" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="ProgressBar.start-line">
+    <Setter Property="Width" Value="220" />
+    <Setter Property="Height" Value="2" />
+    <Setter Property="MinHeight" Value="2" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="Background" Value="{DynamicResource Divider}" />
+    <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    <Setter Property="CornerRadius" Value="0" />
+  </Style>
+  <Style Selector="TextBlock.start-caption">
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="StackPanel.start-row">
+    <Setter Property="Spacing" Value="6" />
+    <Setter Property="Margin" Value="9,3" />
+  </Style>
+  <Style Selector="Border.start-dot">
+    <Setter Property="Width" Value="6" />
+    <Setter Property="Height" Value="6" />
+    <Setter Property="Background" Value="{DynamicResource TextSecondary}" />
+  </Style>
+  <Style Selector="StackPanel.start-row.found Border.start-dot">
+    <Setter Property="Background" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="StackPanel.start-row.missing">
+    <Setter Property="Opacity" Value="0.6" />
+  </Style>
+  <Style Selector="TextBlock.start-name, TextBlock.start-detail">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+  </Style>
+  <Style Selector="StackPanel.start-row.found TextBlock.start-name">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="Window.tv StackPanel.start-screen">
+    <Setter Property="Spacing" Value="30" />
+    <Setter Property="MaxWidth" Value="1240" />
+  </Style>
+  <Style Selector="Window.tv Viewbox.start-mark">
+    <Setter Property="Width" Value="150" />
+    <Setter Property="Height" Value="150" />
+  </Style>
+  <Style Selector="Window.tv TextBlock.start-word">
+    <Setter Property="FontSize" Value="52" />
+    <Setter Property="LetterSpacing" Value="8.3" />
+  </Style>
+  <Style Selector="Window.tv ProgressBar.start-line">
+    <Setter Property="Width" Value="360" />
+    <Setter Property="Height" Value="3" />
+    <Setter Property="MinHeight" Value="3" />
+  </Style>
+  <Style Selector="Window.tv TextBlock.start-caption">
+    <Setter Property="FontSize" Value="26" />
+  </Style>
+  <Style Selector="Window.tv TextBlock.start-name, Window.tv TextBlock.start-detail">
+    <Setter Property="FontSize" Value="20" />
+  </Style>
+  <Style Selector="Window.tv StackPanel.start-row">
+    <Setter Property="Margin" Value="14,4" />
+    <Setter Property="Spacing" Value="8" />
+  </Style>
+  <Style Selector="Window.narrow Viewbox.start-mark">
+    <Setter Property="Width" Value="64" />
+    <Setter Property="Height" Value="64" />
+  </Style>
+  <Style Selector="Window.narrow TextBlock.start-word">
+    <Setter Property="FontSize" Value="22" />
+    <Setter Property="LetterSpacing" Value="3.5" />
+  </Style>
+  <Style Selector="Window.narrow ProgressBar.start-line">
+    <Setter Property="Width" Value="160" />
+  </Style>
+  <Style Selector="Window.narrow TextBlock.start-caption">
+    <Setter Property="FontSize" Value="14" />
+  </Style>
+  <Style Selector="Window.narrow TextBlock.start-name, Window.narrow TextBlock.start-detail">
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+
+  <Style Selector="ScrollViewer.page">
+    <Setter Property="Padding" Value="{StaticResource PagePadding}" />
+  </Style>
+  <!-- Explore: suggestion cards (cover left, why on the right) and owned picks (a small cover tile). Square, 4px at most. -->
+  <Style Selector="TextBlock.explore-taste">
+    <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
+    <Setter Property="FontSize" Value="16" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Border.explore-card">
+    <Setter Property="Padding" Value="12" />
+    <Setter Property="MinHeight" Value="182" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
+    <Setter Property="Background" Value="{DynamicResource Surface}" />
+  </Style>
+  <Style Selector="TextBlock.explore-seed">
+    <Setter Property="FontSize" Value="13" />
+  </Style>
+  <Style Selector="Path.external">
+    <Setter Property="Width" Value="12" />
+    <Setter Property="Height" Value="12" />
+    <Setter Property="Stretch" Value="Uniform" />
+    <Setter Property="StrokeThickness" Value="1.5" />
+    <Setter Property="Stroke" Value="{DynamicResource Accent}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.explore-cover">
+    <Setter Property="Width" Value="104" />
+    <Setter Property="Height" Value="156" />
+    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+  </Style>
+  <Style Selector="Window.narrow Border.explore-cover">
+    <Setter Property="Width" Value="80" />
+    <Setter Property="Height" Value="120" />
+  </Style>
+  <Style Selector="Border.explore-cover TextBlock.ph-title">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="LineHeight" Value="15" />
+  </Style>
+  <Style Selector="DockPanel.explore-body">
+    <Setter Property="Margin" Value="14,0,0,0" />
+  </Style>
+  <Style Selector="TextBlock.explore-title">
+    <Setter Property="FontSize" Value="16" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+  <Style Selector="TextBlock.explore-reason">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="MaxLines" Value="2" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    <Setter Property="Margin" Value="0,4,0,0" />
+  </Style>
+  <Style Selector="WrapPanel.explore-actions">
+    <Setter Property="Margin" Value="0,10,0,0" />
+  </Style>
+  <Style Selector="Button.explore-pick">
+    <Setter Property="Width" Value="168" />
+    <Setter Property="Margin" Value="0,0,16,16" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <Setter Property="VerticalContentAlignment" Value="Top" />
+  </Style>
+  <Style Selector="Border.explore-pick-cover">
+    <Setter Property="Height" Value="240" />
+    <Setter Property="CornerRadius" Value="2" />
+  </Style>
+  <Style Selector="TextBlock.explore-pick-title">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    <Setter Property="Margin" Value="0,8,0,2" />
+  </Style>
+  <Style Selector="TextBlock.explore-pick-reason">
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="MaxLines" Value="3" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    <Setter Property="Margin" Value="0,2,0,0" />
+  </Style>
+  <!-- TV mode: read from the sofa. Bigger cards, covers and text (after the base styles, so these win). -->
+  <Style Selector="Window.tv v|FillWrap.explore">
+    <Setter Property="MinItemWidth" Value="560" />
+    <Setter Property="MaxItemWidth" Value="720" />
+    <Setter Property="Gap" Value="24" />
+  </Style>
+  <Style Selector="Window.tv Border.explore-card">
+    <Setter Property="MinHeight" Value="244" />
+    <Setter Property="Padding" Value="16" />
+  </Style>
+  <Style Selector="Window.tv Border.explore-cover">
+    <Setter Property="Width" Value="140" />
+    <Setter Property="Height" Value="210" />
+  </Style>
+  <Style Selector="Window.tv TextBlock.explore-title, Window.tv TextBlock.explore-taste">
+    <Setter Property="FontSize" Value="24" />
+  </Style>
+  <Style Selector="Window.tv TextBlock.explore-reason, Window.tv TextBlock.explore-seed, Window.tv TextBlock.explore-pick-title">
+    <Setter Property="FontSize" Value="18" />
+  </Style>
+  <!-- The card shows the title beside the cover, so the placeholder needn't (it can't be read from the sofa). -->
+  <Style Selector="Window.tv Border.explore-cover TextBlock.ph-title">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <!-- On TV a card is one focus stop with the shelf's ring: X hides it (or undoes), and the browser link is gone
+       because a controller can't use a desktop browser. -->
+  <Style Selector="Window.tv Border.explore-card">
+    <Setter Property="Focusable" Value="True" />
+    <Setter Property="FocusAdorner">
+      <FocusAdornerTemplate>
+        <Border BorderThickness="4" BorderBrush="{DynamicResource Accent}" />
+      </FocusAdornerTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Window.tv Border.explore-card Button, Window.tv Border.explore-card HyperlinkButton">
+    <Setter Property="Focusable" Value="False" />
+  </Style>
+
+  <!-- Explore match: 5 squares and a worded level in the level's colour (Strong green, Good blue, Some amber,
+       Outside text2). The one sanctioned exception to one accent. Not focusable, no hover. -->
+  <Style Selector="Border.match-step">
+    <Setter Property="Width" Value="10" />
+    <Setter Property="Height" Value="10" />
+    <Setter Property="CornerRadius" Value="1" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TextSecondary}" />
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <!-- Empty steps: a quiet outline that still shows on dark (EdgeStrong was almost invisible there). -->
+  <Style Selector="Border.match-step:not(.f)">
+    <Setter Property="Opacity" Value="0.55" />
+  </Style>
+  <Style Selector="TextBlock.match-label">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="StackPanel.match-meter.strong Border.match-step.f">
+    <Setter Property="Background" Value="{DynamicResource MatchStrong}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource MatchStrong}" />
+  </Style>
+  <Style Selector="StackPanel.match-meter.strong TextBlock.match-label">
+    <Setter Property="Foreground" Value="{DynamicResource MatchStrong}" />
+  </Style>
+  <Style Selector="StackPanel.match-meter.good Border.match-step.f">
+    <Setter Property="Background" Value="{DynamicResource MatchGood}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource MatchGood}" />
+  </Style>
+  <Style Selector="StackPanel.match-meter.good TextBlock.match-label">
+    <Setter Property="Foreground" Value="{DynamicResource MatchGood}" />
+  </Style>
+  <Style Selector="StackPanel.match-meter.some Border.match-step.f">
+    <Setter Property="Background" Value="{DynamicResource MatchSome}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource MatchSome}" />
+  </Style>
+  <Style Selector="StackPanel.match-meter.some TextBlock.match-label">
+    <Setter Property="Foreground" Value="{DynamicResource MatchSome}" />
+  </Style>
+  <Style Selector="StackPanel.match-meter.outside Border.match-step.f">
+    <Setter Property="Background" Value="{DynamicResource TextSecondary}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TextSecondary}" />
+  </Style>
+  <Style Selector="StackPanel.match-meter.outside TextBlock.match-label">
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+  </Style>
+  <Style Selector="StackPanel.match-meter.compact TextBlock.match-label">
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+  <Style Selector="StackPanel.match-meter.compact Border.match-step">
+    <Setter Property="Width" Value="8" />
+    <Setter Property="Height" Value="8" />
+  </Style>
+  <Style Selector="TextBlock.match-on">
+    <Setter Property="Margin" Value="0,0,6,4" />
+  </Style>
+  <Style Selector="Border.match-tag">
+    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="6,1" />
+    <Setter Property="Margin" Value="0,0,4,4" />
+  </Style>
+  <Style Selector="Border.match-tag TextBlock">
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+  <!-- Order switch: at the end of the chip rows; under them in a narrow window. -->
+  <Style Selector="Border.explore-order">
+    <Setter Property="DockPanel.Dock" Value="Right" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+    <Setter Property="Margin" Value="16,0,0,8" />
+  </Style>
+  <Style Selector="Window.narrow Border.explore-order">
+    <Setter Property="DockPanel.Dock" Value="Bottom" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="Margin" Value="0,4,0,0" />
+  </Style>
+  <Style Selector="Window.tv Border.match-step">
+    <Setter Property="Width" Value="14" />
+    <Setter Property="Height" Value="14" />
+  </Style>
+  <Style Selector="Window.tv TextBlock.match-label, Window.tv Border.match-tag TextBlock, Window.tv TextBlock.match-on">
+    <Setter Property="FontSize" Value="18" />
+  </Style>
+  <Style Selector="Window.tv Border.match-tag">
+    <Setter Property="Padding" Value="8,2" />
+  </Style>
+  <Style Selector="Window.tv Border.explore-order">
+    <Setter Property="Margin" Value="24,0,0,12" />
+  </Style>
+
+  <Style Selector="TextBlock.hidden-title">
+    <Setter Property="Width" Value="240" />
+  </Style>
+  <Style Selector="TextBlock.hidden-source">
+    <Setter Property="MinWidth" Value="120" />
+  </Style>
+  <Style Selector="StackPanel.page-info">
+    <Setter Property="MinWidth" Value="280" />
+  </Style>
+
+  <!-- The shelf (desktop): a 400 px dark band across the page, bleeding past its padding. The featured
+       tile is 420 x 236, covers 157 x 236, the current one 170 x 256; all sit on a thin ledge. -->
+  <Style Selector="Panel.shelf-band">
+    <Setter Property="Margin" Value="-32,-4,-32,24" />
+    <Setter Property="Height" Value="400" />
+    <Setter Property="Background" Value="{DynamicResource ShellBackground}" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <Style Selector="Window.narrow Panel.shelf-band">
+    <Setter Property="Margin" Value="-16,-4,-16,16" />
+  </Style>
+  <Style Selector="Border.shelf-fade">
+    <Setter Property="Background">
+      <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Offset="0" Color="#40111213" />
+        <GradientStop Offset="0.6" Color="#B3111213" />
+        <GradientStop Offset="1" Color="#111213" />
+      </LinearGradientBrush>
+    </Setter>
+  </Style>
+  <Style Selector="ScrollViewer.shelf-scroll">
+    <Setter Property="Padding" Value="32,56,32,0" />
+  </Style>
+  <Style Selector="Window.narrow ScrollViewer.shelf-scroll">
+    <Setter Property="Padding" Value="16,40,16,0" />
+  </Style>
+  <Style Selector="Border.shelf-ledge">
+    <Setter Property="Height" Value="2" />
+    <Setter Property="Background" Value="#2E3034" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+    <Setter Property="Margin" Value="0,262,0,0" />
+  </Style>
+  <Style Selector="ContentControl.shelf-featured-slot">
+    <Setter Property="VerticalAlignment" Value="Top" />
+    <Setter Property="Margin" Value="0,20,10,0" />
+  </Style>
+  <Style Selector="Button.shelf-featured">
+    <Setter Property="Width" Value="420" />
+    <Setter Property="Height" Value="236" />
+  </Style>
+  <Style Selector="Border.shelf-scrim">
+    <Setter Property="Background">
+      <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Offset="0.4" Color="#00000000" />
+        <GradientStop Offset="1" Color="#B3000000" />
+      </LinearGradientBrush>
+    </Setter>
+  </Style>
+  <Style Selector="TextBlock.shelf-kicker">
+    <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="LetterSpacing" Value="1.5" />
+    <Setter Property="Foreground" Value="#FB923C" />
+    <Setter Property="Margin" Value="20,18" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+  </Style>
+  <Style Selector="TextBlock.shelf-featured-title, TextBlock.shelf-cover-title">
+    <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="White" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="VerticalAlignment" Value="Bottom" />
+  </Style>
+  <Style Selector="TextBlock.shelf-featured-title">
+    <Setter Property="FontSize" Value="34" />
+    <Setter Property="MaxLines" Value="2" />
+    <Setter Property="Margin" Value="20,16" />
+  </Style>
+  <Style Selector="TextBlock.shelf-cover-title">
+    <Setter Property="FontSize" Value="17" />
+    <Setter Property="MaxLines" Value="3" />
+    <Setter Property="Margin" Value="10,10" />
+  </Style>
+  <Style Selector="Border.shelf-marker-right">
+    <Setter Property="HorizontalAlignment" Value="Right" />
+  </Style>
+  <Style Selector="Panel.shelf-caption-area">
+    <Setter Property="Height" Value="56" />
+  </Style>
+  <Style Selector="StackPanel.shelf-caption">
+    <Setter Property="IsVisible" Value="False" />
+    <Setter Property="Width" Value="360" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="Margin" Value="0,18,0,0" />
+    <Setter Property="Spacing" Value="2" />
+  </Style>
+  <Style Selector="ContentPresenter.current StackPanel.shelf-caption">
+    <Setter Property="IsVisible" Value="True" />
+  </Style>
+  <Style Selector="TextBlock.shelf-caption-title">
+    <Setter Property="FontSize" Value="16" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="White" />
+  </Style>
+  <Style Selector="TextBlock.shelf-caption-meta">
+    <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="LetterSpacing" Value="1.2" />
+    <Setter Property="Foreground" Value="#A3A6AB" />
+  </Style>
+
+  <!-- The launcher filter sits beside "All games · n"; when narrow it moves under it and wraps. -->
+  <Style Selector="Grid.wall-heading">
+    <Setter Property="Margin" Value="0,8,0,12" />
+  </Style>
+  <Style Selector="Grid.wall-heading > TextBlock.section">
+    <Setter Property="Margin" Value="0,0,24,0" />
+  </Style>
+  <Style Selector="ListBox.wall-chips">
+    <Setter Property="Grid.Column" Value="1" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Margin" Value="0,0,0,-8" />
+  </Style>
+  <Style Selector="Window.narrow ListBox.wall-chips">
+    <Setter Property="Grid.Row" Value="1" />
+    <Setter Property="Grid.Column" Value="0" />
+    <Setter Property="Grid.ColumnSpan" Value="2" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="Margin" Value="0,12,0,0" />
+  </Style>
+
+  <!-- Toolbar (style C): search, sort, random and rescan all 36 px tall, so their edges line up. -->
+  <Style Selector="Window:not(.tv) Border.header Grid > Button, Window:not(.tv) Border.header Grid > StackPanel > Button">
+    <Setter Property="Height" Value="36" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Window:not(.tv) TextBox.search">
+    <Setter Property="Height" Value="36" />
+    <Setter Property="MinHeight" Value="36" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+
+  <!-- Layout by window width. MainWindow sets "narrow" below 720 px: no sidebar, its items move to the menu. -->
+  <!-- Values that change with width or mode live here, not on the controls, because a local value would win. -->
+  <Style Selector="Window.narrow Border.sidebar">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="Window.narrow:not(.tv) Border.tabbar">
+    <Setter Property="IsVisible" Value="True" />
+  </Style>
+  <Style Selector="Window.narrow TextBlock.status-narrow">
+    <Setter Property="IsVisible" Value="True" />
+  </Style>
+  <Style Selector="Panel.narrow-only">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="Window.narrow Panel.narrow-only">
+    <Setter Property="IsVisible" Value="True" />
+  </Style>
+  <Style Selector="Window.narrow TextBox.search">
+    <Setter Property="Width" Value="170" />
+  </Style>
+  <!-- The narrowest windows (below 520 px, down to 360): search gets a row of its own, shown from the
+       Search tab or while something is typed, and Sort is just its icon. -->
+  <Style Selector="Window.compact TextBox.search">
+    <Setter Property="Grid.Row" Value="1" />
+    <Setter Property="Grid.Column" Value="0" />
+    <Setter Property="Grid.ColumnSpan" Value="6" />
+    <Setter Property="Width" Value="NaN" />
+    <Setter Property="Margin" Value="0,10,0,0" />
+  </Style>
+  <Style Selector="Window.compact TextBox.search:not(.open)">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="Window.compact TextBlock.status-narrow, Window.compact Panel.narrow-only">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="TextBlock.status-compact">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="Window.compact TextBlock.status-compact">
+    <Setter Property="IsVisible" Value="True" />
+  </Style>
+  <Style Selector="Window.compact TextBlock.sort-text">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="Window.narrow TextBox.search Border.kbd">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="Window.narrow Border.header">
+    <Setter Property="Padding" Value="16,12,16,4" />
+  </Style>
+  <Style Selector="Window.narrow Border.notice">
+    <Setter Property="Padding" Value="16,8" />
+  </Style>
+  <Style Selector="Window.narrow ScrollViewer.page">
+    <Setter Property="Padding" Value="{StaticResource NarrowPagePadding}" />
+  </Style>
+  <Style Selector="Window.narrow TextBlock.hidden-title">
+    <Setter Property="Width" Value="160" />
+  </Style>
+  <Style Selector="Window.narrow TextBlock.hidden-source">
+    <Setter Property="MinWidth" Value="0" />
+  </Style>
+  <Style Selector="Window.narrow StackPanel.page-info">
+    <Setter Property="MinWidth" Value="0" />
+  </Style>
+  <Style Selector="Window.narrow Border.dialog">
+    <Setter Property="MinWidth" Value="0" />
+  </Style>
+
+  <!-- TV mode: full screen, no sidebar or title bar, bigger tiles; the menu and Exit TV mode stay.
+       A 96 x 48 px safe area for TV overscan, and body text at least 22 px for reading from the sofa. -->
+  <Style Selector="Window.tv">
+    <Setter Property="FontSize" Value="22" />
+  </Style>
+  <Style Selector="Window.tv Button, Window.tv TextBox, Window.tv ListBoxItem, Window.tv MenuItem">
+    <Setter Property="FontSize" Value="22" />
+  </Style>
+  <Style Selector="Window.tv TextBlock.caption">
+    <Setter Property="FontSize" Value="18" />
+  </Style>
+  <Style Selector="Window.tv TextBlock.section">
+    <Setter Property="FontSize" Value="30" />
+  </Style>
+  <Style Selector="Window.tv TextBlock.page-heading">
+    <Setter Property="FontSize" Value="40" />
+  </Style>
+  <Style Selector="Window.tv Border.sidebar, Window.tv Border.titlebar">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <!-- The TV bar has the tabs and Exit TV mode, so the header's menu, title, Exit and Ctrl F go. -->
+  <Style Selector="Window.tv Button.exit-tv, Window.tv TextBlock.page-heading, Window.tv Border.search-kbd">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="Border.tv-bar">
+    <Setter Property="Padding" Value="96,40,96,8" />
+  </Style>
+  <Style Selector="TextBlock.tv-wordmark">
+    <Setter Property="FontSize" Value="30" />
+    <Setter Property="LetterSpacing" Value="2" />
+  </Style>
+  <Style Selector="TextBlock.tv-clock">
+    <Setter Property="FontSize" Value="26" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Button.tv-tab">
+    <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="26" />
+    <Setter Property="Padding" Value="12,8" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0,0,0,4" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+  </Style>
+  <Style Selector="Button.tv-tab:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="Button.tv-tab.selected">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+  </Style>
+  <Style Selector="Button.tv-tab.selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+
+  <!-- Controller buttons: LB/RB in the bar, A/B/X/Y and Menu in the hint bar. A is the accent. -->
+  <Style Selector="Border.pad-key">
+    <Setter Property="BorderBrush" Value="{DynamicResource TextSecondary}" />
+    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="10,2" />
+  </Style>
+  <Style Selector="Border.pad-key TextBlock">
+    <Setter Property="FontSize" Value="18" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+  </Style>
+  <!-- The hint bar: a full-width band on the base colour, inside the bottom safe area, docked under the page. -->
+  <Style Selector="Border.hints">
+    <Setter Property="Padding" Value="96,20,96,40" />
+    <Setter Property="Background" Value="{DynamicResource ShellBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+  </Style>
+  <Style Selector="TextBlock.hint-label">
+    <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="20" />
+    <Setter Property="LetterSpacing" Value="1.5" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.pad-btn">
+    <Setter Property="MinWidth" Value="34" />
+    <Setter Property="Height" Value="34" />
+    <Setter Property="CornerRadius" Value="17" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TextSecondary}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+  <Style Selector="Border.pad-btn.wide">
+    <Setter Property="Padding" Value="12,0" />
+  </Style>
+  <Style Selector="Border.pad-btn.a">
+    <Setter Property="Background" Value="{DynamicResource Accent}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+  </Style>
+  <Style Selector="Border.pad-btn TextBlock">
+    <Setter Property="FontSize" Value="18" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.pad-btn.a TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+  </Style>
+
+  <!-- TV focus: a 4 px accent ring and one size step, readable from the sofa. -->
+  <Style Selector="Window.tv Button.cover">
+    <Setter Property="RenderTransform" Value="none" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.12" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <!-- The grown tile may reach past its row: let it draw there instead of cutting off the ring. -->
+  <Style Selector="Window.tv ItemsControl, Window.tv ItemsPresenter, Window.tv v|CoverGrid">
+    <Setter Property="ClipToBounds" Value="False" />
+  </Style>
+  <Style Selector="Window.tv Button.cover:focus-visible">
+    <Setter Property="RenderTransform" Value="scale(1.06)" />
+    <Setter Property="ZIndex" Value="1" />
+  </Style>
+  <!-- Every TV button: a 4 px accent ring on its edge, instead of the thin system focus outline. -->
+  <Style Selector="Window.tv Button">
+    <Setter Property="FocusAdorner">
+      <FocusAdornerTemplate>
+        <Border BorderThickness="4" BorderBrush="{DynamicResource Accent}" />
+      </FocusAdornerTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Window.tv Button.cover:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+
+  <!-- TV Home (1920 x 1080): the shelf on the screen-wide art, no band of its own. The featured tile
+       is 620 x 349, covers 232 x 349, the current one 256 x 384, with a 4 px ring and no scale step. -->
+  <Style Selector="Window.tv Panel.shelf-band">
+    <Setter Property="Margin" Value="-96,-8,-96,24" />
+    <Setter Property="Height" Value="NaN" />
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Window.tv TransitioningContentControl.shelf-backdrop, Window.tv Panel.shelf-band > Border.shelf-fade">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <!-- TV: darker at the top too, so the tabs and clock stay at 4.5:1 or better over bright art. -->
+  <Style Selector="Panel.tv-backdrop > Border.shelf-fade">
+    <Setter Property="Background">
+      <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Offset="0" Color="#A6111213" />
+        <GradientStop Offset="0.3" Color="#73111213" />
+        <GradientStop Offset="0.7" Color="#CC111213" />
+        <GradientStop Offset="1" Color="#111213" />
+      </LinearGradientBrush>
+    </Setter>
+  </Style>
+  <Style Selector="Panel.tv-backdrop">
+    <Setter Property="Height" Value="900" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+  </Style>
+  <Style Selector="Window.tv ScrollViewer.shelf-scroll">
+    <Setter Property="Padding" Value="96,72,96,0" />
+  </Style>
+  <Style Selector="Window.tv Border.shelf-ledge">
+    <Setter Property="Margin" Value="0,396,0,0" />
+  </Style>
+  <Style Selector="Window.tv v|ShelfPanel">
+    <Setter Property="ItemWidth" Value="232" />
+    <Setter Property="ItemHeight" Value="349" />
+    <Setter Property="FocusWidth" Value="256" />
+    <Setter Property="FocusHeight" Value="384" />
+    <Setter Property="Gap" Value="14" />
+    <Setter Property="CaptionHeight" Value="100" />
+  </Style>
+  <Style Selector="Window.tv ContentControl.shelf-featured-slot">
+    <Setter Property="Margin" Value="0,35,14,0" />
+  </Style>
+  <Style Selector="Window.tv Button.shelf-featured">
+    <Setter Property="Width" Value="620" />
+    <Setter Property="Height" Value="349" />
+  </Style>
+  <Style Selector="Window.tv Button.shelf-featured:focus-visible, Window.tv Button.shelf-cover:focus-visible, Window.tv Button.recent-card:focus-visible">
+    <Setter Property="RenderTransform" Value="none" />
+  </Style>
+  <Style Selector="Window.tv TextBlock.shelf-kicker">
+    <Setter Property="FontSize" Value="17" />
+    <Setter Property="Margin" Value="28,26" />
+  </Style>
+  <Style Selector="Window.tv TextBlock.shelf-featured-title">
+    <Setter Property="FontSize" Value="48" />
+    <Setter Property="Margin" Value="28,20" />
+  </Style>
+  <Style Selector="Window.tv TextBlock.shelf-cover-title">
+    <Setter Property="FontSize" Value="26" />
+    <Setter Property="Margin" Value="14,12" />
+  </Style>
+  <Style Selector="Window.tv Panel.shelf-caption-area">
+    <Setter Property="Height" Value="100" />
+  </Style>
+  <Style Selector="Window.tv StackPanel.shelf-caption">
+    <Setter Property="Width" Value="560" />
+    <Setter Property="Margin" Value="0,30,0,0" />
+  </Style>
+  <Style Selector="Window.tv TextBlock.shelf-caption-title">
+    <Setter Property="FontSize" Value="26" />
+  </Style>
+  <Style Selector="Window.tv TextBlock.shelf-caption-meta">
+    <Setter Property="FontSize" Value="17" />
+    <Setter Property="LetterSpacing" Value="1.8" />
+  </Style>
+
+  <!-- TV Home: Recently added, three landscape cards. -->
+  <Style Selector="StackPanel.recent-strip">
+    <Setter Property="Spacing" Value="20" />
+    <Setter Property="MaxWidth" Value="1600" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="Margin" Value="0,8,0,24" />
+  </Style>
+  <Style Selector="TextBlock.shelf-section">
+    <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="26" />
+    <Setter Property="LetterSpacing" Value="2" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+  </Style>
+  <Style Selector="Border.recent-card-body">
+    <Setter Property="Background" Value="{DynamicResource Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="16" />
+  </Style>
+  <Style Selector="Button.recent-card:pointerover Border.recent-card-body">
+    <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
+  </Style>
+  <Style Selector="Border.recent-thumb">
+    <Setter Property="Width" Value="120" />
+    <Setter Property="Height" Value="68" />
+    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="Margin" Value="0,0,16,0" />
+  </Style>
+  <Style Selector="TextBlock.recent-title">
+    <Setter Property="FontSize" Value="24" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.recent-caption">
+    <Setter Property="FontSize" Value="19" />
+  </Style>
+
+  <!-- TV focus targets are at least 56 px tall, icons at least 24 px. -->
+  <Style Selector="Window.tv Border.header Button">
+    <Setter Property="MinHeight" Value="56" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Window.tv TextBox.search">
+    <Setter Property="MinHeight" Value="56" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Window.tv Button.icon">
+    <Setter Property="MinWidth" Value="56" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Viewbox.search-icon">
+    <Setter Property="Width" Value="14" />
+    <Setter Property="Height" Value="14" />
+  </Style>
+  <Style Selector="Viewbox.random-icon">
+    <Setter Property="Width" Value="18" />
+    <Setter Property="Height" Value="18" />
+  </Style>
+  <Style Selector="Viewbox.rescan-icon">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+  </Style>
+  <Style Selector="Window.tv Viewbox.tb-icon">
+    <Setter Property="Width" Value="24" />
+    <Setter Property="Height" Value="24" />
+  </Style>
+  <Style Selector="Window.tv ListBox.chips ListBoxItem">
+    <Setter Property="MinHeight" Value="56" />
+    <Setter Property="Padding" Value="20,8" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+
+  <!-- TV badges: launch state, favourite and not installed, big enough to read across the room. -->
+  <Style Selector="Window.tv Border.marker TextBlock">
+    <Setter Property="FontSize" Value="18" />
+  </Style>
+  <Style Selector="Window.tv Border.fav TextBlock">
+    <Setter Property="FontSize" Value="24" />
+  </Style>
+  <Style Selector="Window.tv Border.not-installed">
+    <Setter Property="Padding" Value="8" />
+  </Style>
+  <Style Selector="Window.tv Border.not-installed Path">
+    <Setter Property="Width" Value="18" />
+    <Setter Property="Height" Value="18" />
+    <Setter Property="Stretch" Value="Uniform" />
+  </Style>
+  <Style Selector="Window.tv Grid.ph-source-row > TextBlock">
+    <Setter Property="FontSize" Value="18" />
+  </Style>
+  <Style Selector="Window.tv Grid.ph-source-row.below-badge">
+    <Setter Property="Margin" Value="12,56,12,8" />
+  </Style>
+  <Style Selector="Window.tv TextBlock.ph-source">
+    <Setter Property="FontSize" Value="18" />
+  </Style>
+  <Style Selector="Window.tv TextBlock.ph-source.below-badge">
+    <Setter Property="Margin" Value="12,56,12,8" />
+  </Style>
+  <Style Selector="Window.tv v|CoverGrid.wall">
+    <Setter Property="MinItemWidth" Value="220" />
+    <Setter Property="Gap" Value="16" />
+  </Style>
+  <Style Selector="Window.tv Border.header">
+    <Setter Property="Padding" Value="96,8,96,8" />
+  </Style>
+  <Style Selector="Window.tv ScrollViewer.page">
+    <Setter Property="Padding" Value="96,8,96,24" />
+  </Style>
+  <Style Selector="Window.tv TextBox.search">
+    <Setter Property="Width" Value="360" />
+  </Style>
+
+  <!-- ==== Game page (style C): art-backed hero, square corners (4 px at most, 2 px on art). ==== -->
+  <Style Selector="Panel.page-hero">
+    <Setter Property="Height" Value="440" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <Style Selector="Window.narrow Panel.page-hero">
+    <Setter Property="Height" Value="560" />
+  </Style>
+  <!-- A fixed dark scrim, so the white text reads on any art: dark on the left and at the bottom. -->
+  <Style Selector="Border.page-hero-scrim-side">
+    <Setter Property="Background">
+      <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+        <GradientStop Offset="0" Color="#EB0C0C0D" />
+        <GradientStop Offset="0.45" Color="#990C0C0D" />
+        <GradientStop Offset="1" Color="#1A0C0C0D" />
+      </LinearGradientBrush>
+    </Setter>
+  </Style>
+  <Style Selector="Border.page-hero-scrim-bottom">
+    <Setter Property="Background">
+      <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Offset="0" Color="#8C0C0C0D" />
+        <GradientStop Offset="0.3" Color="#000C0C0D" />
+        <GradientStop Offset="0.55" Color="#000C0C0D" />
+        <GradientStop Offset="1" Color="#F20C0C0D" />
+      </LinearGradientBrush>
+    </Setter>
+  </Style>
+  <Style Selector="Button.hero-back">
+    <Setter Property="Margin" Value="32,16,0,0" />
+    <Setter Property="Height" Value="32" />
+    <Setter Property="Padding" Value="8,0,12,0" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="FontSize" Value="13" />
+  </Style>
+  <Style Selector="Window.narrow Button.hero-back">
+    <Setter Property="Margin" Value="16,12,0,0" />
+  </Style>
+  <Style Selector="v|TwoColumn.page-hero-head">
+    <Setter Property="Margin" Value="32,0,32,28" />
+    <Setter Property="VerticalAlignment" Value="Bottom" />
+  </Style>
+  <Style Selector="Window.narrow v|TwoColumn.page-hero-head">
+    <Setter Property="Margin" Value="16,0,16,20" />
+    <Setter Property="Stacked" Value="True" />
+    <Setter Property="Gap" Value="16" />
+  </Style>
+  <Style Selector="Border.page-cover">
+    <Setter Property="Width" Value="176" />
+    <Setter Property="Height" Value="264" />
+    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="BoxShadow" Value="0 18 40 0 #99000000" />
+    <Setter Property="BorderBrush" Value="#14FFFFFF" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="Window.narrow Border.page-cover">
+    <Setter Property="Width" Value="120" />
+    <Setter Property="Height" Value="180" />
+  </Style>
+  <Style Selector="Border.page-cover TextBlock.ph-title">
+    <Setter Property="FontSize" Value="24" />
+    <Setter Property="LineHeight" Value="26" />
+    <Setter Property="Margin" Value="14" />
+  </Style>
+  <Style Selector="TextBlock.page-kicker">
+    <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="LetterSpacing" Value="1.4" />
+    <Setter Property="Foreground" Value="#FDBA74" />
+    <Setter Property="Margin" Value="0,0,0,6" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+  <Style Selector="TextBlock.page-hero-title">
+    <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="64" />
+    <Setter Property="Foreground" Value="#EDEDEC" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="MaxLines" Value="2" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    <Setter Property="RenderTransform" Value="none" />
+  </Style>
+  <!-- The title must read in full: FitTitle steps 64, 48, 40 px before it trims; narrow windows allow a third line. -->
+  <Style Selector="Window.narrow TextBlock.page-hero-title">
+    <Setter Property="MaxLines" Value="3" />
+  </Style>
+  <Style Selector="TextBlock.page-hero-sub">
+    <Setter Property="Foreground" Value="#C9CBCF" />
+    <Setter Property="Margin" Value="0,-6,0,18" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+  <Style Selector="WrapPanel.page-actions > Button">
+    <Setter Property="Margin" Value="0,0,10,0" />
+  </Style>
+
+  <!-- Play: 52 px, a flat accent (no gradient or sheen), the launcher and key under the label. -->
+  <Style Selector="Button.page-play">
+    <Setter Property="Height" Value="52" />
+    <Setter Property="Padding" Value="20,0,26,0" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="FocusAdorner">
+      <FocusAdornerTemplate>
+        <Border BorderThickness="2" BorderBrush="#EDEDEC" Margin="-4" CornerRadius="4" />
+      </FocusAdornerTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Button.page-play TextBlock.play-label">
+    <Setter Property="FontSize" Value="17" />
+    <Setter Property="FontWeight" Value="Bold" />
+  </Style>
+  <Style Selector="Button.page-play TextBlock.play-hint">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Opacity" Value="0.75" />
+  </Style>
+  <Style Selector="Button.page-play Path.play-mark">
+    <Setter Property="Fill" Value="{Binding $parent[Button].Foreground}" />
+    <Setter Property="Width" Value="13" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Path.ext-mark, Path.icon">
+    <Setter Property="Stroke" Value="{Binding $parent[Button].Foreground}" />
+    <Setter Property="StrokeThickness" Value="1.6" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="StrokeJoin" Value="Round" />
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="Stretch" Value="None" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Path.icon.small">
+    <Setter Property="Width" Value="13" />
+    <Setter Property="Height" Value="13" />
+    <Setter Property="Stretch" Value="Uniform" />
+  </Style>
+
+  <!-- Glass buttons on the hero: square 52 px, a light edge, the C states (hover lighter, pressed darker). -->
+  <Style Selector="Button.glass, Button.hero-back">
+    <Setter Property="Background" Value="#1AFFFFFF" />
+    <Setter Property="BorderBrush" Value="#29FFFFFF" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Foreground" Value="#EDEDEC" />
+    <Setter Property="FocusAdorner">
+      <FocusAdornerTemplate>
+        <Border BorderThickness="2" BorderBrush="#FB923C" Margin="-3" CornerRadius="4" />
+      </FocusAdornerTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Button.glass">
+    <Setter Property="Width" Value="52" />
+    <Setter Property="Height" Value="52" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.glass:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.hero-back:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#2EFFFFFF" />
+    <Setter Property="BorderBrush" Value="#47FFFFFF" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+  </Style>
+  <Style Selector="Button.glass:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.hero-back:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#0DFFFFFF" />
+  </Style>
+  <Style Selector="Button.glass Path.heart">
+    <Setter Property="Stroke" Value="#EDEDEC" />
+    <Setter Property="StrokeThickness" Value="1.6" />
+    <Setter Property="StrokeJoin" Value="Round" />
+    <Setter Property="Width" Value="18" />
+    <Setter Property="Height" Value="18" />
+    <Setter Property="Stretch" Value="Uniform" />
+  </Style>
+  <Style Selector="Button.glass.on Path.heart">
+    <Setter Property="Stroke" Value="#FB923C" />
+    <Setter Property="Fill" Value="#FB923C" />
+  </Style>
+
+  <!-- Below the hero. -->
+  <Style Selector="StackPanel.page-body">
+    <Setter Property="Margin" Value="32,28,32,40" />
+  </Style>
+  <Style Selector="Window.narrow StackPanel.page-body">
+    <Setter Property="Margin" Value="16,20,16,24" />
+  </Style>
+  <Style Selector="Window.narrow v|TwoColumn.page-columns">
+    <Setter Property="Stacked" Value="True" />
+    <Setter Property="Gap" Value="8" />
+  </Style>
+  <Style Selector="TextBlock.eyebrow">
+    <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="LetterSpacing" Value="1.4" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+    <Setter Property="Margin" Value="0,0,0,12" />
+  </Style>
+  <!-- TV Explore's section labels at sofa size (after .eyebrow, so this wins). -->
+  <Style Selector="Window.tv TextBlock.explore-kicker">
+    <Setter Property="FontSize" Value="18" />
+  </Style>
+  <Style Selector="Border.stat-box">
+    <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Background" Value="{DynamicResource Surface}" />
+    <Setter Property="ClipToBounds" Value="True" />
+    <Setter Property="Margin" Value="0,0,0,24" />
+  </Style>
+  <Style Selector="StackPanel.stat">
+    <Setter Property="MinWidth" Value="149" />
+    <Setter Property="Margin" Value="14,12" />
+    <Setter Property="Spacing" Value="0" />
+  </Style>
+  <Style Selector="Window.narrow StackPanel.stat">
+    <Setter Property="MinWidth" Value="130" />
+  </Style>
+  <Style Selector="TextBlock.stat-value">
+    <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="22" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+  <!-- A long label ("Time played, from Ubisoft Connect") widens its stat up to the card's inner width
+       and only wraps past that; launcher names carry no-break spaces so they never split. -->
+  <Style Selector="TextBlock.stat-label">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="MaxWidth" Value="272" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+  </Style>
+  <Style Selector="Grid.facts">
+    <Setter Property="Margin" Value="0,0,0,24" />
+  </Style>
+  <Style Selector="Grid.facts > TextBlock.fact-name">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+    <Setter Property="Margin" Value="0,0,12,10" />
+  </Style>
+  <Style Selector="Grid.facts > TextBlock.fact">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="Margin" Value="0,0,0,10" />
+  </Style>
+  <Style Selector="Grid.facts > ItemsControl.fact, Grid.facts > Button.fact">
+    <Setter Property="Margin" Value="0,0,0,10" />
+  </Style>
+  <!-- Genre tags: square (2 px), a quiet edge, never a pill. -->
+  <Style Selector="Border.tag">
+    <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Background" Value="{DynamicResource Surface}" />
+    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="Padding" Value="8,2" />
+    <Setter Property="Margin" Value="0,0,6,6" />
+  </Style>
+  <Style Selector="Border.tag TextBlock">
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+  <!-- A link-looking button: underlined text, a focus ring, no box. -->
+  <Style Selector="Button.link">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <!-- "Use for Play" / "Let Play choose" under a Your copies row's status. -->
+  <Style Selector="Button.copy-pick">
+    <Setter Property="Margin" Value="0,4,0,0" />
+  </Style>
+  <Style Selector="Button.link TextBlock">
+    <Setter Property="TextDecorations" Value="Underline" />
+  </Style>
+  <Style Selector="Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.link:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="Border.copy">
+    <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Background" Value="{DynamicResource Surface}" />
+    <Setter Property="Padding" Value="10,8" />
+    <Setter Property="Margin" Value="0,0,0,8" />
+  </Style>
+  <Style Selector="Border.badge">
+    <Setter Property="Width" Value="32" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="Background" Value="{DynamicResource ChipOn}" />
+    <Setter Property="Margin" Value="0,0,10,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.badge TextBlock">
+    <Setter Property="FontSize" Value="9" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.copy-status">
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+  <Style Selector="Button.mini">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Padding" Value="10,4" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Margin" Value="8,0,0,0" />
+  </Style>
+  <Style Selector="Border.shot">
+    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <Style Selector="Border.shot-more">
+    <Setter Property="Background" Value="#8C000000" />
+  </Style>
+  <Style Selector="Border.shot-more TextBlock">
+    <Setter Property="Foreground" Value="White" />
+    <Setter Property="FontSize" Value="20" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="SelectableTextBlock.summary">
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="LineHeight" Value="23" />
+    <Setter Property="MaxWidth" Value="680" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+  </Style>
+  <Style Selector="Button.link.more">
+    <Setter Property="Margin" Value="0,8,0,0" />
+  </Style>
+  <Style Selector="TextBlock.attribution">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Margin" Value="0,14,0,0" />
+  </Style>
+  <!-- TV: toolbar icons at 24 px (after the base icon style, so this wins). -->
+  <Style Selector="Window.tv Border.header Path.icon">
+    <Setter Property="Width" Value="24" />
+    <Setter Property="Height" Value="24" />
+    <Setter Property="Stretch" Value="Uniform" />
+  </Style>
+  <!-- Settings › About: the version and update status in a quiet panel, Check for updates on its right. -->
+  <Style Selector="Border.update-row">
+    <Setter Property="Background" Value="{DynamicResource Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="16,12" />
+    <Setter Property="MaxWidth" Value="640" />
+    <!-- Stretches to the column (up to 640), so the card keeps its width whatever the status says. -->
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="Button.check-updates">
+    <Setter Property="Height" Value="36" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <!-- TV: the power menu and the console setup checklist. A raised panel with square 4 px corners; menu items
+       fill its width, left-aligned, 64 px tall so they read from the sofa; focus is the accent ring. -->
+  <Style Selector="Border.tv-panel">
+    <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="24" />
+  </Style>
+  <Style Selector="TextBlock.tv-panel-heading">
+    <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="30" />
+    <Setter Property="Margin" Value="12,0,12,8" />
+  </Style>
+  <Style Selector="Button.tv-menu-item">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="MinHeight" Value="64" />
+    <Setter Property="Padding" Value="12,0" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="Button.tv-menu-item:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ChipOn}" />
+  </Style>
+  <!-- One width for the checklist's Settings links, so their left edges line up. -->
+  <Style Selector="Border Grid.tv-setup-step Button.tv-setup-link">
+    <Setter Property="Width" Value="240" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.tv-menu-divider">
+    <Setter Property="Height" Value="1" />
+    <Setter Property="Background" Value="{DynamicResource Divider}" />
+    <Setter Property="Margin" Value="0,8" />
+  </Style>
+  <Style Selector="Viewbox.tv-menu-icon">
+    <Setter Property="Width" Value="24" />
+    <Setter Property="Height" Value="24" />
+  </Style>
+  <!-- TV body size in the console-start sheet: long text needs air. -->
+  <Style Selector="TextBlock.tv-setup-body">
+    <Setter Property="FontSize" Value="20" />
+    <Setter Property="LineHeight" Value="30" />
+  </Style>
+  <!-- A TV panel's own button hints, at its foot; the page's hint bar hides while a panel is open. -->
+  <Style Selector="StackPanel.tv-panel-hints">
+    <Setter Property="Margin" Value="0,24,0,0" />
+  </Style>
+  <Style Selector="Border.hints DockPanel.covered">
+    <Setter Property="Opacity" Value="0" />
+  </Style>
+  <Style Selector="TextBlock.tv-setup-title">
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Button.tv-setup-link, Button.tv-setup-done">
+    <Setter Property="MinHeight" Value="56" />
+    <Setter Property="Padding" Value="20,0" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="CornerRadius" Value="4" />
+  </Style>
+  <!-- TV Settings: categories on the left (the chosen one raised, with an accent edge), rows on the right.
+       Rows are 92 px tall on the Surface colour with square 4 px corners; focus is the 4 px accent ring.
+       A row with a value has it on the right: ‹ value › for the ones the D-pad changes, a switch, or
+       "Windows Settings ↗" for a link. Errors and limits are text2, never red. -->
+  <Style Selector="TextBlock.tv-settings-h1">
+    <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="44" />
+    <Setter Property="Margin" Value="16,0,0,20" />
+  </Style>
+  <Style Selector="TextBlock.tv-settings-h2">
+    <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="34" />
+  </Style>
+  <Style Selector="TextBlock.tv-settings-lead">
+    <Setter Property="FontSize" Value="20" />
+    <Setter Property="Margin" Value="0,4,0,18" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="Button.tv-cat">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="MinHeight" Value="76" />
+    <Setter Property="Padding" Value="16,0" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="4,0,0,0" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+    <Setter Property="FontSize" Value="26" />
+  </Style>
+  <Style Selector="Button.tv-cat.selected">
+    <Setter Property="Background" Value="{DynamicResource Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="Button.tv-cat.selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="Button.tv-cat Viewbox.tv-menu-icon">
+    <Setter Property="Width" Value="30" />
+    <Setter Property="Height" Value="30" />
+  </Style>
+  <Style Selector="Button.tv-row">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="MinHeight" Value="92" />
+    <Setter Property="Padding" Value="24,14" />
+    <Setter Property="Margin" Value="0,0,0,6" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Background" Value="{DynamicResource Surface}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="FocusAdorner">
+      <FocusAdornerTemplate>
+        <Border BorderThickness="4" CornerRadius="4" BorderBrush="{DynamicResource Accent}" />
+      </FocusAdornerTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Button.tv-row:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
+  </Style>
+  <Style Selector="Border.tv-row">
+    <Setter Property="MinHeight" Value="92" />
+    <Setter Property="Padding" Value="24,14" />
+    <Setter Property="Margin" Value="0,0,0,6" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Background" Value="{DynamicResource Surface}" />
+  </Style>
+  <Style Selector="Border.tv-row.step">
+    <Setter Property="Focusable" Value="True" />
+    <Setter Property="FocusAdorner">
+      <FocusAdornerTemplate>
+        <Border BorderThickness="4" CornerRadius="4" BorderBrush="{DynamicResource Accent}" />
+      </FocusAdornerTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Border.tv-row.step:focus-visible">
+    <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
+  </Style>
+  <Style Selector="TextBlock.tv-row-name">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="24" />
+  </Style>
+  <Style Selector="TextBlock.tv-row-caption">
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+    <Setter Property="FontSize" Value="18" />
+    <Setter Property="Margin" Value="0,4,0,0" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="TextBlock.tv-row-value">
+    <Setter Property="FontSize" Value="24" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.tv-row-link">
+    <Setter Property="FontSize" Value="22" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <!-- The ‹ and › either side of a value: also buttons for the mouse, never focus stops. -->
+  <Style Selector="Button.tv-chev">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <!-- The step arrows: 24 px chevrons, text2 at rest and text on the focused row (TV minimum). -->
+  <Style Selector="Path.tv-chev-icon">
+    <Setter Property="Width" Value="24" />
+    <Setter Property="Height" Value="24" />
+    <Setter Property="Stroke" Value="{DynamicResource TextSecondary}" />
+    <Setter Property="StrokeThickness" Value="2.5" />
+    <Setter Property="StrokeLineCap" Value="Square" />
+    <Setter Property="StrokeJoin" Value="Miter" />
+  </Style>
+  <Style Selector="Border.tv-row.step:focus Path.tv-chev-icon">
+    <Setter Property="Stroke" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="Border.tv-switch">
+    <Setter Property="Width" Value="64" />
+    <Setter Property="Height" Value="32" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TextSecondary}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.tv-switch Border.knob">
+    <Setter Property="Width" Value="20" />
+    <Setter Property="Height" Value="20" />
+    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="Margin" Value="4,0" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="Background" Value="{DynamicResource TextSecondary}" />
+  </Style>
+  <Style Selector="Border.tv-switch.on">
+    <Setter Property="Background" Value="{DynamicResource TextPrimary}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="Border.tv-switch.on Border.knob">
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="Background" Value="{DynamicResource ShellBackground}" />
+  </Style>
+  <Style Selector="Border.tv-seg">
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
+    <Setter Property="Padding" Value="24,8" />
+  </Style>
+  <Style Selector="Border.tv-seg TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+  </Style>
+  <Style Selector="Border.tv-seg.on">
+    <Setter Property="Background" Value="{DynamicResource ChipOn}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TextSecondary}" />
+  </Style>
+  <Style Selector="Border.tv-seg.on TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="ProgressBar.tv-level">
+    <Setter Property="Height" Value="6" />
+    <Setter Property="MinHeight" Value="6" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Background" Value="{DynamicResource Divider}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <!-- Quick settings (Menu): a full-height panel on the right, square, like a console's guide. -->
+  <Style Selector="Border.tv-quick">
+    <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
+    <Setter Property="Padding" Value="32,56,32,32" />
+  </Style>
+  <Style Selector="TextBlock.tv-menu-value">
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+  </Style>
+  <Style Selector="Border.tv-menu-info">
+    <Setter Property="MinHeight" Value="64" />
+    <Setter Property="Padding" Value="12,0" />
+  </Style>
+  <!-- Console start: plain black over everything, then fades to the library (or just goes, with animations off). -->
+  <Style Selector="Border.console-splash">
+    <Setter Property="Background" Value="Black" />
+  </Style>
+
+  <!-- After the shelf rules above, so these win. The narrowest windows: a 280 px band with smaller tiles, so the grid starts in the first screen. -->
+  <Style Selector="Window.compact Panel.shelf-band">
+    <Setter Property="Height" Value="280" />
+  </Style>
+  <Style Selector="Window.compact ScrollViewer.shelf-scroll">
+    <Setter Property="Padding" Value="16,16,16,0" />
+  </Style>
+  <Style Selector="Window.compact Border.shelf-ledge">
+    <Setter Property="Margin" Value="0,176,0,0" />
+  </Style>
+  <Style Selector="Window.compact v|ShelfPanel">
+    <Setter Property="ItemWidth" Value="104" />
+    <Setter Property="ItemHeight" Value="156" />
+    <Setter Property="FocusWidth" Value="113" />
+    <Setter Property="FocusHeight" Value="170" />
+    <Setter Property="Gap" Value="8" />
+  </Style>
+  <Style Selector="Window.compact ContentControl.shelf-featured-slot">
+    <Setter Property="Margin" Value="0,24,8,0" />
+  </Style>
+  <Style Selector="Window.compact Button.shelf-featured">
+    <Setter Property="Width" Value="260" />
+    <Setter Property="Height" Value="146" />
+  </Style>
+  <Style Selector="Window.compact TextBlock.shelf-featured-title">
+    <Setter Property="FontSize" Value="22" />
+    <Setter Property="Margin" Value="14,10" />
+  </Style>
+  <Style Selector="Window.compact TextBlock.shelf-kicker">
+    <Setter Property="Margin" Value="14,10" />
+  </Style>
+  <Style Selector="Window.compact TextBlock.shelf-cover-title">
+    <Setter Property="FontSize" Value="13" />
+  </Style>
+  <Style Selector="Window.compact StackPanel.shelf-caption">
+    <Setter Property="Width" Value="300" />
+  </Style>
+  <!-- Settings: the group list (220 px, a 1 px rule on its right) and the open group (up to 660 px). -->
+  <!-- Dock set here, not on the control: below 720 px the list moves to the top and fills the width. -->
+  <Style Selector="Border.settings-list">
+    <Setter Property="DockPanel.Dock" Value="Left" />
+    <Setter Property="Width" Value="252" />
+    <Setter Property="Padding" Value="32,4,0,24" />
+  </Style>
+  <Style Selector="Border.settings-list > StackPanel">
+    <Setter Property="Width" Value="220" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+  </Style>
+  <Style Selector="Border.settings-list">
+    <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
+    <Setter Property="BorderThickness" Value="0,0,1,0" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+  </Style>
+  <!-- "8 games from 7 launchers", under the page title. -->
+  <Style Selector="TextBlock.settings-count">
+    <Setter Property="Margin" Value="32,0,32,16" />
+  </Style>
+  <!-- Explanations run the group's full width (they'd centre at the global 640 px cap). -->
+  <Style Selector="StackPanel.settings-pane TextBlock.explain, StackPanel.settings-pane Border.update-row">
+    <Setter Property="MaxWidth" Value="660" />
+  </Style>
+  <!-- A launcher's problem dot hangs in the gutter, so names line up with the kicker. -->
+  <Style Selector="StackPanel.settings-pane ItemsControl.sources-full">
+    <Setter Property="Margin" Value="-16,0,0,0" />
+  </Style>
+  <Style Selector="Button.settings-row">
+    <Setter Property="Padding" Value="14,9,12,9" />
+  </Style>
+  <Style Selector="Button.settings-row.selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ChipOn}" />
+  </Style>
+  <Style Selector="TextBlock.settings-row-name">
+    <Setter Property="FontSize" Value="14" />
+  </Style>
+  <Style Selector="Button.settings-row.selected TextBlock.settings-row-name">
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.settings-row-summary">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="Normal" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+  </Style>
+  <Style Selector="Path.settings-chevron">
+    <Setter Property="IsVisible" Value="False" />
+    <Setter Property="Margin" Value="12,0,0,0" />
+  </Style>
+  <Style Selector="ScrollViewer.settings-pane">
+    <Setter Property="Padding" Value="40,4,32,24" />
+  </Style>
+  <Style Selector="TextBlock.settings-h2">
+    <Setter Property="FontSize" Value="18" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.settings-lead">
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <!-- Caps kickers over each part of a group, with a 1 px rule under them. -->
+  <Style Selector="Border.settings-kicker">
+    <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="0,0,0,6" />
+    <Setter Property="Margin" Value="0,8,0,0" />
+  </Style>
+  <Style Selector="Border.settings-kicker TextBlock">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="1.2" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+  </Style>
+  <!-- An explanation sits one indent (the checkbox's box and gap) under its checkbox. -->
+  <Style Selector="TextBlock.under-check">
+    <Setter Property="Margin" Value="32,0,0,0" />
+  </Style>
+  <!-- Theme: a square segmented control. -->
+  <!-- A small label over a control that isn't a checkbox (Size in Accessibility). -->
+  <Style Selector="TextBlock.settings-field-label">
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Border.segmented">
+    <Setter Property="BorderBrush" Value="{DynamicResource EdgeStrong}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <Style Selector="Button.segment">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Padding" Value="14,6" />
+  </Style>
+  <Style Selector="Button.segment:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="Button.segment.selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ChipOn}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="Button.segment.selected">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <!-- The chosen segment carries a 2 px text-coloured base line, not only a faint fill. -->
+    <Setter Property="BorderBrush" Value="{DynamicResource TextPrimary}" />
+    <Setter Property="BorderThickness" Value="0,0,0,2" />
+  </Style>
+  <Style Selector="Button.segment.selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <!-- High contrast: the chosen segment is solid text colour with base-coloured text. -->
+  <Style Selector="Window.high-contrast Button.segment.selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TextPrimary}" />
+    <Setter Property="Foreground" Value="{DynamicResource ShellBackground}" />
+  </Style>
+  <!-- Explore genre chips (style C): square 2 px corners, a hairline edge, the chosen one raised with a
+       strong edge like the launcher filter. Never pills, never the accent. -->
+  <Style Selector="Button.genre-chip">
+    <Setter Property="Background" Value="{DynamicResource Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="Padding" Value="12,5" />
+    <Setter Property="Margin" Value="0,0,8,8" />
+    <Setter Property="MinHeight" Value="0" />
+  </Style>
+  <Style Selector="Button.genre-chip.selected /template/ ContentPresenter#PART_ContentPresenter, Button.genre-chip.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ChipOn}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TextSecondary}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="Button.genre-chip.selected">
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Button.genre-chip.empty /template/ ContentPresenter#PART_ContentPresenter, Button.genre-chip.empty.selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+  </Style>
+  <Style Selector="Button.genre-chip.more">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+  </Style>
+  <Style Selector="Window.tv Button.genre-chip, Window.tv Button.segment.explore-control">
+    <Setter Property="FontSize" Value="18" />
+    <Setter Property="MinHeight" Value="56" />
+    <Setter Property="Padding" Value="18,0" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Window.tv Button.genre-chip">
+    <Setter Property="Margin" Value="0,0,12,12" />
+  </Style>
+  <!-- Library genre row: under the heading, the count in text2 after the name. -->
+  <Style Selector="StackPanel.library-genres">
+    <Setter Property="Spacing" Value="4" />
+    <Setter Property="Margin" Value="0,0,0,16" />
+  </Style>
+  <Style Selector="Grid.library-genres-off">
+    <Setter Property="Margin" Value="0,0,0,16" />
+  </Style>
+  <Style Selector="Button.genre-chip.selected TextBlock.muted">
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+  </Style>
+  <!-- Loading: placeholder cards; the blocks use the shared skeleton fill (which holds still with reduced motion). -->
+  <Style Selector="Border.skeleton-line">
+    <Setter Property="Height" Value="12" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+  </Style>
+  <Style Selector="Button.settings-back">
+    <Setter Property="Padding" Value="8,4,10,4" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+  </Style>
+
+  <!-- Below 720 px: the list fills the width, rows get a chevron and a rule, no selection mark. -->
+  <Style Selector="Window.narrow Border.settings-list">
+    <Setter Property="DockPanel.Dock" Value="Top" />
+    <Setter Property="Width" Value="NaN" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="16,4,16,16" />
+  </Style>
+  <Style Selector="Window.narrow Border.settings-list > StackPanel">
+    <Setter Property="Width" Value="NaN" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="Window.narrow TextBlock.settings-count">
+    <Setter Property="Margin" Value="16,0,16,8" />
+  </Style>
+  <!-- Below 720 px the group scrolls under the pinned header: a 1 px rule once it has moved, so rows don't look clipped. -->
+  <Style Selector="Border.settings-head">
+    <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
+  </Style>
+  <Style Selector="Window.narrow Border.settings-head.scrolled">
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+  </Style>
+  <Style Selector="Window.narrow Button.settings-row">
+    <Setter Property="Padding" Value="0,12" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
+  </Style>
+  <Style Selector="Window.narrow Button.settings-row.selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
+  </Style>
+  <Style Selector="Window.narrow Button.settings-row.selected TextBlock.settings-row-name">
+    <Setter Property="FontWeight" Value="Normal" />
+  </Style>
+  <Style Selector="Window.narrow Button.settings-row TextBlock.settings-row-name">
+    <Setter Property="FontSize" Value="16" />
+  </Style>
+  <Style Selector="Window.narrow Button.settings-row TextBlock.settings-row-summary">
+    <Setter Property="FontSize" Value="14" />
+  </Style>
+  <Style Selector="Window.narrow Path.settings-chevron">
+    <Setter Property="IsVisible" Value="True" />
+  </Style>
+  <Style Selector="Window.narrow ScrollViewer.settings-pane">
+    <Setter Property="Padding" Value="{StaticResource NarrowPagePadding}" />
+  </Style>
+  <!-- A switch the build fixes on (preview: test art server): looks greyed, stays focusable. -->
+  <Style Selector="CheckBox.fixed">
+    <Setter Property="Opacity" Value="0.55" />
+  </Style>
+
+  <!-- Store sign-in tip: Raised, square corners, a 3px accent rule on the left; no accent fill. -->
+  <Style Selector="Border.signin-tip">
+    <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+    <Setter Property="BorderThickness" Value="3,0,0,0" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Padding" Value="16,14" />
+    <Setter Property="Margin" Value="0,0,0,24" />
+  </Style>
+  <Style Selector="StackPanel.signin-tip-text">
+    <Setter Property="Grid.Column" Value="1" />
+    <Setter Property="Margin" Value="16,0" />
+  </Style>
+  <Style Selector="StackPanel.signin-tip-buttons">
+    <Setter Property="Grid.Column" Value="2" />
+  </Style>
+  <Style Selector="Border.store-mark">
+    <Setter Property="Background" Value="{DynamicResource ChipOn}" />
+    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="Padding" Value="6,4" />
+  </Style>
+  <Style Selector="Border.store-mark TextBlock">
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="FontWeight" Value="Bold" />
+  </Style>
+  <Style Selector="Path.close-mark">
+    <Setter Property="Width" Value="14" />
+    <Setter Property="Height" Value="14" />
+    <Setter Property="StrokeThickness" Value="1.5" />
+  </Style>
+  <!-- Narrowest window: no store marks, and the buttons wrap under the text. -->
+  <Style Selector="Window.compact ItemsControl.signin-badges">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="Window.compact StackPanel.signin-tip-text">
+    <Setter Property="Grid.Column" Value="0" />
+    <Setter Property="Grid.ColumnSpan" Value="3" />
+    <Setter Property="Margin" Value="0" />
+  </Style>
+  <Style Selector="Window.compact StackPanel.signin-tip-buttons">
+    <Setter Property="Grid.Column" Value="0" />
+    <Setter Property="Grid.ColumnSpan" Value="3" />
+    <Setter Property="Grid.Row" Value="1" />
+    <Setter Property="Margin" Value="0,12,0,0" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+  </Style>
+  <!-- Not installed: one text2 line between rules. -->
+  <Style Selector="Border.signin-line">
+    <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
+    <Setter Property="BorderThickness" Value="0,1" />
+    <Setter Property="Padding" Value="0,10" />
+    <Setter Property="Margin" Value="0,0,0,16" />
+  </Style>
+  <Style Selector="Button.signin-link">
+    <Setter Property="Margin" Value="16,0,0,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="StackPanel.playtime-signin">
+    <Setter Property="Margin" Value="0,0,0,16" />
+  </Style>
+  <Style Selector="StackPanel.playtime-signin Button.signin-link">
+    <Setter Property="Margin" Value="0" />
+  </Style>
+  <!-- TV: the tip as a focusable card under the shelf; the ring is the usual focus ring. -->
+  <Style Selector="Border.tv-signin-tip">
+    <Setter Property="Margin" Value="0,32,0,24" />
+    <Setter Property="Padding" Value="28,20" />
+    <Setter Property="MaxWidth" Value="1200" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <!-- As desktop: a 4px accent bar on the left. Focus: the TV ring, 4px accent, as on Explore cards. -->
+    <Setter Property="BorderThickness" Value="4,0,0,0" />
+    <Setter Property="FocusAdorner">
+      <FocusAdornerTemplate>
+        <Border BorderThickness="4" BorderBrush="{DynamicResource Accent}" />
+      </FocusAdornerTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="TextBlock.tv-tip-title">
+    <Setter Property="FontSize" Value="26" />
+  </Style>
+  <Style Selector="TextBlock.tv-tip-text">
+    <Setter Property="FontSize" Value="20" />
+  </Style>
+
+  <!-- Accessibility display mode. Bold focus: a 4 px accent ring with a 2 px text-coloured edge around it, so the
+       focused control shows on any art or surface. It sits just outside the control, unclipped, so it never covers the label. -->
+  <Style Selector="Window.strong-focus Button, Window.strong-focus ToggleButton, Window.strong-focus CheckBox, Window.strong-focus ToggleSwitch, Window.strong-focus ListBoxItem, Window.strong-focus TextBox, Window.strong-focus Border.explore-card">
+    <Setter Property="FocusAdorner">
+      <FocusAdornerTemplate>
+        <Border BorderThickness="2" BorderBrush="{DynamicResource TextPrimary}" Margin="-7" CornerRadius="4" AdornerLayer.IsClipEnabled="False">
+          <Border BorderThickness="4" BorderBrush="{DynamicResource Accent}" CornerRadius="2" />
+        </Border>
+      </FocusAdornerTemplate>
+    </Setter>
+  </Style>
+  <!-- Checkboxes and switches end at their label's last letter: keep 4 px clear inside the ring. -->
+  <Style Selector="Window.strong-focus CheckBox, Window.strong-focus ToggleSwitch">
+    <Setter Property="FocusAdorner">
+      <FocusAdornerTemplate>
+        <Border BorderThickness="2" BorderBrush="{DynamicResource TextPrimary}" Margin="-11,-6" CornerRadius="4" AdornerLayer.IsClipEnabled="False">
+          <Border BorderThickness="4" BorderBrush="{DynamicResource Accent}" CornerRadius="2" />
+        </Border>
+      </FocusAdornerTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Window.strong-focus Button.cover:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+
+  <!-- TV mode at a bigger size: the wordmark keeps only its mark and Exit leaves the bar (it stays in the power menu),
+       so the tabs keep their room. -->
+  <Style Selector="Window.tv.scaled TextBlock.tv-wordmark, Window.tv.scaled Button.tv-exit, Window.tv.scaled Panel.hint-update">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+
+  <!-- High contrast: text over game art is full white, and the glass buttons on the hero get a solid backing and edge. -->
+  <Style Selector="Window.high-contrast TextBlock.shelf-caption-meta, Window.high-contrast TextBlock.page-hero-sub, Window.high-contrast TextBlock.page-hero-title">
+    <Setter Property="Foreground" Value="#FFFFFF" />
+  </Style>
+  <Style Selector="Window.high-contrast TextBlock.shelf-kicker, Window.high-contrast TextBlock.page-kicker">
+    <Setter Property="Foreground" Value="#FFB066" />
+  </Style>
+  <Style Selector="Window.high-contrast Button.glass, Window.high-contrast Button.hero-back">
+    <Setter Property="Background" Value="#E6000000" />
+    <Setter Property="BorderBrush" Value="#FFFFFF" />
+  </Style>
+  <Style Selector="Window.high-contrast Border.store-mark">
+    <Setter Property="BorderBrush" Value="{DynamicResource TextPrimary}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="Window.high-contrast Border.shelf-ledge">
+    <Setter Property="Background" Value="#FFFFFF" />
+  </Style>
+
+  <!-- VR (Steam's own flags): a small dark tag on covers, an outlined chip on the game page, square corners. -->
+  <Style Selector="StackPanel.tile-tags">
+    <Setter Property="Orientation" Value="Horizontal" />
+    <Setter Property="Spacing" Value="4" />
+    <Setter Property="Margin" Value="8" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+  </Style>
+  <Style Selector="StackPanel.tile-tags > Border.fav">
+    <Setter Property="Margin" Value="0" />
+  </Style>
+  <Style Selector="Border.vr-tag">
+    <Setter Property="Background" Value="#D1111213" />
+    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="Padding" Value="5,2" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+  </Style>
+  <Style Selector="Border.vr-tag.shelf-marker-right">
+    <Setter Property="Margin" Value="8" />
+  </Style>
+  <Style Selector="Border.vr-tag TextBlock">
+    <Setter Property="Foreground" Value="#EDEDEC" />
+    <Setter Property="FontSize" Value="{StaticResource CaptionFontSize}" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="LetterSpacing" Value="0.4" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Path.vr-mark">
+    <Setter Property="Stroke" Value="#EDEDEC" />
+    <Setter Property="StrokeThickness" Value="1.4" />
+    <Setter Property="StrokeJoin" Value="Round" />
+    <Setter Property="Width" Value="13" />
+    <Setter Property="Height" Value="13" />
+    <Setter Property="Stretch" Value="Uniform" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Path.vr-mark.big">
+    <Setter Property="Width" Value="20" />
+    <Setter Property="Height" Value="20" />
+  </Style>
+  <Style Selector="Border.vr-chip">
+    <Setter Property="BorderBrush" Value="#6B6E73" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="Padding" Value="6,1" />
+    <Setter Property="Margin" Value="0,-6,0,18" />
+  </Style>
+  <Style Selector="Border.vr-chip TextBlock">
+    <Setter Property="Foreground" Value="#EDEDEC" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="LetterSpacing" Value="0.5" />
+  </Style>
+  <!-- Play in VR: a glass button as tall as Play, with its label and "Starts SteamVR" under it. -->
+  <Style Selector="Button.glass.page-vr">
+    <Setter Property="Width" Value="NaN" />
+    <Setter Property="Padding" Value="16,0,20,0" />
+  </Style>
+  <Style Selector="Panel.page-vr-slot > Button">
+    <Setter Property="Margin" Value="0,0,10,0" />
+  </Style>
+  <!-- Narrow windows: Play, favourite and More stay on one row; Play in VR is in the More menu. -->
+  <Style Selector="Window.narrow Panel.page-vr-slot">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="Button.page-vr TextBlock.play-label">
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Button.page-vr TextBlock.play-hint">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="Foreground" Value="#A3A6AB" />
+  </Style>
+  <Style Selector="Grid.vr-header">
+    <Setter Property="Margin" Value="0,0,0,16" />
+  </Style>
+  <Style Selector="Grid.vr-header > TextBlock">
+    <Setter Property="Margin" Value="0,0,16,0" />
+  </Style>
+  <Style Selector="Grid.vr-header > Button.start-steamvr">
+    <Setter Property="Grid.Column" Value="1" />
+  </Style>
+  <Style Selector="Button.start-steamvr Path.vr-mark">
+    <Setter Property="Stroke" Value="{Binding $parent[Button].Foreground}" />
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+  </Style>
+  <Style Selector="Window.tv Border.vr-tag TextBlock">
+    <Setter Property="FontSize" Value="16" />
+  </Style>
+  <Style Selector="Window.tv Path.vr-mark">
+    <Setter Property="Width" Value="17" />
+    <Setter Property="Height" Value="17" />
+    <Setter Property="Margin" Value="0,0,2,0" />
+  </Style>
+  <Style Selector="Window.tv Border.vr-tag">
+    <Setter Property="Padding" Value="7,3" />
+  </Style>
+  <Style Selector="Window.tv Grid.vr-header > TextBlock">
+    <Setter Property="FontSize" Value="18" />
+  </Style>
+  <!-- TV focus targets: Start SteamVR at least 56 px tall with a 24 px icon. -->
+  <Style Selector="Window.tv Button.start-steamvr">
+    <Setter Property="MinHeight" Value="56" />
+    <Setter Property="Padding" Value="20,8" />
+    <Setter Property="FontSize" Value="22" />
+  </Style>
+  <Style Selector="Window.tv Button.start-steamvr Path.vr-mark">
+    <Setter Property="Width" Value="24" />
+    <Setter Property="Height" Value="24" />
+  </Style>
+  <!-- Narrow: Start SteamVR on its own line under the description, left-aligned. -->
+  <Style Selector="Window.narrow Grid.vr-header > Button.start-steamvr">
+    <Setter Property="Grid.Row" Value="1" />
+    <Setter Property="Grid.Column" Value="0" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="Margin" Value="0,10,0,0" />
+  </Style>
+  <Style Selector="Window.narrow Grid.vr-header > TextBlock">
+    <Setter Property="Grid.ColumnSpan" Value="2" />
+    <Setter Property="Margin" Value="0" />
+  </Style>
+
+  <!-- TV Home: Apps (Steam Big Picture, SteamVR), cards like Recently added's with an icon square. -->
+  <Style Selector="StackPanel.apps-strip">
+    <Setter Property="Spacing" Value="20" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="Margin" Value="0,8,0,24" />
+  </Style>
+  <Style Selector="Button.app-card">
+    <Setter Property="Width" Value="420" />
+  </Style>
+  <Style Selector="Button.app-card:pointerover Border.recent-card-body">
+    <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
+  </Style>
+  <Style Selector="Window.tv Button.app-card:focus-visible">
+    <Setter Property="RenderTransform" Value="none" />
+  </Style>
+  <Style Selector="Border.app-icon">
+    <Setter Property="Width" Value="68" />
+    <Setter Property="Height" Value="68" />
+    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
+    <Setter Property="Margin" Value="0,0,16,0" />
+  </Style>
+  <Style Selector="Path.app-mark">
+    <Setter Property="Stroke" Value="{DynamicResource TextPrimary}" />
+    <Setter Property="StrokeThickness" Value="1.4" />
+    <Setter Property="StrokeJoin" Value="Round" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="Width" Value="36" />
+    <Setter Property="Height" Value="36" />
+    <Setter Property="Stretch" Value="Uniform" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <!-- TV keyboard (mockup omnishelf/tv-keyboard): a band on Surface above the hint bar, a centred 10-column grid
+       of square keys (4 px corners), the controller's key in a 4 px accent ring, Done the one accent key. -->
+  <Style Selector=":is(Border).tv-keyboard">
+    <Setter Property="Background" Value="{DynamicResource Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="Padding" Value="96,28,96,26" />
+  </Style>
+  <Style Selector=":is(Border).tv-keyboard > Grid">
+    <Setter Property="Width" Value="1000" />
+  </Style>
+  <Style Selector="Button.tv-key">
+    <Setter Property="Height" Value="72" />
+    <Setter Property="Margin" Value="5" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="FontSize" Value="30" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+    <Setter Property="BorderThickness" Value="4" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.tv-key.wide">
+    <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="22" />
+    <Setter Property="LetterSpacing" Value="1" />
+  </Style>
+  <Style Selector="Button.tv-key:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ChipOn}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="Button.tv-key.on /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TextPrimary}" />
+    <Setter Property="Foreground" Value="{DynamicResource ShellBackground}" />
+  </Style>
+  <Style Selector="Button.tv-key.done /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Accent}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+  </Style>
+  <Style Selector="Button.tv-key.focused /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+  </Style>
+  <Style Selector="Button.tv-key.focused:not(.on):not(.done) /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ChipOn}" />
+  </Style>
+  <!-- Done focused: the ring is text-coloured, since an accent ring on the accent key wouldn't show. -->
+  <Style Selector="Button.tv-key.done.focused /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="Button.tv-key Border.key-hint">
+    <Setter Property="MinWidth" Value="28" />
+    <Setter Property="Height" Value="28" />
+  </Style>
+  <Style Selector="Button.tv-key Border.key-hint.pad-btn">
+    <Setter Property="CornerRadius" Value="14" />
+  </Style>
+  <Style Selector="Button.tv-key Border.key-hint.pad-key">
+    <Setter Property="Padding" Value="6,0" />
+  </Style>
+  <Style Selector="Button.tv-key Border.key-hint TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource BodyFont}" />
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="LetterSpacing" Value="0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+  </Style>
+  <Style Selector="Button.tv-key.on Border.key-hint">
+    <Setter Property="BorderBrush" Value="{DynamicResource ShellBackground}" />
+  </Style>
+  <Style Selector="Button.tv-key.on Border.key-hint TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource ShellBackground}" />
+  </Style>
+  <!-- While the TV keyboard types into a box, orange only marks the key A presses: the box gets a text-coloured edge. -->
+  <Style Selector="TextBox.kb-target">
+    <Setter Property="FocusAdorner" Value="{x:Null}" />
+  </Style>
+  <Style Selector="TextBox.kb-target /template/ Border#PART_BorderElement, TextBox.kb-target:focus /template/ Border#PART_BorderElement, TextBox.kb-target:pointerover /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="{DynamicResource TextPrimary}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+  <!-- Shift on the symbols page does nothing: text2 label, and the D-pad skips it. -->
+  <Style Selector="Button.tv-key.unavailable">
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+  </Style>
+  <!-- The Preview tag beside a store's name: a genre-style tag without the bottom margin, so it centres on the name. -->
+  <Style Selector="Border.tag.signin-preview">
+    <Setter Property="Margin" Value="0" />
+  </Style>
+</Styles>

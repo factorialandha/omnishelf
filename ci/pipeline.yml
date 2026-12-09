@@ -1,0 +1,249 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/factorialandha/github-ci/main/schemas/pipeline.schema.json
+# Only main, beta and preview build. Builds on main and beta are
+# signed with the repository's Outpost signing profile, packed with Velopack and released on GitHub Releases
+# (the update feed): main as releases on the "win-x64"/"win-arm64" channels, beta as prereleases on the
+# "win-x64-beta"/"win-arm64-beta" channels, which only the app's "Beta updates" switch reads.
+# Flow: preview (integration) -> beta (tested batches) -> main (each promotion approved by the maintainer).
+when: { branch: [main, beta, preview], paths-ignore: ["**/*.md", docs/**] }
+
+jobs:
+  test-core:
+    runs-on: linux
+    timeout: 20m
+    steps:
+      - uses: setup-dotnet
+        with: { dotnet-version: 10.0.x, cache: true }
+      - run: dotnet test --project tests/Omnishelf.Tests --report-xunit-trx --results-directory reports
+      # Loads the real window headlessly so a XAML or style error fails here, not on the user's PC.
+      - run: dotnet test --project tests/Omnishelf.App.Tests --report-xunit-trx --results-directory reports
+      - uses: test-results
+        with: { files: "reports/**/*.trx" }
+
+  # The metadata proxy (Cloudflare Worker): type check and unit tests.
+  test-proxy:
+    runs-on: linux
+    timeout: 10m
+    steps:
+      - uses: setup-node
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts
+        working-directory: services/metadata-proxy
+      - run: npx tsc --noEmit
+        working-directory: services/metadata-proxy
+      - run: npx vitest run --reporter=default --reporter=junit --outputFile=reports/junit.xml
+        working-directory: services/metadata-proxy
+      - uses: test-results
+        with: { files: "services/metadata-proxy/reports/*.xml" }
+
+  # The metadata proxy is deployed by Cloudflare Workers Builds, not from here:
+  # main deploys the production Worker, preview the staging one. See services/metadata-proxy/README.md.
+
+  build-windows:
+    needs: [test-core]
+    runs-on: windows
+    timeout: 30m
+    matrix: { rid: [win-x64, win-arm64] }
+    steps:
+      - uses: setup-dotnet
+        with: { dotnet-version: 10.0.x, cache: true }
+      - run: dotnet build Omnishelf.slnx -c Release
+      # Every build gets its own version (0.1.<run>), which Velopack and the About page show. The branch is stamped in
+      # too: preview builds always use the test (staging) art server, main and beta the production one. Only a fixed
+      # name reaches MSBuild, never the raw branch name (a ';' in an -p: value would start another property).
+      - run: |
+          $ch = if ($env:OUTPOST_BRANCH -cin 'main','beta','preview') { $env:OUTPOST_BRANCH } else { 'dev' }
+          dotnet publish src/Omnishelf.App -c Release -r ${{ matrix.rid }} --self-contained -o dist/${{ matrix.rid }}/app "-p:Version=0.1.$([int]$env:OUTPOST_RUN_ID)" "-p:OmnishelfChannel=$ch"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - run: dotnet publish tools/Omnishelf.Probe -c Release -r ${{ matrix.rid }} --self-contained -o dist/${{ matrix.rid }}/probe
+      # Installer size, early: the app folder zipped (about what Setup.exe and the .msi carry) must stay under 100 MB.
+      - run: |
+          $zip = Join-Path $env:RUNNER_TEMP "size-check.zip"
+          Compress-Archive -Path dist/${{ matrix.rid }}/app/* -DestinationPath $zip -CompressionLevel Optimal -Force
+          $mb = [math]::Round((Get-Item $zip).Length / 1MB, 1)
+          Remove-Item $zip
+          Write-Output "${{ matrix.rid }} app zipped: $mb MB (limit 100 MB)"
+          if ($mb -ge 100) { Write-Output "::error::${{ matrix.rid }} app is $mb MB zipped; the installer must stay under 100 MB"; exit 1 }
+    outputs: [dist/**]
+    # Not reusable: main and beta rebuild in their own protected run, so we never sign a build from a lower-trust run.
+
+  # Idle cost (1.0 targets): the x64 build started with its window open, measured after 30 s for 60 s. Under 150 MB of
+  # memory and under 1% CPU, or the job fails. Nothing goes online in this mode (no covers, updates or rules).
+  # continue-on-error for the first runs only, while we learn how the worker's non-interactive session renders.
+  # TODO(1.0): remove continue-on-error after 5 green preview runs, or by 2026-12-23 at the latest.
+  idle-check:
+    needs: [build-windows]
+    inputs: [build-windows]
+    runs-on: windows
+    timeout: 10m
+    continue-on-error: true
+    steps:
+      - run: |
+          $out = Join-Path $env:RUNNER_TEMP "idle.txt"
+          $p = Start-Process -FilePath dist\win-x64\app\Omnishelf.exe -ArgumentList '--idle-check', "`"$out`"" -PassThru
+          if (-not $p.WaitForExit(300000)) { $p.Kill(); Write-Output "::error::Idle check didn't finish in 5 minutes"; exit 1 }
+          if (-not (Test-Path $out)) { Write-Output "::error::Idle check wrote no result (exit $($p.ExitCode))"; exit 1 }
+          Get-Content $out
+          $r = @{}; Get-Content $out | ForEach-Object { $k, $v = $_ -split '=', 2; $r[$k] = $v }
+          "| Idle (window open) | Value | Limit |`n|---|---|---|`n| CPU | $($r.cpuPercent)% | 1% |`n| Memory (working set) | $($r.workingSetMB) MB | 150 MB |" >> $env:GITHUB_STEP_SUMMARY
+          if ($r.pass -ne 'true') { Write-Output "::error::Idle check over target: CPU $($r.cpuPercent)%, memory $($r.workingSetMB) MB"; exit 1 }
+
+  # main and beta only: signs every binary from that branch's own build that isn't ours or Microsoft's: our own files and
+  # the third-party files we ship (Avalonia, SkiaSharp, HarfBuzz, SQLite). Microsoft's are left as they are.
+  sign-windows:
+    needs: [build-windows]
+    inputs: [build-windows]
+    runs-on: windows
+    when: { branch: [main, beta] }
+    signing: true                      # explicit: protected runs only, so an unprotected beta skips signing (and everything after it)
+    timeout: 45m
+    steps:
+      # Anything our own update check would refuse (unsigned, or signed by another vendor) is re-signed by us.
+      # The sign step matches * within one folder, so those files are gathered into one folder per build.
+      - run: |
+          foreach ($dir in Get-ChildItem dist -Directory | ForEach-Object { "$($_.FullName)\app", "$($_.FullName)\probe" }) {
+            $todo = Join-Path (Split-Path $dir -Parent) ("tosign-" + (Split-Path $dir -Leaf))
+            New-Item -ItemType Directory -Force $todo | Out-Null
+            foreach ($file in & ci/check-signatures.ps1 -Paths $dir -List) {
+              $rel = $file.Substring($dir.Length + 1)
+              if ($rel.Contains('\')) { Write-Output "::error::File to sign in a subfolder: $rel"; exit 1 }
+              Write-Output "to sign: $rel"
+              Move-Item $file $todo
+            }
+          }
+      # One sign step per folder: the step verifies every file it signed in one signtool command, and
+      # all four folders together (the .NET runtime, twice per architecture) overflow Windows' 32K limit.
+      - uses: sign
+        with: { files: "dist/win-x64/tosign-app/*" }
+      - uses: sign
+        with: { files: "dist/win-x64/tosign-probe/*" }
+      - uses: sign
+        with: { files: "dist/win-arm64/tosign-app/*" }
+      - uses: sign
+        with: { files: "dist/win-arm64/tosign-probe/*" }
+      - run: |
+          foreach ($todo in Get-ChildItem dist -Recurse -Directory -Filter "tosign-*") {
+            $dest = Join-Path $todo.Parent.FullName ($todo.Name.Substring(7))
+            Get-ChildItem $todo.FullName -File | Move-Item -Destination $dest
+            Remove-Item $todo.FullName
+          }
+      # The app's own update rule, so a build users would refuse fails here instead.
+      - run: ci/check-signatures.ps1 -Paths dist/win-x64/app, dist/win-arm64/app
+    outputs: [dist/**]
+
+  # main and beta only: Velopack installers (Setup.exe and an .msi) and update packages, one channel per architecture,
+  # with "-beta" after it on beta.
+  # vpk signs the files it adds (Update.exe, Setup.exe, the .msi) through the signing profile.
+  # The .msi is Velopack's own (its bundled WiX fork, nothing to install here), per-user only
+  # like Setup.exe (tech design: no admin): it installs the same layout into the same %LOCALAPPDATA%\OmnishelfApp,
+  # so an MSI install updates itself through Update.exe from the same feed, exactly like a Setup.exe install.
+  # Branded dialog bitmaps; no licence page (MIT needs no acceptance; About links the licences).
+  pack-windows:
+    needs: [sign-windows]
+    inputs: [sign-windows]
+    runs-on: windows
+    when: { branch: [main, beta] }
+    signing: true
+    timeout: 30m
+    steps:
+      - uses: setup-dotnet
+        with: { dotnet-version: 10.0.x }
+      - run: dotnet tool install vpk --version 1.2.161 --tool-path .tools
+      # What vpk's sign template will find, in the log in case signing goes wrong.
+      - run: pwsh -NoProfile -NonInteractive -Command "Get-Command outpost-sign | Format-List Name, CommandType, Source; Get-Command outpost-sign -Syntax"
+      - timeout-minutes: 15
+        run: |
+          # packId OmnishelfApp: Velopack installs into %LOCALAPPDATA%\OmnishelfApp and its uninstall
+          # removes that whole folder, so it must never be the data folder (%LOCALAPPDATA%\Omnishelf).
+          "version=0.1.$([int]$env:OUTPOST_RUN_ID)" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
+          # vpk runs the sign template through cmd.exe, which can't run outpost-sign (a PowerShell command),
+          # so it goes through pwsh. -InputFormat None: with stdin redirected, pwsh otherwise waits for its end.
+          # outpost-sign takes its file by name (-Files), not by position.
+          $suffix = if ($env:OUTPOST_BRANCH -eq "beta") { "-beta" } else { "" }
+          foreach ($rid in "win-x64", "win-arm64") {
+            .tools\vpk pack --packId OmnishelfApp --packTitle Omnishelf --packAuthors "Omnishelf" `
+              --packVersion "0.1.$([int]$env:OUTPOST_RUN_ID)" --packDir "dist\$rid\app" --mainExe Omnishelf.exe `
+              --icon src\Omnishelf.App\Assets\omnishelf.ico --runtime $rid --channel "$rid$suffix" `
+              --msi --instLocation PerUser --msiTopBanner assets\installer\msi-top-banner-493x58.bmp `
+              --msiDialogBackground assets\installer\msi-dialog-background-493x312.bmp `
+              --instReadme assets\installer\readme.md `
+              --outputDir releases --signTemplate "pwsh -NoProfile -NonInteractive -InputFormat None -Command outpost-sign -Files {{file}}"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      # Same rule as the app's own update check, on every binary inside every package, plus Setup.exe and the .msi.
+      - run: ci/check-signatures.ps1 -Paths releases
+      # Both installers for both architectures, or the release would go out without one.
+      - run: |
+          $suffix = if ($env:OUTPOST_BRANCH -eq "beta") { "-beta" } else { "" }
+          foreach ($rid in "win-x64", "win-arm64") {
+            foreach ($name in "OmnishelfApp-$rid$suffix-Setup.exe", "OmnishelfApp-$rid$suffix.msi") {
+              if (-not (Test-Path "releases\$name")) { Write-Output "::error::Missing installer: $name"; exit 1 }
+            }
+          }
+          Get-ChildItem releases | Format-Table Name, Length
+      # Each installer under 100 MB (1.0 target).
+      - run: |
+          $big = Get-ChildItem releases -File | Where-Object { $_.Extension -in '.exe', '.msi' -and $_.Length -ge 100MB }
+          foreach ($f in $big) { Write-Output "::error::$($f.Name) is $([math]::Round($f.Length / 1MB, 1)) MB; installers must stay under 100 MB" }
+          if ($big) { exit 1 }
+    outputs: [releases/*]
+
+  # main only: builds the rules tool with no secret in reach, so no build or restore step ever sees the key.
+  build-rules-tool:
+    needs: [test-core]
+    runs-on: linux
+    when: { branch: main }
+    timeout: 15m
+    steps:
+      - uses: setup-dotnet
+        with: { dotnet-version: 10.0.x, cache: true }
+      - run: dotnet publish tools/Omnishelf.RulesTool -c Release -o rules-tool
+    outputs: [rules-tool/**]
+
+  # main only: signs the rules bundle with the OMNISHELF_RULES_KEY secret, then checks the signature
+  # against the key this build pins, so a key that doesn't match stops the release here.
+  # Only the prebuilt tool runs while the secret is set. A missing secret fails the job (and the release).
+  # The release carries omnishelf-rules.json and its .sig; the app fetches them from the latest release.
+  sign-rules:
+    needs: [build-rules-tool]
+    inputs: [build-rules-tool]
+    runs-on: linux
+    when: { branch: main }
+    secrets: [OMNISHELF_RULES_KEY]
+    timeout: 10m
+    steps:
+      - uses: setup-dotnet
+        with: { dotnet-version: 10.0.x }
+      - run: |
+          set -eu
+          mkdir -p rules-out
+          cp rules/omnishelf-rules.json rules-out/omnishelf-rules.json
+          dotnet rules-tool/omnishelf-rules.dll sign rules-out/omnishelf-rules.json rules-out/omnishelf-rules.json.sig
+          dotnet rules-tool/omnishelf-rules.dll verify-pinned rules-out/omnishelf-rules.json rules-out/omnishelf-rules.json.sig
+    outputs: [rules-out/*]
+
+  # main only: the release is the update feed (GitHub Releases of the public repo, tech design).
+  release:
+    needs: [pack-windows, sign-rules]
+    runs-on: controller
+    when: { branch: main }
+    uses: github-release
+    # The same number the app and the packages carry (the Outpost run ID), so the tag matches the update feed.
+    with: { tag: "v${needs.pack-windows.version}", title: "Omnishelf ${needs.pack-windows.version}", assets: [pack-windows, sign-rules] }
+
+  # main only, after the release: what a signed-out PC downloads (rules, signature, both update feeds, the privacy
+  # policy) must answer from the public repository in src/Omnishelf.Core/PublicRepo.cs. Warns, not fails, while
+  # that repository isn't public yet.
+  check-public-downloads:
+    needs: [release]
+    runs-on: linux
+    when: { branch: main }
+    timeout: 10m
+    script: bash ci/check-public-downloads.sh
+
+  # beta only: the same, as a prerelease, so regular updates (and GitHub's "latest") never pick it up.
+  release-beta:
+    needs: [pack-windows]
+    runs-on: controller
+    when: { branch: beta }
+    uses: github-release
+    with: { tag: "v${needs.pack-windows.version}-beta", title: "Omnishelf ${needs.pack-windows.version} beta", prerelease: true, assets: [pack-windows] }
