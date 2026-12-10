@@ -67,6 +67,9 @@ The app sends only the launcher (source), the game's store ID and its title (for
 
 ## Develop
 
+When bumping dependencies, pick releases that are at least 7 days old (3 at the very least, and only to clear an
+advisory), and pin exact versions. A fresh publish is when a compromised package is most likely to go unnoticed.
+
 ```
 npm ci
 npx tsc --noEmit
