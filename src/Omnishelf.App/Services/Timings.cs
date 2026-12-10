@@ -13,7 +13,7 @@ public static class Timings
     public const int MaxLines = 200;
 
     public static string File { get; set; } =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Omnishelf", "timings.txt");
+        Services.AppData.In("timings.txt");
 
     private static readonly Lock Gate = new();
 

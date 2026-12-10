@@ -18,6 +18,8 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <RestoreLockedMode Condition="'$(CI)' == 'true'">true</RestoreLockedMode>
     <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+    <!-- The public repo uses SHA-256 commit IDs, which Source Link rejects (it wants 40 hex characters). -->
+    <EnableSourceLink>false</EnableSourceLink>
     <!-- Analyzer noise we accept for now; each needs a reason. -->
     <!-- CA1848/CA1873: no logging framework yet. CA1716: 'Formats' namespaces. -->
     <NoWarn>$(NoWarn);CA1848;CA1873;CA1716</NoWarn>

@@ -310,49 +310,106 @@ public sealed partial class GameTileViewModel(DetectedGame game, SourceResult re
     public string InstallLabel => Strings.Format(Strings.InstallInX, SourceName);
 
     /// <summary>
-    /// The cover about 85% greyscale, shown over the colour one on a tile for a game that isn't
-    /// installed; the colour comes back on hover and keyboard focus.
+    /// The cover in greyscale, one byte a pixel, drawn at 85% opacity over the colour one on a tile for
+    /// a game that isn't installed (so the tile reads about 85% grey); the colour comes back on hover
+    /// and keyboard focus.
     /// </summary>
     [ObservableProperty]
     public partial Bitmap? GreyCover { get; set; }
 
-    partial void OnCoverChanged(Bitmap? value) => GreyCover = IsInstalled || value is null ? null : Desaturate(value, 0.85);
+    partial void OnCoverChanged(Bitmap? value) => GreyCover = IsInstalled || value is null ? null : Greyscale(value);
 
-    internal static Bitmap? Desaturate(Bitmap source, double amount)
+    /// <summary>
+    /// A one-channel copy: a quarter of the memory of a colour copy, which matters with hundreds of
+    /// owned games on the wall. Falls back to a full-colour-format grey copy where Gray8 can't be made.
+    /// </summary>
+    internal static Bitmap? Greyscale(Bitmap source)
     {
+        var size = source.PixelSize;
+        var stride = size.Width * 4;
+        var count = size.Width * size.Height;
+
+        // Pooled: at 320 px both buffers are large-object-heap sized, once for every owned cover.
+        var pixels = System.Buffers.ArrayPool<byte>.Shared.Rent(stride * size.Height);
+        var grey = System.Buffers.ArrayPool<byte>.Shared.Rent(count);
         try
         {
-            var size = source.PixelSize;
-            var stride = size.Width * 4;
-            var pixels = new byte[stride * size.Height];
             var handle = System.Runtime.InteropServices.GCHandle.Alloc(pixels, System.Runtime.InteropServices.GCHandleType.Pinned);
             try
             {
-                var target = new WriteableBitmap(size, source.Dpi, Avalonia.Platform.PixelFormat.Bgra8888, Avalonia.Platform.AlphaFormat.Premul);
-                source.CopyPixels(new Avalonia.PixelRect(size), handle.AddrOfPinnedObject(), pixels.Length, stride);
-                for (var i = 0; i < pixels.Length; i += 4)
-                {
-                    double b = pixels[i], g = pixels[i + 1], r = pixels[i + 2];
-                    var y = (0.2126 * r) + (0.7152 * g) + (0.0722 * b);
-                    pixels[i] = (byte)Math.Round(b + ((y - b) * amount));
-                    pixels[i + 1] = (byte)Math.Round(g + ((y - g) * amount));
-                    pixels[i + 2] = (byte)Math.Round(r + ((y - r) * amount));
-                }
-
-                using var fb = target.Lock();
-                System.Runtime.InteropServices.Marshal.Copy(pixels, 0, fb.Address, pixels.Length);
-                return target;
+                source.CopyPixels(new Avalonia.PixelRect(size), handle.AddrOfPinnedObject(), stride * size.Height, stride);
             }
             finally
             {
                 handle.Free();
             }
+
+            var opaque = true;
+            for (int i = 0, j = 0; j < count; i += 4, j++)
+            {
+                double b = pixels[i], g = pixels[i + 1], r = pixels[i + 2];
+                grey[j] = (byte)Math.Round((0.2126 * r) + (0.7152 * g) + (0.0722 * b));
+                opaque &= pixels[i + 3] == 255;
+            }
+
+            // A cover with transparent parts keeps its alpha, so the tile shows through as before.
+            return (opaque ? Gray8(size, source.Dpi, grey) : null) ?? Bgra(size, source.Dpi, grey, opaque ? null : pixels);
         }
         catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException or ArgumentException)
         {
             // An odd pixel format: the tile keeps its colour cover rather than none.
             return null;
         }
+        finally
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(pixels);
+            System.Buffers.ArrayPool<byte>.Shared.Return(grey);
+        }
+    }
+
+    private static WriteableBitmap? Gray8(Avalonia.PixelSize size, Avalonia.Vector dpi, byte[] grey)
+    {
+        try
+        {
+            var target = new WriteableBitmap(size, dpi, Avalonia.Platform.PixelFormats.Gray8, Avalonia.Platform.AlphaFormat.Opaque);
+            using (var fb = target.Lock())
+            {
+                for (var y = 0; y < size.Height; y++)
+                {
+                    System.Runtime.InteropServices.Marshal.Copy(grey, y * size.Width, fb.Address + (y * fb.RowBytes), size.Width);
+                }
+            }
+
+            return target;
+        }
+        catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Grey in BGRA, with the source's premultiplied alpha when it has any (the grey is already premultiplied).</summary>
+    private static WriteableBitmap Bgra(Avalonia.PixelSize size, Avalonia.Vector dpi, byte[] grey, byte[]? sourceBgra)
+    {
+        var target = new WriteableBitmap(size, dpi, Avalonia.Platform.PixelFormat.Bgra8888, Avalonia.Platform.AlphaFormat.Premul);
+        var row = new byte[size.Width * 4];
+        using var fb = target.Lock();
+        for (var y = 0; y < size.Height; y++)
+        {
+            for (var x = 0; x < size.Width; x++)
+            {
+                var j = (y * size.Width) + x;
+                var v = grey[j];
+                row[x * 4] = v;
+                row[(x * 4) + 1] = v;
+                row[(x * 4) + 2] = v;
+                row[(x * 4) + 3] = sourceBgra is null ? (byte)255 : sourceBgra[(j * 4) + 3];
+            }
+
+            System.Runtime.InteropServices.Marshal.Copy(row, 0, fb.Address + (y * fb.RowBytes), row.Length);
+        }
+
+        return target;
     }
 
     /// <summary>The theme changed: redraw the placeholder colours.</summary>

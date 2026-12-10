@@ -790,7 +790,7 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
         }
 
         var proxy = new Uri(staging ? MetadataProxy.StagingUrl : MetadataProxy.DefaultUrl);
-        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Omnishelf", "art");
+        var folder = Services.AppData.In("art");
         // No redirects: the proxy never redirects, so one only ever means something is wrong.
         var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(20) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("Omnishelf/0.1");
@@ -799,6 +799,9 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
 
     /// <summary>Tests: no art server at all, so nothing is downloaded.</summary>
     internal static bool CoversOff { get; set; }
+
+    /// <summary>The machine scans and the watcher read; the idle check swaps in its fixed library.</summary>
+    internal static Func<Omnishelf.Core.Host.IRawHost> CreateHost { get; set; } = WindowsPlatform.CreateHost;
 
     // ---- Detection rule updates (signed; threat T6) ------------------------------------------------
 
@@ -826,7 +829,7 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     {
         try
         {
-            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Omnishelf", "rules");
+            var folder = Services.AppData.In("rules");
             return new Omnishelf.Rules.RulesStore(folder, Omnishelf.Rules.RulesKeys.Pinned, Omnishelf.Rules.RulesStore.BuiltInBytes());
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException or Omnishelf.Rules.RulesFormatException)
@@ -1269,8 +1272,7 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     {
         try
         {
-            var folder = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            return (LibraryStore.Open(Path.Combine(folder, "Omnishelf", "library.db")), null);
+            return (LibraryStore.Open(Services.AppData.In("library.db")), null);
         }
         catch (InvalidOperationException)
         {
@@ -1545,7 +1547,7 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
             return;
         }
 
-        watcher = new LibraryWatcher(WindowsPlatform.CreateHost(), scanned.Select(r => (r.Source, r.Probe))) { Paused = gameWasActive };
+        watcher = new LibraryWatcher(CreateHost(), scanned.Select(r => (r.Source, r.Probe))) { Paused = gameWasActive };
         watcher.Changed += OnWatcherChanged;
     }
 
@@ -1597,7 +1599,7 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
             var off = disabledSources.ToHashSet(StringComparer.Ordinal);
             var manual = new ManualSource(manualEntries);
             var toScan = all.Where(s => !off.Contains(s.Id.Value)).Append(manual).ToList();
-            var scanned = await ScanWithProgressAsync(new DetectionRunner(WindowsPlatform.CreateHost(), includeOwned: ShowOwnedGames), toScan, quiet);
+            var scanned = await ScanWithProgressAsync(new DetectionRunner(CreateHost(), includeOwned: ShowOwnedGames), toScan, quiet);
             var byId = scanned.ToDictionary(r => r.Source.Id.Value, StringComparer.Ordinal);
             lastResults = ApplyAccounts([.. all.Append(manual).Select(s => byId.GetValueOrDefault(s.Id.Value)
                 ?? new SourceResult(s, SourceStatus.NotInstalled, SourceProbe.NotInstalled, [], null, TimeSpan.Zero, []))]);

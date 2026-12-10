@@ -385,6 +385,8 @@
 
   <!-- Owned but not installed: the grey cover lifts on hover and focus; a neutral download badge. -->
   <Style Selector="Image.cover-grey">
+    <!-- A full-grey copy at 85% over the colour cover: about 85% desaturated. -->
+    <Setter Property="Opacity" Value="0.85" />
     <Setter Property="HorizontalAlignment" Value="Center" />
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="Transitions">

@@ -146,7 +146,7 @@ public static class UsageStats
 
     /// <summary>%LOCALAPPDATA%\Omnishelf\crashes.txt: one "type, tab, method" line per crash, nothing else.</summary>
     public static string CrashFile { get; } =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Omnishelf", "crashes.txt");
+        Services.AppData.In("crashes.txt");
 
     /// <summary>The exception's type and the innermost Omnishelf method on its stack, or "" when none.</summary>
     public static (string Type, string At) Describe(Exception ex)

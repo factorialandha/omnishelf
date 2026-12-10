@@ -20,7 +20,7 @@ public static partial class CustomCovers
 
     /// <summary>%LOCALAPPDATA%\Omnishelf\art\custom.</summary>
     public static string Folder { get; set; } =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Omnishelf", "art", "custom");
+        Services.AppData.In("art", "custom");
 
     [GeneratedRegex(@"^[0-9a-f]{32}\.png\z", RegexOptions.CultureInvariant, 100)]
     private static partial Regex OurName();

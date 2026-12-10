@@ -39,12 +39,17 @@ internal static class IdleCheck
     }
 
     /// <summary>
-    /// Idle-check mode, first launch only: nothing goes online. No covers (which also stops the background
-    /// Explore lookup and the weekly summary, both gated on covers), no rules check; App skips the update check.
+    /// Idle-check mode, first launch only: its own data folder and a fixed library, and nothing goes online.
+    /// No covers (which also stops the background Explore lookup and the weekly summary, both gated on
+    /// covers), no rules check; App skips the update check.
     /// </summary>
     internal static void ConfigureOffline(string file)
     {
         File = file;
+        // Its own data folder next to the result file, and a fixed made-up library instead of this machine's
+        // launchers: the numbers are repeatable, and a person's real library is never opened.
+        AppData.Root = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file)) ?? Path.GetTempPath(), "omnishelf-idle-data");
+        ViewModels.LibraryViewModel.CreateHost = () => new IdleLibraryHost();
         ViewModels.LibraryViewModel.CoversOff = true;
         ViewModels.LibraryViewModel.CreateRulesFetcher = () => null;
     }
@@ -65,7 +70,43 @@ internal static class IdleCheck
         var vm = window?.DataContext as ViewModels.LibraryViewModel;
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"workingSetAtStartMB={workingSetAtStart / 1048576.0:0.0}\ngcHeapMB={gc.HeapSizeBytes / 1048576.0:0.0}\ngcCommittedMB={gc.TotalCommittedBytes / 1048576.0:0.0}\nthreads={p.Threads.Count}\nhandles={p.HandleCount}\nwindowPx={(window is null ? 0 : (int)(window.Bounds.Width * scale))}x{(window is null ? 0 : (int)(window.Bounds.Height * scale))}\ninstalledGames={vm?.LibraryCount ?? -1}\nnotInstalledGames={vm?.NotInstalledCount ?? -1}\n");
+            $"workingSetAtStartMB={workingSetAtStart / 1048576.0:0.0}\ngcHeapMB={gc.HeapSizeBytes / 1048576.0:0.0}\ngcCommittedMB={gc.TotalCommittedBytes / 1048576.0:0.0}\nthreads={p.Threads.Count}\nhandles={p.HandleCount}\nwindowPx={(window is null ? 0 : (int)(window.Bounds.Width * scale))}x{(window is null ? 0 : (int)(window.Bounds.Height * scale))}\ninstalledGames={vm?.LibraryCount ?? -1}\nnotInstalledGames={vm?.NotInstalledCount ?? -1}\nthreadPoolThreads={ThreadPool.ThreadCount}\nthreadStarts={ThreadStarts(p)}\n");
+    }
+
+    /// <summary>
+    /// Which module each thread started in, most first (top 6), such as "coreclr.dll:4900,ntdll.dll:60":
+    /// tells a runaway thread pool from a native library that keeps starting threads. Module file names only.
+    /// </summary>
+    internal static string ThreadStarts(Process p)
+    {
+        try
+        {
+            var modules = p.Modules.Cast<ProcessModule>()
+                .Select(m => (Start: (ulong)m.BaseAddress, End: (ulong)m.BaseAddress + (ulong)m.ModuleMemorySize, Name: m.ModuleName))
+                .ToList();
+            var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (ProcessThread t in p.Threads)
+            {
+                string name;
+                try
+                {
+                    var at = (ulong)t.StartAddress;
+                    name = modules.FirstOrDefault(m => at >= m.Start && at < m.End).Name ?? "unknown";
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+                {
+                    name = "unreadable";
+                }
+
+                counts[name] = counts.GetValueOrDefault(name) + 1;
+            }
+
+            return string.Join(",", counts.OrderByDescending(c => c.Value).Take(6).Select(c => string.Create(CultureInfo.InvariantCulture, $"{c.Key}:{c.Value}")));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+        {
+            return "unavailable";
+        }
     }
 
     /// <summary>Waits <see cref="Settle"/>, measures for <see cref="Window"/>, writes the file and shuts down.</summary>
