@@ -84,7 +84,7 @@ jobs:
           if (-not (Test-Path $out)) { Write-Output "::error::Idle check wrote no result (exit $($p.ExitCode))"; exit 1 }
           Get-Content $out
           $r = @{}; Get-Content $out | ForEach-Object { $k, $v = $_ -split '=', 2; $r[$k] = $v }
-          "| Idle (window open) | Value | Limit |`n|---|---|---|`n| CPU | $($r.cpuPercent)% | 1% |`n| Memory (working set) | $($r.workingSetMB) MB | 150 MB |" >> $env:GITHUB_STEP_SUMMARY
+          "| Idle (window open) | Value | Limit |`n|---|---|---|`n| CPU | $($r.cpuPercent)% | 1% |`n| Memory (working set) | $($r.workingSetMB) MB | 150 MB |`n| Managed heap | $($r.gcHeapMB) MB | |`n| Working set at start | $($r.workingSetAtStartMB) MB | |`n| Window | $($r.windowPx) px | |`n| Games (installed / not) | $($r.installedGames) / $($r.notInstalledGames) | |" >> $env:GITHUB_STEP_SUMMARY
           if ($r.pass -ne 'true') { Write-Output "::error::Idle check over target: CPU $($r.cpuPercent)%, memory $($r.workingSetMB) MB"; exit 1 }
 
   # main and beta only: signs every binary from that branch's own build that isn't ours or Microsoft's: our own files and

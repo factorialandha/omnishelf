@@ -53,6 +53,21 @@ internal static class IdleCheck
     internal static double CpuPercent(TimeSpan cpuBefore, TimeSpan cpuAfter, TimeSpan wall, int cores) =>
         wall <= TimeSpan.Zero || cores <= 0 ? 0 : Math.Max(0, (cpuAfter - cpuBefore).TotalMilliseconds) / (wall.TotalMilliseconds * cores) * 100;
 
+    /// <summary>
+    /// Extra lines to tell where memory goes when the check fails: managed heap vs the rest, growth over the
+    /// window, threads, handles, window size in pixels and how many games are listed. Numbers only.
+    /// </summary>
+    internal static string Details(Process p, long workingSetAtStart, IClassicDesktopStyleApplicationLifetime desktop)
+    {
+        var gc = GC.GetGCMemoryInfo();
+        var window = desktop.MainWindow;
+        var scale = window?.RenderScaling ?? 1;
+        var vm = window?.DataContext as ViewModels.LibraryViewModel;
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"workingSetAtStartMB={workingSetAtStart / 1048576.0:0.0}\ngcHeapMB={gc.HeapSizeBytes / 1048576.0:0.0}\ngcCommittedMB={gc.TotalCommittedBytes / 1048576.0:0.0}\nthreads={p.Threads.Count}\nhandles={p.HandleCount}\nwindowPx={(window is null ? 0 : (int)(window.Bounds.Width * scale))}x{(window is null ? 0 : (int)(window.Bounds.Height * scale))}\ninstalledGames={vm?.LibraryCount ?? -1}\nnotInstalledGames={vm?.NotInstalledCount ?? -1}\n");
+    }
+
     /// <summary>Waits <see cref="Settle"/>, measures for <see cref="Window"/>, writes the file and shuts down.</summary>
     public static void Start(string file, IClassicDesktopStyleApplicationLifetime desktop)
     {
@@ -61,6 +76,7 @@ internal static class IdleCheck
             {
                 using var me = Process.GetCurrentProcess();
                 var cpu0 = me.TotalProcessorTime;
+                var workingSetAtStart = me.WorkingSet64;
                 var wall = Stopwatch.StartNew();
                 DispatcherTimer.RunOnce(
                     () =>
@@ -69,7 +85,7 @@ internal static class IdleCheck
                         var result = new Result(CpuPercent(cpu0, p.TotalProcessorTime, wall.Elapsed, Environment.ProcessorCount), p.WorkingSet64, p.PrivateMemorySize64);
                         try
                         {
-                            System.IO.File.WriteAllText(file, result.Text);
+                            System.IO.File.WriteAllText(file, result.Text + Details(p, workingSetAtStart, desktop));
                         }
                         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
                         {
