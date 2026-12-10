@@ -78,3 +78,45 @@ public sealed class IdleCheckOfflineTests
         }
     }
 }
+
+/// <summary>The idle check's fixed library: only its made-up Steam games, read through the real sources.</summary>
+[Collection("App folders")]
+public sealed class IdleLibraryHostTests
+{
+    [Fact]
+    public async Task Every_source_sees_only_the_fixed_steam_library()
+    {
+        var results = await new Core.Detection.DetectionRunner(new IdleLibraryHost(), includeOwned: true)
+            .RunAllAsync(Omnishelf.Sources.AllSources.Create(), TestContext.Current.CancellationToken);
+
+        var steam = Assert.Single(results, r => r.Source.Id == Core.Sources.SourceId.Steam);
+        Assert.Equal(Core.Detection.SourceStatus.Ok, steam.Status);
+        Assert.Equal(IdleLibraryHost.Games, steam.Games.Count);
+        Assert.Contains(steam.Games, g => g.Title == "Idle Game 001");
+        Assert.All(results.Where(r => r.Source.Id != Core.Sources.SourceId.Steam), r => Assert.Empty(r.Games));
+    }
+
+    [Fact]
+    public void Idle_mode_moves_the_data_folder_next_to_the_result()
+    {
+        var root = AppData.Root;
+        var host = ViewModels.LibraryViewModel.CreateHost;
+        var coversOff = ViewModels.LibraryViewModel.CoversOff;
+        var rules = ViewModels.LibraryViewModel.CreateRulesFetcher;
+        try
+        {
+            var file = Path.Combine(Path.GetTempPath(), "idle-check-test", "idle.txt");
+            IdleCheck.ConfigureOffline(file);
+            Assert.Equal(Path.Combine(Path.GetTempPath(), "idle-check-test", "omnishelf-idle-data"), AppData.Root);
+            Assert.IsType<IdleLibraryHost>(ViewModels.LibraryViewModel.CreateHost());
+        }
+        finally
+        {
+            AppData.Root = root;
+            ViewModels.LibraryViewModel.CreateHost = host;
+            ViewModels.LibraryViewModel.CoversOff = coversOff;
+            ViewModels.LibraryViewModel.CreateRulesFetcher = rules;
+            IdleCheck.File = null;
+        }
+    }
+}

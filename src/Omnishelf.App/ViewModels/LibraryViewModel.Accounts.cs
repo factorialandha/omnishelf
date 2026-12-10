@@ -32,7 +32,7 @@ public sealed partial class LibraryViewModel
     public event EventHandler<AccountRowViewModel>? SignInRequested;
 
     internal static Func<AccountImportStore?> CreateAccountImports { get; set; } = () =>
-        new AccountImportStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Omnishelf", "accounts"));
+        new AccountImportStore(Services.AppData.In("accounts"));
 
     private static AccountImportStore? OpenAccountImports()
     {

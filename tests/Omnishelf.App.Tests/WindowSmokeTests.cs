@@ -442,6 +442,26 @@ public sealed class WindowSmokeTests
             owned[2].Cover = Art(320, 480, 0xFFF0E020);
             owned[3].Cover = Art(920, 430, 0xFF7A3FB0);
             Assert.NotNull(owned[0].GreyCover);
+
+            // One byte a pixel: a quarter of a colour copy, drawn at 85% over the colour cover.
+            Assert.Equal(owned[0].Cover!.PixelSize, owned[0].GreyCover!.PixelSize);
+            Assert.Equal(Avalonia.Platform.PixelFormats.Gray8, ((WriteableBitmap)owned[0].GreyCover!).Format);
+
+            // A cover with transparent parts keeps its alpha, so the tile still shows through.
+            var seeThrough = (WriteableBitmap)GameTileViewModel.Greyscale(Art(8, 12, 0x80E07A1F))!;
+            Assert.Equal(PixelFormat.Bgra8888, seeThrough.Format);
+            var px = new byte[8 * 12 * 4];
+            var pin = System.Runtime.InteropServices.GCHandle.Alloc(px, System.Runtime.InteropServices.GCHandleType.Pinned);
+            try
+            {
+                seeThrough.CopyPixels(new PixelRect(0, 0, 8, 12), pin.AddrOfPinnedObject(), px.Length, 8 * 4);
+            }
+            finally
+            {
+                pin.Free();
+            }
+
+            Assert.InRange(px[3], (byte)0x7F, (byte)0x81);
             vm.ShowSectionCommand.Execute(LibrarySection.Library);
             vm.ShowTiles(wall.Select(w => w.Item1).Concat(owned), recent);
             Assert.Equal(8, vm.LibraryCount);

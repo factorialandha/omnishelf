@@ -116,7 +116,7 @@ public sealed class SignInWindow : Window
     }
 
     private static string DataFolder(Omnishelf.Core.Sources.SourceId source) =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Omnishelf", "webview", source.Value);
+        Services.AppData.In("webview", source.Value);
 
     /// <summary>Removes any sign-in data left by a window that couldn't clean up (a crash, or WebView2 still holding files).</summary>
     public static void DeleteLeftovers()
@@ -248,7 +248,7 @@ public sealed class SignInWindow : Window
         try
         {
             File.AppendAllText(
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Omnishelf", "signin-frames.txt"),
+                Services.AppData.In("signin-frames.txt"),
                 line + Environment.NewLine);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

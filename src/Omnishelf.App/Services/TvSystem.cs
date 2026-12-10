@@ -153,7 +153,7 @@ public sealed record DisplayRevert(string Device, DisplayMode? Mode, bool ModeWa
 /// <summary>The revert file in %LOCALAPPDATA%\Omnishelf. Replaced in tests by a folder of their own.</summary>
 public sealed class DisplayRevertFile(string folder)
 {
-    public static DisplayRevertFile Default { get; } = new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Omnishelf"));
+    public static DisplayRevertFile Default { get; } = new(Services.AppData.Root);
 
     private string FilePath => Path.Combine(folder, "display-revert.txt");
 
