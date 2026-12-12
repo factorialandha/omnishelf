@@ -237,8 +237,9 @@ jobs:
     runs-on: controller
     when: { branch: main }
     uses: github-release
+    # Notes come from ci/release-notes.md: update it in the promotion PR for each release.
     # The same number the app and the packages carry (the Outpost run ID), so the tag matches the update feed.
-    with: { tag: "v${needs.pack-windows.version}", title: "Omnishelf ${needs.pack-windows.version}", assets: [pack-windows, sign-rules] }
+    with: { tag: "v${needs.pack-windows.version}", title: "Omnishelf ${needs.pack-windows.version}", notes: ci/release-notes.md, assets: [pack-windows, sign-rules] }
 
   # main only, after the release: what a signed-out PC downloads (rules, signature, both update feeds, the privacy
   # policy) must answer from the public repository in src/Omnishelf.Core/PublicRepo.cs. Warns, not fails, while
