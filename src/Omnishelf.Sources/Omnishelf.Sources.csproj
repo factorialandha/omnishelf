@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The seven first-party sources. One project with a folder per launcher keeps the build small;
+    each source only sees IReadOnlyHost, so it cannot write, start processes or use the network.
+  -->
+  <PropertyGroup>
+    <RootNamespace>Omnishelf.Sources</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Omnishelf.Core\Omnishelf.Core.csproj" />
+    <ProjectReference Include="..\Omnishelf.Formats\Omnishelf.Formats.csproj" />
+    <ProjectReference Include="..\Omnishelf.Rules\Omnishelf.Rules.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Omnishelf.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- GOG Galaxy's library database, read from memory only (GalaxyLibrary). Same SQLite build as the library store. -->
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+  </ItemGroup>
+</Project>

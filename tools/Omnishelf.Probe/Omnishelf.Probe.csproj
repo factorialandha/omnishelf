@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Phase 0 probe: runs every source on a real PC through the same guard the app uses, prints what
+    it found and the checked launch plan, and can capture the files it read as test fixtures.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <AssemblyName>omnishelf-probe</AssemblyName>
+    <RootNamespace>Omnishelf.Probe</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Omnishelf.Core\Omnishelf.Core.csproj" />
+    <ProjectReference Include="..\..\src\Omnishelf.Sources\Omnishelf.Sources.csproj" />
+    <ProjectReference Include="..\..\src\Omnishelf.Platform.Windows\Omnishelf.Platform.Windows.csproj" />
+  </ItemGroup>
+</Project>
