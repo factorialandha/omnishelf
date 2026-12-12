@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Platform-neutral core: no Windows types here, so the Linux build stays cheap. -->
+  <PropertyGroup>
+    <RootNamespace>Omnishelf.Core</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Omnishelf.Tests" />
+  </ItemGroup>
+</Project>

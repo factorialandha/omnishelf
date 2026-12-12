@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Release tooling for the rules bundle: check, keygen, sign, verify. Runs on Linux (CI) or Windows.
+    The private key is only ever read from a file or the OMNISHELF_RULES_KEY environment variable.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>omnishelf-rules</AssemblyName>
+    <RootNamespace>Omnishelf.RulesTool</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Omnishelf.Rules\Omnishelf.Rules.csproj" />
+  </ItemGroup>
+</Project>
