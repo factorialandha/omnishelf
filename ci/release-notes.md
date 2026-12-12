@@ -1,0 +1,34 @@
+# Omnishelf
+
+One library for every PC game launcher: Steam, Epic Games, GOG, Ubisoft Connect, EA app, Battle.net, Xbox,
+Amazon Games, itch.io, Riot and Rockstar. It finds your installed and owned games, starts each one the way
+its launcher expects, and keeps your library and playtime on your PC.
+
+## Install
+
+- Download **Setup.exe** (recommended) or the **.msi**: `win-x64` for most PCs, `win-arm64` for Arm PCs.
+- Installs for your Windows account only. Setup.exe needs no administrator prompt. Omnishelf updates itself
+  from the releases on this page.
+
+## This is the first release from this repository
+
+If you installed an earlier test build, install this release once over it. Your library, playtime and
+settings are kept. From then on, updates arrive automatically.
+
+## What you get
+
+- One library across launchers, with installed and owned-but-not-installed games
+- Filters by launcher and genre, search, favourites and a Continue row
+- Explore: games picked from what you play, plus New and Upcoming, scored on this PC
+- Dark and light themes, plus an accessibility display mode (bigger, higher contrast, less motion)
+
+## Good to know
+
+- Signing in to a store (Settings > Launchers and accounts) is optional. **Epic Games** and **itch.io**
+  sign-in are marked **Preview** until they have been proven on more PCs.
+- TV mode is a preview setting, off by default.
+- Privacy: [PRIVACY.md](https://github.com/factorialandha/omnishelf/blob/main/PRIVACY.md) lists everything
+  Omnishelf sends.
+- Found a bug? Use Settings > Report a problem, or
+  [open an issue](https://github.com/factorialandha/omnishelf/issues/new). Security problems: see
+  [SECURITY.md](https://github.com/factorialandha/omnishelf/blob/main/SECURITY.md).
