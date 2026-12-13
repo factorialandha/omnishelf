@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Omnishelf.App.Resources;
 using Omnishelf.Core.Accounts;
 using Omnishelf.Core.Sources;
@@ -70,6 +71,21 @@ public sealed partial class AccountRowViewModel(SourceId source, string name) : 
     public string SignInName => Strings.Format(Strings.SignInToX, Name);
 
     public string ForgetName => Strings.Format(Strings.ForgetXImport, Name);
+
+    /// <summary>
+    /// The row leads with the store, its status and Sign in; what an import gives (and Forget) open on demand,
+    /// so the rows compare at a glance. Failures and new games always show.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DetailsToggleText))]
+    public partial bool IsDetailsOpen { get; set; }
+
+    public string DetailsToggleText => IsDetailsOpen ? Strings.HideDetails : Strings.WhatSigningInGives;
+
+    public string DetailsToggleName => Strings.Format(Strings.WhatSigningInToXGives, Name);
+
+    [RelayCommand]
+    private void ToggleDetails() => IsDetailsOpen = !IsDetailsOpen;
 
     public string Status => !IsAvailable ? Strings.SignInIsSwitchedOffForNow
         : Import is null ? Strings.NotSignedIn

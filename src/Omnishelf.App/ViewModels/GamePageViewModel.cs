@@ -442,7 +442,7 @@ public sealed partial class GamePageViewModel : ObservableObject
         }
     }
 
-    /// <summary>"15.2 GB", "820 MB", "4 KB".</summary>
+    /// <summary>"15.2 GB", "820 MB", "4 KB", with a non-breaking space so the unit never wraps away from its number.</summary>
     internal static string FormatSize(long bytes)
     {
         string[] units = ["bytes", "KB", "MB", "GB", "TB"];
@@ -455,8 +455,8 @@ public sealed partial class GamePageViewModel : ObservableObject
         }
 
         return unit == 0 ? Strings.Format(Strings.XBytes, bytes)
-            : value < 100 ? value.ToString("0.0", CultureInfo.CurrentCulture) + " " + units[unit]
-            : value.ToString("0", CultureInfo.CurrentCulture) + " " + units[unit];
+            : value < 100 ? value.ToString("0.0", CultureInfo.CurrentCulture) + "\u00A0" + units[unit]
+            : value.ToString("0", CultureInfo.CurrentCulture) + "\u00A0" + units[unit];
     }
 }
 
