@@ -197,7 +197,7 @@ public sealed class XInputGamepad
         return () => clock.Elapsed;
     }
 
-    private static PadReading? ReadXInput(uint user) =>
+    internal static PadReading? ReadXInput(uint user) =>
         NativeMethods.XInputGetState(user, out var s) == ErrorSuccess ? new PadReading(s.Buttons, s.ThumbLX, s.ThumbLY, s.LeftTrigger) : null;
 
     /// <summary>

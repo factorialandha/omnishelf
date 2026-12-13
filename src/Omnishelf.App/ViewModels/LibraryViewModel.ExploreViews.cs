@@ -264,6 +264,27 @@ public sealed partial class LibraryViewModel
             return;
         }
 
+        // Downloads stop when downloads are turned off; the saved lists are used from then on.
+        var cache = covers;
+        using var online = DownloadCovers ? CancellationTokenSource.CreateLinkedTokenSource(ct, ArtDownloadsToken) : null;
+        async Task<T?> Get<T>(Func<CancellationToken, bool, Task<T?>> get)
+            where T : class
+        {
+            if (online is { IsCancellationRequested: false })
+            {
+                try
+                {
+                    return await get(online.Token, true).ConfigureAwait(true);
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    // Downloads were turned off: fall through to the saved copy.
+                }
+            }
+
+            return await get(ct, false).ConfigureAwait(true);
+        }
+
         try
         {
             if (!discoverLists.ContainsKey((kind, null)) || genre is not null)
@@ -276,7 +297,7 @@ public sealed partial class LibraryViewModel
                 }
 
                 UpdateExploreCards();
-                if (await covers.GetDiscoverAsync(kind, null, ct, DownloadCovers).ConfigureAwait(true) is { } all)
+                if (await Get((t, d) => cache.GetDiscoverAsync(kind, null, t, d)).ConfigureAwait(true) is { } all)
                 {
                     discoverLists[(kind, null)] = all;
                 }
@@ -284,9 +305,9 @@ public sealed partial class LibraryViewModel
                 // A genre's own list holds more of it than the shared top 40; its ID comes from IGDB's genre list.
                 if (genre is not null && ct is { IsCancellationRequested: false })
                 {
-                    igdbGenres ??= await covers.GetGenresAsync(ct, DownloadCovers).ConfigureAwait(true);
+                    igdbGenres ??= await Get((t, d) => cache.GetGenresAsync(t, d)).ConfigureAwait(true);
                     if (igdbGenres?.FirstOrDefault(g => g.Name == genre) is { } known
-                        && await covers.GetDiscoverAsync(kind, known.Id, ct, DownloadCovers).ConfigureAwait(true) is { } byGenre)
+                        && await Get((t, d) => cache.GetDiscoverAsync(kind, known.Id, t, d)).ConfigureAwait(true) is { } byGenre)
                     {
                         discoverLists[(kind, known.Id)] = byGenre;
                     }

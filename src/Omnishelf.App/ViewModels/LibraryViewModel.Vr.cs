@@ -49,7 +49,7 @@ public sealed partial class LibraryViewModel
 
     /// <summary>What has focus in TV mode, for the A hint: a VR-only game, an Apps card, or anything else.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PlayHintLabel))]
+    [NotifyPropertyChangedFor(nameof(PlayHintLabel), nameof(BackHintLabel))]
     public partial TvFocusKind TvFocus { get; set; }
 
     /// <summary>The A hint: PLAY IN VR on a VR-only game (as its page says), OPEN on an Apps card, else PLAY.</summary>
@@ -57,8 +57,12 @@ public sealed partial class LibraryViewModel
     {
         TvFocusKind.VrOnlyGame => Strings.PlayInVrCaps,
         TvFocusKind.App => Strings.OpenCaps,
+        TvFocusKind.NowPlaying => Strings.BackToGameCaps,
         _ => Strings.PlayCaps,
     };
+
+    /// <summary>The B hint: BACK TO GAME on the "Now playing" card (B at Home goes back to the game), else BACK.</summary>
+    public string BackHintLabel => TvFocus == TvFocusKind.NowPlaying ? Strings.BackToGameCaps : Strings.BACK;
 
     /// <summary>Big Picture or SteamVR was opened from Omnishelf: TV mode watches it and comes back when it closes.</summary>
     public event EventHandler<SteamClientPart>? SteamPartOpened;
@@ -134,4 +138,7 @@ public enum TvFocusKind
     Other,
     VrOnlyGame,
     App,
+
+    /// <summary>TV Home's "Now playing" card: A and B go back to the running game.</summary>
+    NowPlaying,
 }

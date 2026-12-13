@@ -231,23 +231,46 @@ public sealed partial class GamePageViewModel : ObservableObject
     /// <summary>
     /// Fill in details, backdrop, screenshots and install size. Runs on the UI thread except while waiting;
     /// stops quietly when the page closes (ct). With downloads off, only what's already saved is used.
+    /// <paramref name="fetch"/> is cancelled when downloads are turned off: from then on nothing more is
+    /// downloaded, and the page carries on with what's saved.
     /// </summary>
-    public async Task LoadAsync(CoverCache? cache, bool download, CancellationToken ct)
+    public async Task LoadAsync(CoverCache? cache, bool download, CancellationToken ct, CancellationToken fetch = default)
     {
         var size = Folder is { } folder ? Task.Run(() => FolderSize(folder, ct), ct) : Task.FromResult<long?>(null);
+        using var online = download ? CancellationTokenSource.CreateLinkedTokenSource(ct, fetch) : null;
+
+        // A download when allowed; once downloads are turned off, only what's saved.
+        async Task<T?> Get<T>(Func<CancellationToken, bool, Task<T?>> get)
+            where T : class
+        {
+            if (online is { IsCancellationRequested: false })
+            {
+                try
+                {
+                    return await get(online.Token, true);
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    // Downloads were turned off: fall through to the saved copy.
+                }
+            }
+
+            return await get(ct, false);
+        }
+
         try
         {
             // Reading the saved details and decoding images happen on a worker thread: a 1920 px
             // backdrop decoded on the UI thread held the page up as it opened.
             var game = Tile.Game;
-            if (cache is not null && await Task.Run(() => cache.GetDetailsAsync(game, ct, download), ct) is { } details)
+            if (cache is not null && await Get((t, d) => Task.Run(() => cache.GetDetailsAsync(game, t, d), t)) is { } details)
             {
                 Apply(details);
 
                 var backdrop = details.Artworks.Select(id => (IgdbImage.Art, id)).Concat(details.Screenshots.Take(1).Select(id => (IgdbImage.Shot, id)));
                 foreach (var (kind, id) in backdrop)
                 {
-                    if (await cache.GetImageAsync(kind, id, ct, download) is { } file && await DecodeAsync(file, 1920, ct) is { } bitmap)
+                    if (await Get((t, d) => cache.GetImageAsync(kind, id, t, d)) is { } file && await DecodeAsync(file, 1920, ct) is { } bitmap)
                     {
                         Backdrop = bitmap;
                         break;
@@ -256,7 +279,7 @@ public sealed partial class GamePageViewModel : ObservableObject
 
                 foreach (var shot in Shots)
                 {
-                    if (await cache.GetImageAsync(IgdbImage.Shot, shot.Id, ct, download) is { } file)
+                    if (await Get((t, d) => cache.GetImageAsync(IgdbImage.Shot, shot.Id, t, d)) is { } file)
                     {
                         shot.Image = await DecodeAsync(file, 640, ct);
                     }
