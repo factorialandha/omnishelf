@@ -55,7 +55,7 @@ jobs:
           dotnet publish src/Omnishelf.App -c Release -r ${{ matrix.rid }} --self-contained -o dist/${{ matrix.rid }}/app "-p:Version=0.1.$([int]$env:OUTPOST_RUN_ID)" "-p:OmnishelfChannel=$ch"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - run: dotnet publish tools/Omnishelf.Probe -c Release -r ${{ matrix.rid }} --self-contained -o dist/${{ matrix.rid }}/probe
-      # Installer size, early: the app folder zipped (about what Setup.exe and the .msi carry) must stay under 100 MB.
+      # Installer size, early: the app folder zipped (about what Setup.exe carries) must stay under 100 MB.
       - run: |
           $zip = Join-Path $env:RUNNER_TEMP "size-check.zip"
           Compress-Archive -Path dist/${{ matrix.rid }}/app/* -DestinationPath $zip -CompressionLevel Optimal -Force
@@ -140,13 +140,10 @@ jobs:
       - run: ci/check-signatures.ps1 -Paths dist/win-x64/app, dist/win-arm64/app
     outputs: [dist/**]
 
-  # main and beta only: Velopack installers (Setup.exe and an .msi) and update packages, one channel per architecture,
+  # main and beta only: Velopack installers (Setup.exe) and update packages, one channel per architecture,
   # with "-beta" after it on beta.
-  # vpk signs the files it adds (Update.exe, Setup.exe, the .msi) through the signing profile.
-  # The .msi is Velopack's own (its bundled WiX fork, nothing to install here), per-user only
-  # like Setup.exe (tech design: no admin): it installs the same layout into the same %LOCALAPPDATA%\OmnishelfApp,
-  # so an MSI install updates itself through Update.exe from the same feed, exactly like a Setup.exe install.
-  # Branded dialog bitmaps; no licence page (MIT needs no acceptance; About links the licences).
+  # vpk signs the files it adds (Update.exe, Setup.exe) through the signing profile.
+  # Per-user only (tech design: no admin), into %LOCALAPPDATA%\OmnishelfApp. No .msi: see the pack step.
   pack-windows:
     needs: [sign-windows]
     inputs: [sign-windows]
@@ -164,6 +161,9 @@ jobs:
         run: |
           # packId OmnishelfApp: Velopack installs into %LOCALAPPDATA%\OmnishelfApp and its uninstall
           # removes that whole folder, so it must never be the data folder (%LOCALAPPDATA%\Omnishelf).
+          # No .msi: vpk's MSI names its install folder and uninstall cleanup after packTitle ("Omnishelf"),
+          # which is the data folder, and uninstalling it deleted the library. Don't add --msi back without
+          # an install/uninstall test on a Windows worker that proves %LOCALAPPDATA%\Omnishelf survives.
           "version=0.1.$([int]$env:OUTPOST_RUN_ID)" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
           # vpk runs the sign template through cmd.exe, which can't run outpost-sign (a PowerShell command),
           # so it goes through pwsh. -InputFormat None: with stdin redirected, pwsh otherwise waits for its end.
@@ -173,22 +173,20 @@ jobs:
             .tools\vpk pack --packId OmnishelfApp --packTitle Omnishelf --packAuthors "Omnishelf" `
               --packVersion "0.1.$([int]$env:OUTPOST_RUN_ID)" --packDir "dist\$rid\app" --mainExe Omnishelf.exe `
               --icon src\Omnishelf.App\Assets\omnishelf.ico --runtime $rid --channel "$rid$suffix" `
-              --msi --instLocation PerUser --msiTopBanner assets\installer\msi-top-banner-493x58.bmp `
-              --msiDialogBackground assets\installer\msi-dialog-background-493x312.bmp `
               --instReadme assets\installer\readme.md `
               --outputDir releases --signTemplate "pwsh -NoProfile -NonInteractive -InputFormat None -Command outpost-sign -Files {{file}}"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-      # Same rule as the app's own update check, on every binary inside every package, plus Setup.exe and the .msi.
+      # Same rule as the app's own update check, on every binary inside every package, plus Setup.exe.
       - run: ci/check-signatures.ps1 -Paths releases
-      # Both installers for both architectures, or the release would go out without one.
+      # Setup.exe for both architectures, and never an .msi (see above).
       - run: |
           $suffix = if ($env:OUTPOST_BRANCH -eq "beta") { "-beta" } else { "" }
           foreach ($rid in "win-x64", "win-arm64") {
-            foreach ($name in "OmnishelfApp-$rid$suffix-Setup.exe", "OmnishelfApp-$rid$suffix.msi") {
-              if (-not (Test-Path "releases\$name")) { Write-Output "::error::Missing installer: $name"; exit 1 }
-            }
+            $name = "OmnishelfApp-$rid$suffix-Setup.exe"
+            if (-not (Test-Path "releases\$name")) { Write-Output "::error::Missing installer: $name"; exit 1 }
           }
+          if (Get-ChildItem releases -Filter *.msi) { Write-Output "::error::An .msi was built; it must not ship"; exit 1 }
           Get-ChildItem releases | Format-Table Name, Length
       # Each installer under 100 MB (1.0 target).
       - run: |
