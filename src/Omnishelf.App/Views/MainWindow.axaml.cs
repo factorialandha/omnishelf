@@ -325,10 +325,19 @@ public sealed partial class MainWindow : Window
             {
                 focusedTile = tile;
                 (DataContext as LibraryViewModel)?.FocusTile(tile);
+                if (DataContext is LibraryViewModel grid)
+                {
+                    // A grid cover (not the shelf's): TV names it above the hints.
+                    grid.TvGridFocus = b.Classes.Contains("shelf-cover") || b.Classes.Contains("shelf-featured") ? null : tile;
+                }
             }
             else if (e.Source is Control)
             {
                 focusedTile = null;
+                if (DataContext is LibraryViewModel other)
+                {
+                    other.TvGridFocus = null;
+                }
             }
         });
         ActualThemeVariantChanged += (_, _) => (DataContext as LibraryViewModel)?.SetDarkTheme(Omnishelf.App.Theme.ContrastThemes.IsDark(ActualThemeVariant));
@@ -1087,6 +1096,20 @@ public sealed partial class MainWindow : Window
         if (focused is Button { Classes: var c } && c.Contains("step-volume") && button is PadButton.Left or PadButton.Right)
         {
             (button == PadButton.Left ? vm.VolumeDownCommand : vm.VolumeUpCommand).Execute(null);
+            return;
+        }
+
+        // TV setup: D-pad left and right move between steps; up and down move between the step's buttons.
+        if (vm.IsTvSetupOpen && !vm.IsPowerMenuOpen && !vm.IsDisplayConfirmOpen && button is PadButton.Left or PadButton.Right)
+        {
+            var step = button == PadButton.Left ? vm.PreviousTvSetupStepCommand : vm.NextTvSetupStepCommand;
+            var before = vm.TvSetupStep;
+            step.Execute(null);
+            if (vm.TvSetupStep != before)
+            {
+                Dispatcher.UIThread.Post(() => PanelButtons(vm).FirstOrDefault()?.Focus(NavigationMethod.Directional), DispatcherPriority.Loaded);
+            }
+
             return;
         }
 

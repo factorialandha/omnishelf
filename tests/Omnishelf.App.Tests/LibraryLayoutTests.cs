@@ -8,7 +8,7 @@ using Xunit;
 namespace Omnishelf.App.Tests;
 
 /// <summary>
-/// The redesigned library: grid columns, "2 hours ago" captions and placeholder tints. No Avalonia
+/// The redesigned library: grid columns, "2\u00A0hours ago" captions and placeholder tints. No Avalonia
 /// objects here: these run in parallel with the window test, which must own the UI thread.
 /// </summary>
 public sealed class LibraryLayoutTests
@@ -43,10 +43,10 @@ public sealed class LibraryLayoutTests
         var now = new DateTimeOffset(DateTime.Today.AddHours(20));
         Assert.Equal("Just now", GameTileViewModel.Ago(now.AddSeconds(-20), now));
         Assert.Equal("1 minute ago", GameTileViewModel.Ago(now.AddSeconds(-70), now));
-        Assert.Equal("25 minutes ago", GameTileViewModel.Ago(now.AddMinutes(-25), now));
-        Assert.Equal("2 hours ago", GameTileViewModel.Ago(now.AddHours(-2), now));
+        Assert.Equal("25\u00A0minutes ago", GameTileViewModel.Ago(now.AddMinutes(-25), now));
+        Assert.Equal("2\u00A0hours ago", GameTileViewModel.Ago(now.AddHours(-2), now));
         Assert.Equal("Yesterday", GameTileViewModel.Ago(now.AddDays(-1), now));
-        Assert.Equal("3 days ago", GameTileViewModel.Ago(now.AddDays(-3), now));
+        Assert.Equal("3\u00A0days ago", GameTileViewModel.Ago(now.AddDays(-3), now));
         Assert.Equal("Last week", GameTileViewModel.Ago(now.AddDays(-9), now));
         Assert.Equal(now.AddDays(-40).ToString("d MMM yyyy", System.Globalization.CultureInfo.CurrentCulture), GameTileViewModel.Ago(now.AddDays(-40), now));
     }
