@@ -324,13 +324,24 @@ public sealed partial class LibraryViewModel
             do
             {
                 lookupAgain = false;
-                await LookUpOnceAsync(ct).ConfigureAwait(true);
+                if (!DownloadCovers)
+                {
+                    break;
+                }
+
+                // Turning downloads off also stops a batch waiting for its turn or on its way.
+                using var run = CancellationTokenSource.CreateLinkedTokenSource(ct, ArtDownloadsToken);
+                await LookUpOnceAsync(run.Token).ConfigureAwait(true);
             }
             while (lookupAgain && DownloadCovers && !ct.IsCancellationRequested);
         }
         catch (OperationCanceledException)
         {
-            // The app is closing.
+            // The app is closing, or downloads were turned off.
+        }
+        catch (ObjectDisposedException)
+        {
+            // The app closed while the lookup waited.
         }
         finally
         {
@@ -419,6 +430,12 @@ public sealed partial class LibraryViewModel
 
     /// <summary>Tests: a cover cache talking to a fake proxy.</summary>
     internal void UseCoversForTest(CoverCache cache) => covers = cache;
+
+    /// <summary>Tests: load covers for these tiles, as scrolling them into view does.</summary>
+    internal Task LoadCoversForTest(IReadOnlyList<GameTileViewModel> tiles) => LoadCoversAsync(tiles);
+
+    /// <summary>Tests: covers still being found, downloaded or decoded.</summary>
+    internal int CoversLoadingForTest => coversLoading.Count;
 
     /// <summary>Tests: forget every genre, as before any info was read.</summary>
     internal void ClearGenresForTest()

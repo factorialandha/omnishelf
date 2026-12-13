@@ -55,6 +55,35 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
 
     public ObservableCollection<SourceStatusViewModel> Sources { get; } = [];
 
+    /// <summary>The empty state's list: launchers that are on this PC (or turned off, or failed), each with what it reported.</summary>
+    public IReadOnlyList<SourceStatusViewModel> FoundSources => [.. Sources.Where(s => !s.IsAbsent)];
+
+    /// <summary>Launchers not on this PC: tucked under "Not on this PC · 5" so they don't crowd the first decision.</summary>
+    public IReadOnlyList<SourceStatusViewModel> AbsentSources => [.. Sources.Where(s => s.IsAbsent)];
+
+    public bool HasFoundSources => Sources.Any(s => !s.IsAbsent);
+
+    public bool HasAbsentSources => Sources.Any(s => s.IsAbsent);
+
+    /// <summary>"Show 5 not on this PC" / "Hide 5 not on this PC".</summary>
+    public string AbsentSourcesToggleText => Strings.Format(ShowAbsentSources ? Strings.HideXNotOnThisPc : Strings.ShowXNotOnThisPc, Sources.Count(s => s.IsAbsent));
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AbsentSourcesToggleText))]
+    public partial bool ShowAbsentSources { get; set; }
+
+    [RelayCommand]
+    private void ToggleAbsentSources() => ShowAbsentSources = !ShowAbsentSources;
+
+    private void OnSourcesListed()
+    {
+        OnPropertyChanged(nameof(FoundSources));
+        OnPropertyChanged(nameof(AbsentSources));
+        OnPropertyChanged(nameof(HasFoundSources));
+        OnPropertyChanged(nameof(HasAbsentSources));
+        OnPropertyChanged(nameof(AbsentSourcesToggleText));
+    }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CompactStatusText))]
     public partial string StatusText { get; set; } = Strings.LookingForGames;
@@ -77,6 +106,8 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
 
     public LibraryViewModel()
     {
+        Sources.CollectionChanged += (_, _) => OnSourcesListed();
+        WatchFilterSheetInputs();
         // An import added or forgotten changes the Launchers and accounts summary ("7 found · 1 imported").
         foreach (var account in Accounts)
         {
@@ -291,7 +322,9 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
         List<GameTileViewModel> inView = Section == LibrarySection.NotInstalled ? notInstalledTiles : installedTiles;
         if (key.Length > 0)
         {
-            inView = [.. inView.Where(t => t.SortKey.Contains(key, StringComparison.CurrentCultureIgnoreCase))];
+            // A Library search also lists the not-installed matches, so the chips count those too.
+            var pool = Section == LibrarySection.Library ? installedTiles.Concat(notInstalledTiles) : inView;
+            inView = [.. pool.Where(t => t.SortKey.Contains(key, StringComparison.CurrentCultureIgnoreCase))];
         }
 
         var wanted = new List<LauncherFilterViewModel> { new(Strings.All, null, false, inView.Count) };
@@ -584,7 +617,8 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     public bool ShowHeader => (!IsTvMode || TvTab is not (TvTab.Home or TvTab.Settings)) && !IsDetailOpen;
 
     /// <summary>The shelf's featured game: the most recently played, shown 16:9 with "Continue · 2 hours ago".</summary>
-    public GameTileViewModel? ShelfFeatured => Continue.FirstOrDefault();
+    /// <summary>The shelf's wide card: the running game ("Now playing") if there is one, else the last played.</summary>
+    public GameTileViewModel? ShelfFeatured => NowPlayingTile ?? Continue.FirstOrDefault();
 
     public bool HasShelfFeatured => ShelfFeatured is not null;
 
@@ -616,7 +650,11 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task OpenShelfGameAsync(GameTileViewModel tile)
     {
-        if (IsTvMode)
+        if (IsTvMode && tile.IsNowPlaying)
+        {
+            BackToGame();
+        }
+        else if (IsTvMode)
         {
             await PlayAsync(tile);
         }
@@ -629,9 +667,9 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     /// <summary>Refill the shelf and the Recently added strip from the current tiles, changing only what differs.</summary>
     private void BuildShelf()
     {
-        var featured = Continue.FirstOrDefault();
-        var recent = Continue.Skip(1);
-        var rest = installedTiles.Where(t => !Continue.Contains(t));
+        var featured = ShelfFeatured;
+        var recent = Continue.Where(t => !ReferenceEquals(t, featured));
+        var rest = installedTiles.Where(t => !Continue.Contains(t) && !ReferenceEquals(t, featured));
         SyncList(ShelfCovers, [.. recent.Concat(rest).Take(featured is null ? ShelfCount : ShelfCount - 1)]);
         SyncList(RecentlyAdded, [.. visibleTiles.Where(t => t.Stats?.FirstSeen is not null)
             .OrderByDescending(t => t.Stats!.FirstSeen).ThenBy(t => t.SortKey, StringComparer.CurrentCultureIgnoreCase).Take(RecentlyAddedCount)]);
@@ -891,7 +929,12 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
         }
 
         _ = UseStoreAsync(st => st.SetSetting(CoversSetting, value ? "1" : "0"), "Couldn't save the setting: the library file is busy or read-only.");
-        if (value)
+        if (!value)
+        {
+            // Off means nothing more is sent: covers already on their way or queued stop now, not when they finish.
+            StopArtDownloads();
+        }
+        else
         {
             // Games that showed a placeholder while downloads were off get another look.
             foreach (var key in coverBitmaps.Where(p => p.Value is null).Select(p => p.Key).ToList())
@@ -921,6 +964,29 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     public static bool ArtServerFixed => BuildChannel.ForcesTestArtServer;
 
     public bool CanChooseArtServer => DownloadCovers && !ArtServerFixed;
+
+    /// <summary>Cancelled when art downloads are turned off; every download from the art server uses it.</summary>
+    private CancellationTokenSource? artDownloads;
+
+    /// <summary>
+    /// The token for one download from the art server: cancelled when downloads are turned off or the app
+    /// closes. Reading saved art uses <see cref="lifetime"/> instead, so it keeps going.
+    /// </summary>
+    private CancellationToken ArtDownloadsToken => (artDownloads ??= CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token)).Token;
+
+    private void StopArtDownloads()
+    {
+        var stopping = artDownloads;
+        artDownloads = null;
+        if (stopping is null)
+        {
+            return;
+        }
+
+        stopping.Cancel();
+        // Unlinked from the app's lifetime; its token stays readable (cancelled) for anything still holding it.
+        stopping.Dispose();
+    }
 
     /// <summary>Read out with the switch, so a screen reader says why it can't be turned off.</summary>
     public static string? ArtServerHelp => ArtServerFixed ? Strings.PreviewBuildsUseTestArtServer : null;
@@ -1154,22 +1220,37 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     private async Task LoadCoverAsync(GameTileViewModel tile)
     {
         var own = CustomCovers.PathOf(tile.Stats?.CustomCover);
-        var cache = covers;
-        var download = DownloadCovers;
         var game = tile.Game;
         Bitmap? bitmap;
         try
         {
             // Read once: the worker never touches the source, which is disposed when the app closes.
             var token = lifetime.Token;
-            await coverDecodes.WaitAsync(token).ConfigureAwait(true);
-            try
+            while (true)
             {
-                bitmap = await Task.Run(() => FindAndDecodeAsync(own, cache, game, download, token), token).ConfigureAwait(true);
-            }
-            finally
-            {
-                coverDecodes.Release();
+                await coverDecodes.WaitAsync(token).ConfigureAwait(true);
+                bool stopped;
+                try
+                {
+                    // Read after the wait, not before: downloads may have been turned off while this cover
+                    // waited for a slot, and then only a saved cover may be used.
+                    var cache = covers;
+                    var download = DownloadCovers;
+                    var fetch = download ? ArtDownloadsToken : token;
+                    (bitmap, stopped) = await Task.Run(() => FindAndDecodeAsync(own, cache, game, download, fetch, token), token).ConfigureAwait(true);
+                }
+                finally
+                {
+                    coverDecodes.Release();
+                }
+
+                // Stopped by downloads being turned off. Turned back on already: this tile is still marked
+                // as loading, so the reload skipped it and it's asked for here, once. Still off: no cover yet,
+                // and turning downloads on asks again.
+                if (!stopped || !DownloadCovers)
+                {
+                    break;
+                }
             }
         }
         catch (OperationCanceledException)
@@ -1203,7 +1284,13 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
         }
     }
 
-    private static async Task<Bitmap?> FindAndDecodeAsync(string? own, CoverCache? cache, DetectedGame game, bool download, CancellationToken ct)
+    /// <summary>
+    /// The decoded cover, and whether a download was stopped because downloads were turned off (then there's
+    /// no cover yet, and it's asked for again when they're back on). <paramref name="fetch"/> is cancelled
+    /// when downloads are turned off; <paramref name="ct"/> only when the app closes.
+    /// </summary>
+    private static async Task<(Bitmap? Bitmap, bool Stopped)> FindAndDecodeAsync(string? own, CoverCache? cache, DetectedGame game, bool download,
+        CancellationToken fetch, CancellationToken ct)
     {
         string? file = null;
         if (own is not null && File.Exists(own))
@@ -1212,25 +1299,38 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
         }
         else if (cache is not null)
         {
-            file = await cache.GetAsync(game, ct, download).ConfigureAwait(false);
+            try
+            {
+                file = await cache.GetAsync(game, fetch, download).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                // Turned off while waiting or downloading. A cover saved meanwhile still shows.
+                return (await cache.GetAsync(game, ct, download: false).ConfigureAwait(false) is { } saved ? Decode(saved) : null, true);
+            }
         }
 
         if (file is null)
         {
-            return null;
+            return (null, false);
         }
 
         // No new decodes start while the app closes.
         ct.ThrowIfCancellationRequested();
-        try
+        return (Decode(file), false);
+
+        static Bitmap? Decode(string file)
         {
-            // Decoded at tile size (2x for high-DPI) so a big cover doesn't cost memory.
-            await using var stream = File.OpenRead(file);
-            return Bitmap.DecodeToWidth(stream, 320);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or NotSupportedException)
-        {
-            return null;
+            try
+            {
+                // Decoded at tile size (2x for high-DPI) so a big cover doesn't cost memory.
+                using var stream = File.OpenRead(file);
+                return Bitmap.DecodeToWidth(stream, 320);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or NotSupportedException)
+            {
+                return null;
+            }
         }
     }
 
@@ -1272,6 +1372,7 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
         watcher?.Dispose();
         watcher = null;
         lifetime.Cancel();
+        StopArtDownloads();
         lifetime.Dispose();
 
         // Waits for a store call already running (they are short), and stops any still queued.
@@ -1347,6 +1448,11 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
             SessionState.Starting => s.StartupWindow > SessionTracker.StartupWindow ? TileState.Waiting : TileState.Starting,
             _ => TileState.Idle,
         });
+        if (SetPlayingSince(s.Game, s.State == SessionState.Running ? s.FirstSeen ?? DateTimeOffset.Now : null))
+        {
+            BuildShelf();
+        }
+
         if (Overlay.Tile?.Game is { } shown && shown.Source == s.Game.Source && shown.ExternalId == s.Game.ExternalId)
         {
             if (s.State == SessionState.Running)
@@ -2090,6 +2196,7 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     private void OpenTvSetup()
     {
         IsPowerMenuOpen = false;
+        TvSetupStep = 1;
         IsTvSetupOpen = true;
     }
 
@@ -2349,6 +2456,7 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
         DownloadCovers = st.GetSetting(CoversSetting) != "0";
         UseStagingArtServer = ArtServerFixed || st.GetSetting(ArtServerSetting) == "staging";
         LoadSettingsGroups(st);
+        LoadComeBackSettings(st);
         LoadAccessibility(st);
         LoadTvSettings(st);
         LoadExploreView(st.GetSetting(ExploreViewSetting));
@@ -2400,19 +2508,90 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
 
     public bool HasBackupNote => BackupNote is not null;
 
-    /// <summary>Writes the settings and each game's favourite, hidden and title choices to <paramref name="file"/>.</summary>
-    public async Task ExportSettingsAsync(Stream file)
+    /// <summary>The note says an export failed: it shows the neutral warning mark (never red).</summary>
+    [ObservableProperty]
+    public partial bool BackupNoteIsWarning { get; set; }
+
+    partial void OnBackupNoteChanged(string? value) => BackupNoteIsWarning = false;
+
+    private void WarnInBackupNote(string text)
     {
-        var json = SettingsBackup.Write(ShowOwnedGames, MergeDuplicates, Sort, disabledSources, stats);
+        BackupNote = text;
+        BackupNoteIsWarning = true;
+    }
+
+    /// <summary>
+    /// The settings file to write: the settings and each game's favourite, hidden and title choices. Made
+    /// before the user picks where to save it, so nothing is opened (or overwritten) for a file that couldn't
+    /// be imported. Null, with a note that says why and what to do, when it's over a settings file's limits.
+    /// </summary>
+    public byte[]? PrepareSettingsExport()
+    {
+        var export = SettingsBackup.Export(ShowOwnedGames, MergeDuplicates, Sort, disabledSources, stats);
+        switch (export.Problem)
+        {
+            case SettingsExportProblem.TooManyGames:
+                WarnInBackupNote(Strings.Format(Strings.SettingsExportTooManyGames, export.Games, SettingsBackup.MaxGames));
+                return null;
+            case SettingsExportProblem.TooBig:
+                WarnInBackupNote(Strings.Format(Strings.SettingsExportTooBig, SettingsBackup.MaxBytes / (1024 * 1024)));
+                return null;
+            default:
+                BackupNote = null;
+                return export.Bytes;
+        }
+    }
+
+    /// <summary>
+    /// Writes a settings file made by <see cref="PrepareSettingsExport"/> to a local file: next to it first,
+    /// then in its place, so a failed write leaves an earlier file there as it was.
+    /// </summary>
+    public async Task ExportSettingsToFileAsync(string path, byte[] data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        var temp = $"{path}.{Guid.NewGuid():N}.tmp";
         try
         {
-            await using var writer = new StreamWriter(file, new System.Text.UTF8Encoding(false));
-            await writer.WriteAsync(json).ConfigureAwait(true);
+            await using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+            {
+                await file.WriteAsync(data).ConfigureAwait(true);
+                await file.FlushAsync().ConfigureAwait(true);
+            }
+
+            File.Move(temp, path, overwrite: true);
             BackupNote = Strings.SettingsExported;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            BackupNote = Strings.CouldntWriteTheFileTryAnotherFolder;
+            try
+            {
+                File.Delete(temp);
+            }
+            catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+            }
+
+            WarnInBackupNote(Strings.CouldntWriteTheFileTryAnotherFolder);
+        }
+    }
+
+    /// <summary>
+    /// Writes a settings file made by <see cref="PrepareSettingsExport"/> to a place that isn't a local file
+    /// (the picker gave only a stream). "Exported" shows only once every byte is written.
+    /// </summary>
+    public async Task ExportSettingsAsync(Stream file, byte[] data)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        ArgumentNullException.ThrowIfNull(data);
+        try
+        {
+            await file.WriteAsync(data).ConfigureAwait(true);
+            await file.FlushAsync().ConfigureAwait(true);
+            BackupNote = Strings.SettingsExported;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            WarnInBackupNote(Strings.CouldntWriteTheFileTryAnotherFolder);
         }
     }
 
@@ -2663,6 +2842,14 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
 
     public string MoreHeading => Strings.Format(Strings.NotInstalledDotX, MoreGames.Count);
 
+    /// <summary>Searching the Library with installed matches: "Installed · 2" over them, beside "Not installed · 1".</summary>
+    public bool ShowInstalledHeading => IsLibrarySearch && wallCount > 0;
+
+    public string InstalledHeading => Strings.Format(Strings.InstalledDotX, wallCount);
+
+    /// <summary>A search on the Library tab, which also lists the games that aren't installed.</summary>
+    private bool IsLibrarySearch => IsSearching && Section == LibrarySection.Library;
+
     /// <summary>True while the first (or a manual) scan runs: the wall shows placeholder tiles.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEmpty), nameof(ShowWall), nameof(ShowWallNow), nameof(ShowFilters), nameof(ShowLibraryGenres), nameof(ShowLibraryGenresOff), nameof(SearchPlaceholder), nameof(HasLibraryCount), nameof(CompactStatusText), nameof(ShowStartScreen), nameof(IsBusy), nameof(ShowSkeleton), nameof(StartCaption))]
@@ -2681,9 +2868,12 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
 
     public bool IsSearching => !string.IsNullOrWhiteSpace(SearchText);
 
-    /// <summary>"All games · 37", "Steam · 27", or "Results for “dia” · 1" so it's clear the grid is filtered.</summary>
+    /// <summary>
+    /// "All games · 37", "Steam · 27", or "Results for “dia” · 3" so it's clear the grid is filtered. A search
+    /// counts every match, installed and not installed, after the launcher and genre filters.
+    /// </summary>
     public string WallHeading => IsSearching
-        ? Strings.Format(Strings.ResultsForXX, SearchText.Trim(), wallCount)
+        ? Strings.Format(Strings.ResultsForXX, SearchText.Trim(), wallCount + MoreGames.Count)
         : Section switch
         {
             LibrarySection.Recent => Strings.Format(Strings.RecentlyPlayedX, wallCount),
@@ -2721,6 +2911,26 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     public bool ShowWallNow => ShowWall && !(IsTvHome && HasShelf);
 
     public bool NoMatches => IsSearching && ShowWall && wallCount == 0 && MoreGames.Count == 0;
+
+    /// <summary>A launcher or genre chip narrows the grid, so an empty search also offers Clear filters.</summary>
+    public bool HasActiveFilters => SelectedLibraryGenre is not null || filter is { IsAll: false };
+
+    /// <summary>"No games match “zzz”." or, with a chip on, "… with these filters.", above Clear search (and Clear filters).</summary>
+    public string NoMatchesText => HasActiveFilters
+        ? Strings.Format(Strings.NoGamesMatchXWithTheseFilters, SearchText.Trim())
+        : Strings.Format(Strings.NoGamesMatchX, SearchText.Trim());
+
+    /// <summary>The empty search's first way out: the search box empties and keeps focus.</summary>
+    [RelayCommand]
+    private void ClearSearch() => SearchText = "";
+
+    /// <summary>The empty search's last way out: suggestions for games the library doesn't have.</summary>
+    [RelayCommand]
+    private void LookInExplore()
+    {
+        SearchText = "";
+        ShowSection(LibrarySection.Explore);
+    }
 
     /// <summary>Placeholder tiles shown while scanning.</summary>
     public IReadOnlyList<int> Skeletons { get; } = Enumerable.Range(0, 12).ToList();
@@ -2817,8 +3027,13 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
             : []);
         OnPropertyChanged(nameof(HasMoreGames));
         OnPropertyChanged(nameof(MoreHeading));
+        OnPropertyChanged(nameof(ShowInstalledHeading));
+        OnPropertyChanged(nameof(InstalledHeading));
 
         OnPropertyChanged(nameof(NoMatches));
+        OnPropertyChanged(nameof(HasActiveFilters));
+        OnPropertyChanged(nameof(NoMatchesText));
+        OnActiveFiltersChanged();
         OnPropertyChanged(nameof(WallHeading));
         OnPropertyChanged(nameof(SectionEmptyText));
         OnPropertyChanged(nameof(HasSectionEmptyText));
@@ -3129,7 +3344,8 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
 
         Page = new GamePageViewModel(newValue) { Menu = PageMenu(newValue), SignInStore = SignInRowFor(newValue.Game.Source) };
         pageLoad = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
-        _ = Page.LoadAsync(covers, DownloadCovers, pageLoad.Token);
+        // Downloads for the page stop when downloads are turned off; it keeps what's saved.
+        _ = Page.LoadAsync(covers, DownloadCovers, pageLoad.Token, DownloadCovers ? ArtDownloadsToken : default);
     }
 
     private CancellationTokenSource? pageLoad;
@@ -3393,6 +3609,10 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
         {
             IsTvSetupOpen = false;
         }
+        else if (IsFilterSheetOpen)
+        {
+            IsFilterSheetOpen = false;
+        }
         else if (Overlay.IsVisible)
         {
             Overlay.Hide();
@@ -3412,6 +3632,11 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
         else if (TvTab != TvTab.Home)
         {
             TvTab = TvTab.Home;
+        }
+        else if (IsTvMode && NowPlayingTile is not null)
+        {
+            // Home, with a game running: B goes back to it.
+            BackToGame();
         }
         else if (!IsConsoleSession)
         {
@@ -3591,6 +3816,8 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
                 : Strings.Format(Strings.StartingX, tile.Title));
         }
 
+        Overlay.ShowComeBackHint = TakeComeBackHint();
+
         // TV mode, with Omnishelf in front: let the launcher client, or the game it starts, come up in
         // front of the full-screen window (Windows keeps this to one foreground change, and the user's
         // next input ends it).
@@ -3674,6 +3901,23 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
         tile.Result.Probe.LauncherExe is { } exe && WindowsPlatform.IsRunning(exe);
 
     /// <summary>Mark every tile of this game (Continue row and wall) with a launch state.</summary>
+    /// <summary>Marks when the game's running session began, or clears it; true when "Now playing" changed.</summary>
+    private bool SetPlayingSince(DetectedGame game, DateTimeOffset? since)
+    {
+        var changed = false;
+        foreach (var t in Continue.Concat(visibleTiles).Where(t => t.Game.Source == game.Source && t.Game.ExternalId == game.ExternalId))
+        {
+            changed |= (t.PlayingSince is null) != (since is null);
+            t.PlayingSince ??= since;
+            if (since is null)
+            {
+                t.PlayingSince = null;
+            }
+        }
+
+        return changed;
+    }
+
     private void SetState(DetectedGame game, TileState state)
     {
         foreach (var t in Continue.Concat(visibleTiles).Where(t => t.Game.Source == game.Source && t.Game.ExternalId == game.ExternalId))

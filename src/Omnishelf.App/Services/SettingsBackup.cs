@@ -18,6 +18,21 @@ public sealed record SettingsBackupData(
     IReadOnlyList<GameChoice> Games,
     int Skipped);
 
+/// <summary>Why a settings file couldn't be made.</summary>
+public enum SettingsExportProblem
+{
+    None,
+
+    /// <summary>More games with choices than a settings file can hold.</summary>
+    TooManyGames,
+
+    /// <summary>The file would be bigger than a settings file can be.</summary>
+    TooBig,
+}
+
+/// <summary>A settings file to write (<see cref="Bytes"/>), or why there's none, and how many games it holds.</summary>
+public sealed record SettingsExport(byte[]? Bytes, SettingsExportProblem Problem, int Games);
+
 /// <summary>
 /// Settings export and import, as a small JSON file the user can move to another PC. It holds the
 /// settings, and each game's favourite, hidden and own-title choices; never playtime, images, paths or
@@ -35,9 +50,31 @@ public static class SettingsBackup
 
     public const int MaxGames = 20_000;
 
-    public static string Write(bool showOwnedGames, bool mergeDuplicates, LibrarySort sort,
-        IReadOnlyList<string> disabledSources, IReadOnlyDictionary<GameKey, GameStats> stats)
+    /// <summary>
+    /// The settings file as UTF-8 bytes, or why there isn't one: more games with choices than
+    /// <see cref="MaxGames"/>, or a file bigger than <see cref="MaxBytes"/>. <see cref="Read"/> uses the same
+    /// limits, so a file this returns can always be imported whole.
+    /// </summary>
+    public static SettingsExport Export(bool showOwnedGames, bool mergeDuplicates, LibrarySort sort,
+        IReadOnlyList<string> disabledSources, IReadOnlyDictionary<GameKey, GameStats> stats) =>
+        Export(showOwnedGames, mergeDuplicates, sort, disabledSources, stats, MaxBytes, MaxGames);
+
+    /// <summary>Tests: the same with other limits, to check each side of each one cheaply.</summary>
+    internal static SettingsExport Export(bool showOwnedGames, bool mergeDuplicates, LibrarySort sort,
+        IReadOnlyList<string> disabledSources, IReadOnlyDictionary<GameKey, GameStats> stats, long maxBytes, int maxGames)
     {
+        ArgumentNullException.ThrowIfNull(disabledSources);
+        ArgumentNullException.ThrowIfNull(stats);
+        var games = stats.Where(p => p.Value.Favourite || p.Value.Hidden || p.Value.CustomTitle is not null)
+            .OrderBy(p => p.Key.Source.Value, StringComparer.Ordinal).ThenBy(p => p.Key.ExternalId, StringComparer.Ordinal)
+            .ToList();
+
+        // Counted before anything is written: the reader stops at this many and skips the rest.
+        if (games.Count > maxGames)
+        {
+            return new SettingsExport(null, SettingsExportProblem.TooManyGames, games.Count);
+        }
+
         using var buffer = new MemoryStream();
         using (var w = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = true }))
         {
@@ -58,13 +95,8 @@ public static class SettingsBackup
             w.WriteEndObject();
 
             w.WriteStartArray("games");
-            foreach (var (key, s) in stats.OrderBy(p => p.Key.Source.Value, StringComparer.Ordinal).ThenBy(p => p.Key.ExternalId, StringComparer.Ordinal))
+            foreach (var (key, s) in games)
             {
-                if (!s.Favourite && !s.Hidden && s.CustomTitle is null)
-                {
-                    continue;
-                }
-
                 w.WriteStartObject();
                 w.WriteString("source", key.Source.Value);
                 w.WriteString("id", key.ExternalId);
@@ -82,7 +114,10 @@ public static class SettingsBackup
             w.WriteEndObject();
         }
 
-        return Encoding.UTF8.GetString(buffer.ToArray());
+        // The size the reader checks: the UTF-8 bytes as written, not the number of characters.
+        return buffer.Length > maxBytes
+            ? new SettingsExport(null, SettingsExportProblem.TooBig, games.Count)
+            : new SettingsExport(buffer.ToArray(), SettingsExportProblem.None, games.Count);
     }
 
     /// <summary>Reads a settings file of at most <see cref="MaxBytes"/>; null when it isn't one.</summary>

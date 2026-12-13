@@ -312,8 +312,10 @@ public sealed partial class LibraryViewModel
                 var cache = covers;
                 var download = DownloadCovers;
                 var token = lifetime.Token;
+                // A download stops when downloads are turned off; reading a saved cover doesn't.
+                var fetch = download ? ArtDownloadsToken : token;
                 var bitmap = await Task.Run(
-                    async () => await cache.GetImageAsync(IgdbImage.Cover, id, token, download).ConfigureAwait(false) is { } file ? DecodeCover(file) : null,
+                    async () => await cache.GetImageAsync(IgdbImage.Cover, id, fetch, download).ConfigureAwait(false) is { } file ? DecodeCover(file) : null,
                     token).ConfigureAwait(true);
                 suggestionCovers[s.IgdbId] = bitmap;
                 s.Cover = bitmap;

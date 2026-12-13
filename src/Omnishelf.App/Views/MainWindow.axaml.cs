@@ -101,6 +101,9 @@ public sealed partial class MainWindow : Window
 
     private IInputElement? returnFocus;
 
+    /// <summary>What had focus before the launch overlay opened, given back when it closes.</summary>
+    private IInputElement? overlayReturnFocus;
+
     // The window state before TV mode, restored when it ends.
     private WindowState stateBeforeTv = WindowState.Normal;
 
@@ -115,6 +118,10 @@ public sealed partial class MainWindow : Window
     // A controller, read only while TV mode is on and the window is active.
     private readonly XInputGamepad gamepad = new();
 
+    // TV mode, a game in front: holding View + Menu brings Omnishelf back over it.
+    private readonly ComeBackWatch comeBackWatch = new();
+    private readonly Services.ComeBackShortcut? comeBack;
+
     // TV mode: hands a game Omnishelf started the foreground, and brings Omnishelf back when it closes.
     private readonly Services.GameToFront? toFront;
     private readonly DispatcherTimer toFrontTimer = new() { Interval = Services.GameToFront.Interval };
@@ -122,6 +129,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        LaunchDialog.LayoutUpdated += (_, _) => UpdateOverlayLayout();
         Classes.Set("reduce-motion", Motion.Reduced);
         if (Application.Current?.PlatformSettings is { } platform)
         {
@@ -144,12 +152,20 @@ public sealed partial class MainWindow : Window
                 toFront.Tick();
                 toFrontTimer.IsEnabled = toFront.IsBusy;
             };
+            comeBack = new Services.ComeBackShortcut(
+                new Services.WindowsComeBackAccess(),
+                () => DataContext is LibraryViewModel { ComeBackShortcutOn: true },
+                () => DataContext is LibraryViewModel { IsTvMode: true },
+                outcome => Services.Timings.Record("come-back-" + outcome.ToString().ToLowerInvariant(), TimeSpan.Zero, 0));
         }
+
+        comeBackWatch.Held += (_, _) => OnComeBackHeld();
 
         gamepad.Pressed += (_, b) => OnPad(b);
         Activated += (_, _) =>
         {
             UpdateGamepad();
+            UpdateComeBackWatch();
             if (Classes.Contains("tv"))
             {
                 UpdateClock();
@@ -163,6 +179,7 @@ public sealed partial class MainWindow : Window
             // In the background (a game in front) the window does nothing: no controller polling, no clock.
             gamepad.Stop();
             clock.Stop();
+            UpdateComeBackWatch();
 
             // A screen change waiting for Keep goes back: the user may not be able to see it.
             (DataContext as LibraryViewModel)?.OnWindowDeactivated();
@@ -174,6 +191,7 @@ public sealed partial class MainWindow : Window
             resumeWatch.Stop();
             splashTimer.Stop();
             gamepad.Stop();
+            comeBackWatch.Update(false);
             toFrontTimer.Stop();
         };
         Opened += (_, _) => { normalPosition = Position; normalSize = ClientSize; };
@@ -296,6 +314,7 @@ public sealed partial class MainWindow : Window
                 lvm.IsLibraryGenreFocused = e.Source is Button gb && gb.Classes.Contains("library-genre");
                 lvm.TvFocus = e.Source switch
                 {
+                    Button { DataContext: GameTileViewModel { IsNowPlaying: true } } np when np.Classes.Contains("shelf-featured") => TvFocusKind.NowPlaying,
                     Button { DataContext: GameTileViewModel { Vr: Core.Sources.VrSupport.Only, IsInstalled: true } } vb when vb.Classes.Contains("cover") => TvFocusKind.VrOnlyGame,
                     Button ab when ab.Classes.Contains("app-card") || ab.Classes.Contains("start-steamvr") => TvFocusKind.App,
                     _ => TvFocusKind.Other,
@@ -306,10 +325,19 @@ public sealed partial class MainWindow : Window
             {
                 focusedTile = tile;
                 (DataContext as LibraryViewModel)?.FocusTile(tile);
+                if (DataContext is LibraryViewModel grid)
+                {
+                    // A grid cover (not the shelf's): TV names it above the hints.
+                    grid.TvGridFocus = b.Classes.Contains("shelf-cover") || b.Classes.Contains("shelf-featured") ? null : tile;
+                }
             }
             else if (e.Source is Control)
             {
                 focusedTile = null;
+                if (DataContext is LibraryViewModel other)
+                {
+                    other.TvGridFocus = null;
+                }
             }
         });
         ActualThemeVariantChanged += (_, _) => (DataContext as LibraryViewModel)?.SetDarkTheme(Omnishelf.App.Theme.ContrastThemes.IsDark(ActualThemeVariant));
@@ -332,6 +360,8 @@ public sealed partial class MainWindow : Window
                 vm.GameSessionChanged += (_, s) => OnGameSession(vm, s);
                 vm.SteamPartOpened += (_, part) => OnSteamPartOpened(vm, part);
                 vm.GameActiveChanged += (_, active) => OnGameActive(active);
+                vm.ComeBackShortcutChanged += (_, _) => UpdateComeBackWatch();
+                vm.BackToGameRequested += (_, _) => BackToGame(vm);
                 // TV: picking a genre sends focus back to the first cover of the filtered grid.
                 vm.LibraryGenrePicked += (_, _) =>
                 {
@@ -449,10 +479,24 @@ public sealed partial class MainWindow : Window
     /// <summary>The page behind the overlay is disabled, so move focus into the overlay's first action.</summary>
     private void OnOverlayChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (sender is LaunchOverlayViewModel { IsVisible: false } && e.PropertyName == nameof(LaunchOverlayViewModel.IsVisible))
+        {
+            Dispatcher.UIThread.Post(RestoreFocusAfterOverlay, DispatcherPriority.Loaded);
+            return;
+        }
+
         if (sender is not LaunchOverlayViewModel { IsVisible: true } overlay || e.PropertyName is not (nameof(LaunchOverlayViewModel.IsVisible) or nameof(LaunchOverlayViewModel.Heading)))
         {
             return;
         }
+
+        if (e.PropertyName == nameof(LaunchOverlayViewModel.IsVisible) && FocusManager?.GetFocusedElement() is Visual before && !LaunchDialog.IsVisualAncestorOf(before))
+        {
+            overlayReturnFocus = (IInputElement)before;
+        }
+
+        // A new state's text is read from its heading down.
+        OverlayBody.Offset = default;
 
         // Decided once the overlay has its new state: Heading changes before IsWaiting is set.
         Dispatcher.UIThread.Post(() =>
@@ -462,19 +506,146 @@ public sealed partial class MainWindow : Window
                 return;
             }
 
-            // While waiting, Enter must not cancel the wait: start on Close, which keeps it.
-            if (overlay.IsWaiting)
-            {
-                OverlayClose.Focus(NavigationMethod.Tab);
-                return;
-            }
-
-            LaunchDialog.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.IsEffectivelyVisible && b.IsEffectivelyEnabled)
-                ?.Focus(NavigationMethod.Tab);
+            // While waiting, Enter must not cancel the wait: FocusOverlayStart starts on Close, which keeps it.
+            FocusOverlayStart();
         }, DispatcherPriority.Loaded);
     }
 
-    /// <summary>Opening a game page focuses Play; going back returns focus to the tile it came from.</summary>
+    /// <summary>The actions row's height while pinned, to tell from the stacked layout whether pinning fits again.</summary>
+    private double pinnedActionsHeight;
+
+    /// <summary>
+    /// The launch dialog keeps its actions pinned below the text while the text has room for at least three
+    /// lines (or fits whole). With less room (a small window, large text) the actions move after the text,
+    /// full width, into the one scroll area, so the heading and the reason always show first.
+    /// </summary>
+    internal void UpdateOverlayLayout()
+    {
+        if (!LaunchDialog.IsEffectivelyVisible || OverlayBody.Bounds.Height <= 0)
+        {
+            return;
+        }
+
+        var stacked = OverlayStackedActions.IsVisible;
+        if (!stacked)
+        {
+            pinnedActionsHeight = OverlayActions.Bounds.Height + OverlayActions.Margin.Top;
+        }
+
+        var room = stacked ? OverlayBody.Bounds.Height - pinnedActionsHeight : OverlayBody.Bounds.Height;
+        // The heading plus three full lines of the message below it.
+        var heading = OverlayText.Children[0];
+        var message = OverlayText.Children.OfType<TextBlock>().Skip(1).FirstOrDefault();
+        var minimum = heading.Bounds.Height + OverlayText.Spacing + 3 * Math.Ceiling((message?.FontSize ?? 14) * 1.5);
+        var stack = room < minimum && OverlayText.Bounds.Height > room + 0.5;
+        if (stack == stacked)
+        {
+            return;
+        }
+
+        var focused = FocusManager?.GetFocusedElement() as Button;
+        OverlayBody.Focusable = stack;
+        var from = stack ? OverlayActions.Children : OverlayStackedActions.Children;
+        var to = stack ? OverlayStackedActions.Children : OverlayActions.Children;
+        var buttons = from.OfType<Button>().ToList();
+        from.Clear();
+        foreach (var b in buttons)
+        {
+            if (stack)
+            {
+                b.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
+                b.HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center;
+            }
+            else
+            {
+                b.ClearValue(Avalonia.Layout.Layoutable.HorizontalAlignmentProperty);
+                b.ClearValue(ContentControl.HorizontalContentAlignmentProperty);
+            }
+
+            to.Add(b);
+        }
+
+        OverlayStackedActions.IsVisible = stack;
+        OverlayActions.IsVisible = !stack;
+        if (!stack)
+        {
+            // Back to the pinned row: the text starts from its top again.
+            OverlayBody.Offset = default;
+        }
+
+        if (focused is not null && buttons.Contains(focused))
+        {
+            // Stacked, focus starts on the text (arrow keys scroll it; Tab reaches the actions after it),
+            // so the heading and the reason show first.
+            Dispatcher.UIThread.Post(() => FocusOverlayStart(), DispatcherPriority.Loaded);
+        }
+    }
+
+    /// <summary>
+    /// The overlay's first stop: the text when the actions are stacked after it, else the first action that
+    /// can be used (Close while waiting, so Enter never cancels the wait).
+    /// </summary>
+    private void FocusOverlayStart()
+    {
+        OverlayBody.Offset = default;
+        if (OverlayStackedActions.IsVisible && OverlayBody.Focus(NavigationMethod.Tab))
+        {
+            return;
+        }
+
+        if (DataContext is LibraryViewModel { Overlay.IsWaiting: true })
+        {
+            OverlayClose.Focus(NavigationMethod.Tab);
+            return;
+        }
+
+        LaunchDialog.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.IsEffectivelyVisible && b.IsEffectivelyEnabled)
+            ?.Focus(NavigationMethod.Tab);
+    }
+
+    /// <summary>
+    /// The overlay closed: focus goes back where it was before it opened. When that control is gone or now
+    /// disabled (Play while the game runs), the game page's next action takes it, so focus is never lost.
+    /// </summary>
+    private void RestoreFocusAfterOverlay()
+    {
+        var back = overlayReturnFocus;
+        overlayReturnFocus = null;
+        if (DataContext is LibraryViewModel { Overlay.IsVisible: true })
+        {
+            return;
+        }
+
+        // Something outside the overlay already took focus (a click, the pad): leave it there.
+        if (FocusManager?.GetFocusedElement() is Visual { IsEffectivelyVisible: true } now && now is IInputElement { IsEffectivelyEnabled: true }
+            && !LaunchDialog.IsVisualAncestorOf(now) && TopLevel.GetTopLevel(now) is not null)
+        {
+            return;
+        }
+
+        if (back is Visual { IsEffectivelyVisible: true } v && back.IsEffectivelyEnabled && TopLevel.GetTopLevel(v) is not null && back.Focus(NavigationMethod.Tab))
+        {
+            return;
+        }
+
+        if (DataContext is LibraryViewModel { IsDetailOpen: true })
+        {
+            FocusPageAction();
+        }
+        else
+        {
+            FocusFirstOnPage();
+        }
+    }
+
+    /// <summary>
+    /// The game page's first action that can take focus: Play, or More and then Back when Play is disabled
+    /// (the game is starting or running).
+    /// </summary>
+    internal bool FocusPageAction() =>
+        PlayButton.Focus(NavigationMethod.Tab) || PageMore.Focus(NavigationMethod.Tab) || PageBack.Focus(NavigationMethod.Tab);
+
+    /// <summary>Opening a game page focuses Play (or the next action when Play is disabled); going back returns focus to the tile it came from.</summary>
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(LibraryViewModel.IsSplashShowing) && sender is LibraryViewModel { IsSplashShowing: true })
@@ -522,6 +693,7 @@ public sealed partial class MainWindow : Window
 
         if (e.PropertyName == nameof(LibraryViewModel.IsTvMode) && sender is LibraryViewModel tv)
         {
+            UpdateComeBackWatch();
             ApplyTvMode(tv.IsTvMode);
             return;
         }
@@ -540,7 +712,7 @@ public sealed partial class MainWindow : Window
         if (vm.IsDetailOpen)
         {
             returnFocus = FocusManager?.GetFocusedElement();
-            Dispatcher.UIThread.Post(() => PlayButton.Focus(NavigationMethod.Tab), DispatcherPriority.Loaded);
+            Dispatcher.UIThread.Post(() => FocusPageAction(), DispatcherPriority.Loaded);
         }
         else if (returnFocus is { } back)
         {
@@ -662,6 +834,12 @@ public sealed partial class MainWindow : Window
 
     private async Task ExportSettingsAsync(LibraryViewModel vm)
     {
+        // Checked before asking where: a file that couldn't be imported is never started, and an earlier one is never touched.
+        if (vm.PrepareSettingsExport() is not { } data)
+        {
+            return;
+        }
+
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = Strings.ExportSettingsTitle,
@@ -674,8 +852,14 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        if (file.TryGetLocalPath() is { } path)
+        {
+            await vm.ExportSettingsToFileAsync(path, data);
+            return;
+        }
+
         await using var stream = await file.OpenWriteAsync();
-        await vm.ExportSettingsAsync(stream);
+        await vm.ExportSettingsAsync(stream, data);
     }
 
     private static readonly FilePickerFileType ReportFileType = new("Text file") { Patterns = ["*.txt"] };
@@ -915,6 +1099,20 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        // TV setup: D-pad left and right move between steps; up and down move between the step's buttons.
+        if (vm.IsTvSetupOpen && !vm.IsPowerMenuOpen && !vm.IsDisplayConfirmOpen && button is PadButton.Left or PadButton.Right)
+        {
+            var step = button == PadButton.Left ? vm.PreviousTvSetupStepCommand : vm.NextTvSetupStepCommand;
+            var before = vm.TvSetupStep;
+            step.Execute(null);
+            if (vm.TvSetupStep != before)
+            {
+                Dispatcher.UIThread.Post(() => PanelButtons(vm).FirstOrDefault()?.Focus(NavigationMethod.Directional), DispatcherPriority.Loaded);
+            }
+
+            return;
+        }
+
         switch (button)
         {
             case PadButton.Up or PadButton.Left when buttons.Count > 0:
@@ -1017,6 +1215,7 @@ public sealed partial class MainWindow : Window
     /// </summary>
     internal void OnGameActive(bool active)
     {
+        UpdateComeBackWatch();
         if (active)
         {
             resumeWatch.Stop();
@@ -1029,6 +1228,48 @@ public sealed partial class MainWindow : Window
     }
 
     internal bool ResumeWatchRunning => resumeWatch.IsEnabled;
+
+    internal bool ComeBackWatchRunning => comeBackWatch.IsRunning;
+
+    /// <summary>The View + Menu watch runs only with the shortcut on, in TV mode, while a game runs and Omnishelf isn't in front.</summary>
+    private void UpdateComeBackWatch() =>
+        comeBackWatch.Update(DataContext is LibraryViewModel vm
+            && ComeBackWatch.ShouldRun(vm.ComeBackShortcutOn, vm.IsTvMode, vm.IsGameActive, IsActive));
+
+    /// <summary>View + Menu was held over the game: Omnishelf comes back in front (only over that game; see <see cref="Services.ComeBackShortcut"/>).</summary>
+    private void OnComeBackHeld()
+    {
+        if (comeBack is null || DataContext is not LibraryViewModel vm)
+        {
+            return;
+        }
+
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = WindowState.FullScreen;
+        }
+
+        if (comeBack.Return(TryGetPlatformHandle()?.Handle ?? 0, vm.ActiveGameProcessIds()) is Services.ComeBackOutcome.Returned or Services.ComeBackOutcome.AlreadyInFront)
+        {
+            vm.CameBackOverGame();
+            Dispatcher.UIThread.Post(FocusFirstOnPage, DispatcherPriority.Loaded);
+        }
+    }
+
+    /// <summary>A or B on "Now playing": the running game's window is handed the foreground (allowed, since Omnishelf is in front).</summary>
+    private static void BackToGame(LibraryViewModel vm)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var ids = vm.ActiveGameProcessIds();
+        if (Core.Tracking.GameWindow.Pick(Platform.Windows.WindowsForeground.TopLevelWindows(), ids) is { } game)
+        {
+            Platform.Windows.WindowsForeground.BringForward(game.Handle);
+        }
+    }
 
     /// <summary>Back from sleep: the controller is found again, the library refreshed, and focus put back on the page.</summary>
     internal void OnResumed(LibraryViewModel vm)
@@ -1148,6 +1389,10 @@ public sealed partial class MainWindow : Window
             // A text box (TV search, a game's title): A brings up the on-screen keyboard for it.
             case PadButton.A when focused is TextBox { IsEffectivelyEnabled: true, IsReadOnly: false } box:
                 OpenKeyboard(vm, box);
+                break;
+            // A running game (the "Now playing" card, or its cover): A goes back to it.
+            case PadButton.A when tile is { IsNowPlaying: true } && !vm.Overlay.IsVisible:
+                vm.BackToGameCommand.Execute(null);
                 break;
             case PadButton.A when tile is not null && !vm.Overlay.IsVisible:
                 vm.PlayCommand.Execute(tile);
