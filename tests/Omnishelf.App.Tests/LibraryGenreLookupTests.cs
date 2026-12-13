@@ -10,7 +10,8 @@ namespace Omnishelf.App.Tests;
 
 /// <summary>
 /// The background lookup that fills in genres: one paced run at a time, only while covers and game info
-/// download, stopping between batches when that's turned off.
+/// download, stopping between batches when that's turned off. Each test runs on one thread of its own
+/// (<see cref="OneThread"/>), like the app's UI thread: the view model's collections are only touched there.
 /// </summary>
 [Collection("App folders")]
 public sealed class LibraryGenreLookupTests : IDisposable
@@ -69,7 +70,7 @@ public sealed class LibraryGenreLookupTests : IDisposable
     }
 
     [Fact]
-    public async Task One_run_at_a_time_in_batches_and_each_game_once()
+    public void One_run_at_a_time_in_batches_and_each_game_once() => OneThread.Run(async () =>
     {
         var proxy = new Proxy();
         using var cache = new CoverCache(new HttpClient(proxy), new Uri("https://proxy.test/"), folder);
@@ -91,10 +92,10 @@ public sealed class LibraryGenreLookupTests : IDisposable
 
         await vm.EnsureExploreLookup().WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
         Assert.Equal(3, proxy.Posts);
-    }
+    });
 
     [Fact]
-    public async Task Nothing_is_asked_with_downloads_off_and_turning_them_off_stops_a_run()
+    public void Nothing_is_asked_with_downloads_off_and_turning_them_off_stops_a_run() => OneThread.Run(async () =>
     {
         var proxy = new Proxy();
         using var cache = new CoverCache(new HttpClient(proxy), new Uri("https://proxy.test/"), folder);
@@ -107,8 +108,10 @@ public sealed class LibraryGenreLookupTests : IDisposable
         Assert.Equal(0, proxy.Posts);
         Assert.True(vm.ShowLibraryGenresOff);
 
-        // Turned off while the first batch is out: no second batch.
-        proxy.OnPost = () => vm.DownloadCovers = false;
+        // Turned off while the first batch is out: no second batch. The switch is flipped on the view
+        // model's own thread, as the Settings page does, not on the proxy's.
+        var ui = SynchronizationContext.Current!;
+        proxy.OnPost = () => ui.Post(_ => vm.DownloadCovers = false, null);
         vm.DownloadCovers = true;
         try
         {
@@ -121,5 +124,5 @@ public sealed class LibraryGenreLookupTests : IDisposable
             proxy.OnPost = null;
             vm.DownloadCovers = true;
         }
-    }
+    });
 }

@@ -102,7 +102,7 @@
             <Border Classes="shelf-scrim" />
             <TextBlock Classes="shelf-kicker" Text="{Binding ShelfKicker}" />
             <TextBlock Classes="shelf-featured-title" Text="{Binding PlaceholderTitle}" />
-            <Border Classes="marker shelf-marker-right" IsVisible="{Binding HasMarker}">
+            <Border Classes="marker shelf-marker-right" IsVisible="{Binding HasFeaturedMarker}">
               <TextBlock Text="{Binding Marker}" FontWeight="SemiBold" />
             </Border>
           </Panel>
@@ -612,7 +612,7 @@
             <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding ShowPlayHints}"><Border Classes="pad-btn a"><TextBlock Text="{x:Static r:Strings.A}" /></Border><TextBlock Text="{Binding PlayHintLabel}" Classes="hint-label" /></StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsTvSettingsTab}"><Border Classes="pad-btn wide"><TextBlock Text="◂ ▸" /></Border><TextBlock Text="{x:Static r:Strings.ChangeCaps}" Classes="hint-label" /></StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsTvSettingsTab}"><Border Classes="pad-btn a"><TextBlock Text="{x:Static r:Strings.A}" /></Border><TextBlock Text="{x:Static r:Strings.SelectCaps}" Classes="hint-label" /></StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="12"><Border Classes="pad-btn"><TextBlock Text="{x:Static r:Strings.B}" /></Border><TextBlock Text="{x:Static r:Strings.BACK}" Classes="hint-label" /></StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12"><Border Classes="pad-btn"><TextBlock Text="{x:Static r:Strings.B}" /></Border><TextBlock Text="{Binding BackHintLabel}" Classes="hint-label" /></StackPanel>
           </StackPanel>
           <!-- Bigger sizes drop it (it would be cut off); it stays in Settings, Updates. -->
           <Panel Classes="hint-update">
@@ -860,12 +860,22 @@
                   </Button>
                 </Grid>
               </Border>
-              <TextBlock Text="{Binding SearchText, StringFormat={x:Static r:Strings.NoGamesMatchX}}" IsVisible="{Binding NoMatches}" Classes="muted" />
+              <!-- No search matches: the way out sits right under the message, as in the genre empty state. -->
+              <StackPanel IsVisible="{Binding NoMatches}" Spacing="12" HorizontalAlignment="Left">
+                <TextBlock Text="{Binding NoMatchesText}" Classes="muted" TextWrapping="Wrap" />
+                <WrapPanel ItemSpacing="8" LineSpacing="8">
+                  <Button x:Name="ClearSearchButton" Content="{x:Static r:Strings.ClearSearch}" Classes="library-genre" Command="{Binding ClearSearchCommand}" />
+                  <Button Content="{x:Static r:Strings.ClearFilters}" Classes="library-genre" IsVisible="{Binding HasActiveFilters}" Command="{Binding ClearLibraryFiltersCommand}" />
+                  <Button Content="{x:Static r:Strings.LookInExplore}" Classes="library-genre" Command="{Binding LookInExploreCommand}" />
+                </WrapPanel>
+              </StackPanel>
               <TextBlock Text="{Binding SectionEmptyText}" IsVisible="{Binding HasSectionEmptyText}" Classes="muted" TextWrapping="Wrap" />
               <StackPanel IsVisible="{Binding HasLibraryGenreEmpty}" Spacing="12" HorizontalAlignment="Left">
                 <TextBlock Text="{Binding LibraryGenreEmpty}" Classes="muted" TextWrapping="Wrap" />
                 <Button Content="{x:Static r:Strings.ClearFilters}" Classes="library-genre" HorizontalAlignment="Left" Command="{Binding ClearLibraryFiltersCommand}" />
               </StackPanel>
+              <!-- Searching with not-installed matches too: each group gets its own heading and count. -->
+              <TextBlock Text="{Binding InstalledHeading}" Classes="section" IsVisible="{Binding ShowInstalledHeading}" Margin="0,0,0,12" />
               <ItemsControl ItemsSource="{Binding AllGames}" ItemTemplate="{StaticResource CoverTile}">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate>
@@ -1020,7 +1030,13 @@
                     <Button Content="{x:Static r:Strings.ExportSettingsButton}" Command="{Binding ExportSettingsCommand}" />
                     <Button Content="{x:Static r:Strings.ImportSettingsButton}" Command="{Binding ImportSettingsCommand}" />
                   </StackPanel>
-                  <TextBlock Text="{Binding BackupNote}" IsVisible="{Binding HasBackupNote}" Classes="muted explain" TextWrapping="Wrap" />
+                  <!-- A failed export: text2 with the neutral warning mark, top-aligned with the first line, never red. -->
+                  <DockPanel IsVisible="{Binding HasBackupNote}">
+                    <Path DockPanel.Dock="Left" IsVisible="{Binding BackupNoteIsWarning}" Data="M 7 1 L 13 12 L 1 12 Z M 7 5 L 7 8.5 M 7 10 L 7 10.6"
+                          Stroke="{DynamicResource TextSecondary}" StrokeThickness="1.3" VerticalAlignment="Top" Margin="0,3,6,0"
+                          AutomationProperties.AccessibilityView="Raw" />
+                    <TextBlock Name="BackupNoteText" Text="{Binding BackupNote}" Classes="muted explain" TextWrapping="Wrap" />
+                  </DockPanel>
                 </StackPanel>
               </StackPanel>
 
@@ -1678,6 +1694,15 @@
                     <TextBlock Grid.Column="1" Classes="tv-row-link" Text="{Binding BatteryText}" />
                   </Grid>
                 </Border>
+                <Button Classes="tv-row" Command="{Binding ToggleComeBackShortcutCommand}" AutomationProperties.Name="{x:Static r:Strings.ComeBackShortcut}">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Classes="tv-row-name" Text="{x:Static r:Strings.ComeBackShortcut}" />
+                      <TextBlock Classes="tv-row-caption" TextWrapping="Wrap" Text="{x:Static r:Strings.ComeBackShortcutCaption}" />
+                    </StackPanel>
+                    <Border Grid.Column="1" Classes="tv-switch" Classes.on="{Binding ComeBackShortcutOn}"><Border Classes="knob" /></Border>
+                  </Grid>
+                </Button>
                 <Button Classes="tv-row" Command="{Binding OpenSettingsPageCommand}" CommandParameter="{x:Static svc:SettingsPage.Bluetooth}" AutomationProperties.Name="{x:Static r:Strings.PairAControllerOrHeadset}">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
                     <StackPanel VerticalAlignment="Center">
@@ -1841,7 +1866,7 @@
                 <Image Classes="cover-art" Classes.loaded="{Binding HasBackdrop}" Source="{Binding Backdrop}" Stretch="UniformToFill" />
                 <Border Classes="page-hero-scrim-side" />
                 <Border Classes="page-hero-scrim-bottom" />
-                <Button Classes="hero-back" Command="{Binding #Root.((vm:LibraryViewModel)DataContext).BackCommand}"
+                <Button Classes="hero-back" x:Name="PageBack" Command="{Binding #Root.((vm:LibraryViewModel)DataContext).BackCommand}"
                         ToolTip.Tip="{x:Static r:Strings.BackToTheLibraryEsc}" AutomationProperties.Name="{x:Static r:Strings.BackToTheLibrary}">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <Path Classes="icon" Data="M 10 3 L 5 8 L 10 13" />
@@ -2107,27 +2132,43 @@
       <Border Grid.RowSpan="2" Grid.ColumnSpan="2" IsVisible="{Binding Overlay.IsVisible, FallbackValue=False}" Background="{DynamicResource Scrim}">
         <Border Classes="dialog" x:Name="LaunchDialog" DataContext="{Binding Overlay}" x:DataType="vm:LaunchOverlayViewModel"
                 HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="520" Margin="16">
-          <StackPanel Spacing="12">
-            <TextBlock Text="{Binding Heading}" Classes="section" Margin="0" TextWrapping="Wrap" />
-            <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" />
-            <TextBlock Text="{Binding Message}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />
-            <TextBlock Text="{Binding ExePath}" IsVisible="{Binding IsConfirm}" FontFamily="Consolas, monospace" TextWrapping="Wrap"
-                       Classes="muted" />
-            <TextBlock IsVisible="{Binding FromInternet}" TextWrapping="Wrap"
-                       Text="{x:Static r:Strings.ThisFileWasDownloadedFromTheInternet}" />
-            <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
+          <!-- Long messages and paths scroll; Close and the main action stay at the bottom, even in a small window with large text. -->
+          <DockPanel>
+            <!-- The actions wrap onto a second line rather than run off a narrow window. -->
+            <WrapPanel x:Name="OverlayActions" DockPanel.Dock="Bottom" Orientation="Horizontal" ItemSpacing="12" LineSpacing="12"
+                       HorizontalAlignment="Right" ItemsAlignment="End" Margin="0,12,0,0">
               <Button Content="{x:Static r:Strings.RunIt}" Classes="accent" IsVisible="{Binding IsConfirm}"
                       Command="{Binding #Root.((vm:LibraryViewModel)DataContext).ConfirmRunCommand}" />
               <Button Content="{x:Static r:Strings.TryAgain}" Classes="accent" IsVisible="{Binding IsError}"
                       Command="{Binding #Root.((vm:LibraryViewModel)DataContext).TryAgainCommand}" />
-              <Button Content="{Binding Tile.SourceName, StringFormat={x:Static r:Strings.OpenX}}" IsVisible="{Binding CanOpenLauncher}"
-                      Command="{Binding #Root.((vm:LibraryViewModel)DataContext).OpenInLauncherCommand}" />
+              <Button IsVisible="{Binding CanOpenLauncher}" AutomationProperties.Name="{Binding Tile.SourceName, StringFormat={x:Static r:Strings.OpenX}}"
+                      Command="{Binding #Root.((vm:LibraryViewModel)DataContext).OpenInLauncherCommand}">
+                <TextBlock Text="{Binding Tile.SourceName, StringFormat={x:Static r:Strings.OpenX}}" TextWrapping="Wrap" />
+              </Button>
               <Button Content="{x:Static r:Strings.StopWaiting}" IsVisible="{Binding IsWaiting}"
                       Command="{Binding #Root.((vm:LibraryViewModel)DataContext).StopWaitingCommand}" />
               <Button Content="{x:Static r:Strings.Close}" x:Name="OverlayClose"
                       Command="{Binding #Root.((vm:LibraryViewModel)DataContext).BackCommand}" />
-            </StackPanel>
-          </StackPanel>
+            </WrapPanel>
+            <ScrollViewer x:Name="OverlayBody" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
+                          AutomationProperties.Name="{Binding Heading}">
+              <StackPanel Spacing="12">
+                <StackPanel x:Name="OverlayText" Spacing="12">
+                  <TextBlock Text="{Binding Heading}" Classes="section" Margin="0" TextWrapping="Wrap" />
+                  <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" />
+                  <TextBlock Text="{Binding Message}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />
+                  <TextBlock Classes="muted" TextWrapping="Wrap" Text="{x:Static r:Strings.HoldViewMenuToComeBack}" IsVisible="{Binding ShowComeBackHint}" />
+                  <TextBlock Text="{Binding ExePath}" IsVisible="{Binding IsConfirm}" FontFamily="Consolas, monospace" TextWrapping="Wrap"
+                             Classes="muted" />
+                  <TextBlock IsVisible="{Binding FromInternet}" TextWrapping="Wrap"
+                             Text="{x:Static r:Strings.ThisFileWasDownloadedFromTheInternet}" />
+                </StackPanel>
+                <!-- Too little room to pin the actions below at least three lines of text: they move here,
+                     after the reason, full width, a scroll away (MainWindow.UpdateOverlayLayout). -->
+                <StackPanel x:Name="OverlayStackedActions" Spacing="8" IsVisible="False" />
+              </StackPanel>
+            </ScrollViewer>
+          </DockPanel>
         </Border>
       </Border>
 
@@ -2295,6 +2336,16 @@
                         Command="{Binding OpenSettingsPageCommand}" CommandParameter="{x:Static svc:SettingsPage.PowerAndSleep}" />
                 <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="muted tv-setup-body" TextWrapping="Wrap"
                            Text="{x:Static r:Strings.AControllerOnUSBOrAnXbox}" />
+              </Grid>
+              <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="24" RowSpacing="12" Classes="tv-setup-step">
+                <TextBlock Text="{x:Static r:Strings.N4ComeBackFromAGame}" Classes="tv-setup-title" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
+                  <Border Classes="pad-key" VerticalAlignment="Center"><TextBlock Text="{x:Static r:Strings.VIEW}" /></Border>
+                  <TextBlock Text="+" VerticalAlignment="Center" Classes="muted" />
+                  <Border Classes="pad-key" VerticalAlignment="Center"><TextBlock Text="{x:Static r:Strings.MENU}" /></Border>
+                </StackPanel>
+                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="muted tv-setup-body" TextWrapping="Wrap"
+                           Text="{x:Static r:Strings.HoldViewMenuForASecondAndAHalf}" />
               </Grid>
               <TextBlock Classes="muted tv-setup-body" TextWrapping="Wrap"
                          Text="{x:Static r:Strings.OnAHandheldThatStartsInXbox}" />
