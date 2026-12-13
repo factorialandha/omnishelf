@@ -589,7 +589,7 @@ public sealed class WindowSmokeTests
             vm.BackupNote = "Settings imported, with choices for 12 games. 3 games in the file aren't on this PC yet, so their choices weren't used.";
             Assert.False(vm.IsNarrowLayout);
             // Opt-in settings stay off on a fresh library, wherever their controls move.
-            Assert.False(vm.ShareUsageStats || vm.BetaUpdates || vm.StartAtSignIn || vm.UseStagingArtServer || vm.KeepInTray || vm.TvModeEnabled);
+            Assert.False(vm.ShareUsageStats || vm.BetaUpdates || vm.StartAtSignIn || vm.UseStagingArtServer || vm.KeepInTray || vm.StartInTvAtSignIn);
             Assert.True(vm.ShowOwnedGames); // on by default, by design
             Assert.True(vm.ShowSettingsList);
             Assert.True(vm.ShowSettingsPane);
@@ -787,22 +787,20 @@ public sealed class WindowSmokeTests
             vm.StartAtSignIn = false;
             Assert.Null(runKey.Value);
 
-            // Start in TV mode (TV preview only): indented under start at sign-in and usable only when that's on.
+            // Start in TV mode: indented under start at sign-in and usable only when that's on.
             // It changes nothing in the Run key: the same value and flag, and this setting decides at start.
-            // Always shown (so people find it), greyed out until both TV mode and start at sign-in are on.
+            // Always shown (so people find it), greyed out until start at sign-in is on.
             Settle();
-            var startInTv = window.GetVisualDescendants().OfType<CheckBox>().Single(c => "Start in TV mode, like a console (preview)".Equals(c.Content));
+            Assert.DoesNotContain(window.GetVisualDescendants().OfType<CheckBox>(), c => c.Content is string s && s.Contains("preview", StringComparison.OrdinalIgnoreCase));
+            var startInTv = window.GetVisualDescendants().OfType<CheckBox>().Single(c => "Start in TV mode, like a console".Equals(c.Content));
             Assert.True(startInTv.IsEffectivelyVisible);
             Assert.False(vm.CanStartInTv);
             bool ReasonShown() => window.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == Omnishelf.App.Resources.Strings.StartInTvNeedsBoth && t.IsEffectivelyVisible);
             Assert.True(ReasonShown());
-            vm.StartAtSignIn = true;
-            Settle();
             Assert.False(startInTv.IsEffectivelyEnabled);
-            vm.StartAtSignIn = false;
-            vm.TvModeEnabled = true;
+            startInTv.BringIntoView();
             Settle();
-            Assert.False(startInTv.IsEffectivelyEnabled);
+            Capture(window, $"settings-start-in-tv-off-{theme}");
             vm.StartAtSignIn = true;
             Settle();
             Assert.True(startInTv.IsEffectivelyEnabled);
@@ -815,9 +813,8 @@ public sealed class WindowSmokeTests
             startInTv.BringIntoView();
             Settle();
             Capture(window, $"settings-start-in-tv-{theme}");
-            vm.TvModeEnabled = false;
-            Assert.False(vm.StartsAsConsole(startedAtSignIn: true));
             vm.StartInTvAtSignIn = false;
+            Assert.False(vm.StartsAsConsole(startedAtSignIn: true));
             vm.StartAtSignIn = false;
 
             // Accessibility display mode: off by default; on, it picks 125 %, high contrast, bold focus and less motion,
@@ -1228,16 +1225,10 @@ public sealed class WindowSmokeTests
             vm.HiddenGames.Clear();
             vm.HasHidden = false;
 
-            // TV mode is a preview, off by default: F11 does nothing and its button is hidden until it's turned on.
+            // TV mode is always there: its sidebar button shows and F11 works on a fresh library.
             var tvButton = window.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("tv"));
-            Assert.False(vm.TvModeEnabled);
-            Assert.False(tvButton.IsVisible);
-            window.KeyPress(Key.F11, RawInputModifiers.None, PhysicalKey.F11, null);
-            Settle();
-            Assert.False(vm.IsTvMode);
-            vm.TvModeEnabled = true;
-            Settle();
             Assert.True(tvButton.IsVisible);
+            Assert.False(vm.IsTvMode);
 
             // TV mode (F11): full screen, no sidebar, bigger tiles; Esc or F11 leaves it.
             window.KeyPress(Key.F11, RawInputModifiers.None, PhysicalKey.F11, null);
@@ -1837,10 +1828,10 @@ public sealed class WindowSmokeTests
             window.OnGameActive(false);
             Assert.True(window.ResumeWatchRunning);
 
-            // Turning the preview off while in TV mode leaves it.
+            // The sidebar button's command enters it, and leaves it again.
             vm.ToggleTvModeCommand.Execute(null);
             Assert.True(vm.IsTvMode);
-            vm.TvModeEnabled = false;
+            vm.ToggleTvModeCommand.Execute(null);
             Settle();
             Assert.False(vm.IsTvMode);
             Assert.DoesNotContain("tv", window.Classes);
@@ -2117,7 +2108,6 @@ public sealed class WindowSmokeTests
         Capture(window, $"vr-wall-{theme}");
 
         // TV: the VR tab after Favourites, and Home's Apps row.
-        vm.TvModeEnabled = true;
         vm.IsTvMode = true;
         window.Width = 1920;
         window.Height = 1080;
@@ -2149,7 +2139,6 @@ public sealed class WindowSmokeTests
         Capture(window, $"tv-vr-start-{theme}");
         vm.TvTab = TvTab.Home;
         vm.IsTvMode = false;
-        vm.TvModeEnabled = false; // saved: the next theme's pass starts from a fresh library's settings
         window.Width = 1280;
         window.Height = 800;
         Settle();
