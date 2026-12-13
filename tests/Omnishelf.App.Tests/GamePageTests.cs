@@ -57,7 +57,7 @@ public sealed class GamePageTests
         var cut = GamePageViewModel.Cut(text);
         Assert.True(cut.Length <= GamePageViewModel.ShortSummary + 1);
         Assert.EndsWith("word\u2026", cut, StringComparison.Ordinal);
-        Assert.Equal("820 MB", GamePageViewModel.FormatSize(820L * 1024 * 1024));
-        Assert.Equal("4.0 KB", GamePageViewModel.FormatSize(4096));
+        Assert.Equal("820\u00A0MB", GamePageViewModel.FormatSize(820L * 1024 * 1024));
+        Assert.Equal("4.0\u00A0KB", GamePageViewModel.FormatSize(4096));
     }
 }

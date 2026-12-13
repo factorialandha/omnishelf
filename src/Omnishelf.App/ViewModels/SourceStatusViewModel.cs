@@ -51,6 +51,9 @@ public sealed partial class SourceStatusViewModel(SourceResult result, bool enab
 
     public bool IsInstalled => enabled && result.Status != SourceStatus.NotInstalled;
 
+    /// <summary>On, and the launcher isn't on this PC: nothing to act on.</summary>
+    public bool IsAbsent => enabled && result.Status == SourceStatus.NotInstalled;
+
     public int GameCount => enabled && result.Status == SourceStatus.Ok ? result.Games.Count : 0;
 
     /// <summary>Installed games only (for the usage summary's rough count).</summary>

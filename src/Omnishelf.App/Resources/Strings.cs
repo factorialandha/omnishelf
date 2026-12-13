@@ -534,7 +534,7 @@ public static class Strings
     /// <summary>Omnishelf couldn't check the file {0} starts from. Rescan, then try again.</summary>
     public static string OmnishelfCouldntCheckTheFileXStarts => Get(nameof(OmnishelfCouldntCheckTheFileXStarts));
 
-    /// <summary>Omnishelf looks for installed games in Steam, Epic, GOG, Ubisoft, Xbox, EA and Battle.n…</summary>
+    /// <summary>Omnishelf looks for installed games in your launchers on this PC. Install a game or sign in to…</summary>
     public static string OmnishelfLooksForInstalledGamesInSteam => Get(nameof(OmnishelfLooksForInstalledGamesInSteam));
 
     /// <summary>Omnishelf reads the files your launchers keep on this PC. It never signs in to them, an…</summary>
@@ -696,6 +696,105 @@ public static class Strings
 
     /// <summary>Look in Explore</summary>
     public static string LookInExplore => Get(nameof(LookInExplore));
+
+    /// <summary>Show {0} not on this PC</summary>
+    public static string ShowXNotOnThisPc => Get(nameof(ShowXNotOnThisPc));
+
+    /// <summary>Hide {0} not on this PC</summary>
+    public static string HideXNotOnThisPc => Get(nameof(HideXNotOnThisPc));
+
+    /// <summary>Not on this PC</summary>
+    public static string NotOnThisPc => Get(nameof(NotOnThisPc));
+
+    /// <summary>No game launchers found on this PC.</summary>
+    public static string NoLaunchersFoundOnThisPc => Get(nameof(NoLaunchersFoundOnThisPc));
+
+    /// <summary>Filters</summary>
+    public static string Filters => Get(nameof(Filters));
+
+    /// <summary>Filters · {0}</summary>
+    public static string FiltersX => Get(nameof(FiltersX));
+
+    /// <summary>Launcher</summary>
+    public static string Launcher => Get(nameof(Launcher));
+
+    /// <summary>Genre</summary>
+    public static string Genre => Get(nameof(Genre));
+
+    /// <summary>Clear all</summary>
+    public static string ClearAll => Get(nameof(ClearAll));
+
+    /// <summary>Filters, none on</summary>
+    public static string FiltersOpenedNoneOn => Get(nameof(FiltersOpenedNoneOn));
+
+    /// <summary>Filters, {0} on</summary>
+    public static string FiltersXOn => Get(nameof(FiltersXOn));
+
+    /// <summary>Some games may be missing.</summary>
+    public static string SomeGamesMayBeMissing => Get(nameof(SomeGamesMayBeMissing));
+
+    /// <summary>What signing in gives</summary>
+    public static string WhatSigningInGives => Get(nameof(WhatSigningInGives));
+
+    /// <summary>Hide details</summary>
+    public static string HideDetails => Get(nameof(HideDetails));
+
+    /// <summary>What signing in to {0} gives</summary>
+    public static string WhatSigningInToXGives => Get(nameof(WhatSigningInToXGives));
+
+    /// <summary>Sends</summary>
+    public static string DataSends => Get(nameof(DataSends));
+
+    /// <summary>To</summary>
+    public static string DataTo => Get(nameof(DataTo));
+
+    /// <summary>Why</summary>
+    public static string DataWhy => Get(nameof(DataWhy));
+
+    /// <summary>Technical details</summary>
+    public static string TechnicalDetails => Get(nameof(TechnicalDetails));
+
+    /// <summary>The launcher and the game's ID, and for some launchers its title</summary>
+    public static string CoversSends => Get(nameof(CoversSends));
+
+    /// <summary>Omnishelf's art server, which asks IGDB or the Steam store and doesn't keep your IP address</summary>
+    public static string CoversTo => Get(nameof(CoversTo));
+
+    /// <summary>Covers, descriptions, screenshots and genres; each is fetched once and saved here</summary>
+    public static string CoversWhy => Get(nameof(CoversWhy));
+
+    /// <summary>Versions, installed launchers with a rough game count, which settings are on, counts of failures</summary>
+    public static string SummarySends => Get(nameof(SummarySends));
+
+    /// <summary>Omnishelf's server, which doesn't keep your IP address</summary>
+    public static string SummaryTo => Get(nameof(SummaryTo));
+
+    /// <summary>Deciding which launchers and Windows versions to work on</summary>
+    public static string SummaryWhy => Get(nameof(SummaryWhy));
+
+    /// <summary>Nothing about you</summary>
+    public static string UpdatesSends => Get(nameof(UpdatesSends));
+
+    /// <summary>GitHub</summary>
+    public static string UpdatesTo => Get(nameof(UpdatesTo));
+
+    /// <summary>New versions, each checked for Omnishelf's signature before it installs</summary>
+    public static string UpdatesWhy => Get(nameof(UpdatesWhy));
+
+    /// <summary>Keeping game detection right when a launcher changes</summary>
+    public static string RulesWhy => Get(nameof(RulesWhy));
+
+    /// <summary>Step {0} of 4</summary>
+    public static string StepXOf4 => Get(nameof(StepXOf4));
+
+    /// <summary>Next</summary>
+    public static string Next => Get(nameof(Next));
+
+    /// <summary>Previous</summary>
+    public static string Previous => Get(nameof(Previous));
+
+    /// <summary>STEP</summary>
+    public static string StepCaps => Get(nameof(StepCaps));
 
     public static string ResultsForXX => Get(nameof(ResultsForXX));
 
@@ -2148,6 +2247,7 @@ public static class Strings
 
     public static string MatchedOnX => Get(nameof(MatchedOnX));
 
+    /// <summary>Matched on</summary>
     public static string MatchedOn => Get(nameof(MatchedOn));
 
     public static string SentenceBreak => Get(nameof(SentenceBreak));

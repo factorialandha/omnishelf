@@ -142,7 +142,23 @@ public sealed class WindowSmokeTests
 
             vm.ShowNoGames();
             Assert.True(vm.IsEmpty);
+            // Add a game and Rescan come first; launchers found are listed, the absent ones fold behind one line.
+            Assert.Equal(["Steam"], vm.FoundSources.Select(s => s.Name));
+            Assert.True(vm.HasAbsentSources);
+            Assert.False(vm.ShowAbsentSources);
+            Assert.StartsWith("Show ", vm.AbsentSourcesToggleText, StringComparison.Ordinal);
+            Settle();
+            Assert.True(window.FindControl<Button>("EmptyAddGame")!.IsEffectivelyVisible);
             Capture(window, $"empty-{theme}");
+            vm.ToggleAbsentSourcesCommand.Execute(null);
+            Assert.StartsWith("Hide ", vm.AbsentSourcesToggleText, StringComparison.Ordinal);
+            Settle();
+            Capture(window, $"empty-absent-open-{theme}");
+            vm.ToggleAbsentSourcesCommand.Execute(null);
+            window.Width = 360;
+            Settle();
+            Capture(window, $"w360-empty-{theme}");
+            window.Width = 1280;
 
             // A wall with covers (portrait, a landscape Steam header that must be centre-cropped, very light
             // and very dark art for badge contrast), a placeholder, and each launch badge, from real sources.
@@ -211,7 +227,18 @@ public sealed class WindowSmokeTests
             var wideWidth = window.Width;
             window.Width = 360;
             Settle();
-            Assert.False(tip.GetVisualDescendants().OfType<ItemsControl>().Single(i => i.Classes.Contains("signin-badges")).IsEffectivelyVisible);
+            // Narrow: the tip is one line with Sign in… and ✕, so the shelf and a full grid row fit the first screen.
+            Assert.False(tip.IsEffectivelyVisible);
+            var tipLine = window.GetVisualDescendants().OfType<Border>().Single(b => b.Classes.Contains("signin-tip-line"));
+            Assert.True(tipLine.IsEffectivelyVisible);
+            var tipText = tipLine.GetVisualDescendants().OfType<TextBlock>().First();
+            Assert.True(tipText.Bounds.Height < 24, $"one line, got {tipText.Bounds.Height}");
+            Assert.True(tipLine.Bounds.Height <= 60, $"one row, got {tipLine.Bounds.Height}");
+            var firstTile = window.GetVisualDescendants().OfType<CoverGrid>().Single(g => g.Classes.Contains("wall") && g.IsEffectivelyVisible).Children[0];
+            window.Height = 800;
+            Settle();
+            Assert.True(firstTile.TranslatePoint(new Point(0, firstTile.Bounds.Height), window)!.Value.Y <= 800 - 56,
+                "a full grid row shows above the tab bar at 360 x 800");
             Capture(window, $"w360-signin-tip-{theme}");
             window.Width = wideWidth;
             Settle();
@@ -262,24 +289,43 @@ public sealed class WindowSmokeTests
             Assert.Equal("All games · 8", vm.WallHeading);
             Assert.True(vm.ShowShelf);
 
-            // 360 px: still at most two rows, then More genres expands in place.
+            // 360 px: the chips leave the page for a Filters button; its sheet has both groups, Clear all and Done.
             window.Width = 360;
             Settle();
-            var libraryScroll = window.FindControl<ScrollViewer>("LibraryScroll")!;
-            libraryScroll.Offset = new Vector(0, genreRow.TranslatePoint(default, libraryScroll.Content as Visual ?? libraryScroll)!.Value.Y - 120);
+            Assert.False(genreRow.IsEffectivelyVisible);
+            Assert.DoesNotContain(window.GetVisualDescendants().OfType<ListBox>(), l => l.Classes.Contains("inline-filters") && l.IsEffectivelyVisible);
+            var filtersButton = window.FindControl<Button>("FiltersButton")!;
+            Assert.True(filtersButton.IsEffectivelyVisible);
+            Assert.Equal("Filters", vm.FiltersButtonText);
+            Capture(window, $"w360-library-filters-{theme}");
+            vm.OpenFilterSheetCommand.Execute(null);
             Settle();
+            Assert.True(window.FindControl<Border>("FilterSheet")!.IsEffectivelyVisible);
             Assert.True(vm.LibraryGenreChips[^1].IsMore);
-            Assert.True(vm.LibraryGenreChips.Count <= 4);
             Capture(window, $"w360-library-genres-{theme}");
             vm.SelectLibraryGenreCommand.Execute(vm.LibraryGenreChips[^1]);
             Settle();
             Assert.Equal("Fewer genres ▴", vm.LibraryGenreChips[^1].Label);
             Assert.Contains(vm.LibraryGenreChips, c => c.Name == "Shooter");
+            vm.SelectLibraryGenreCommand.Execute(vm.LibraryGenreChips.Single(c => c.Name == "Indie"));
+            vm.SelectFilterCommand.Execute(vm.Filters.Single(f => f.Label == "Steam"));
+            Settle();
+            Assert.Equal("Filters · 2", vm.FiltersButtonText);
+            Assert.Equal("Filters, 2 on", vm.FiltersButtonName);
             Capture(window, $"w360-library-genres-more-{theme}");
+            vm.BackCommand.Execute(null);
+            Assert.False(vm.IsFilterSheetOpen);
+            Settle();
+            Capture(window, $"w360-library-filters-on-{theme}");
+            vm.OpenFilterSheetCommand.Execute(null);
+            vm.ClearLibraryFiltersCommand.Execute(null);
+            Assert.Equal("Filters", vm.FiltersButtonText);
+            vm.CloseFilterSheetCommand.Execute(null);
             vm.SelectLibraryGenreCommand.Execute(vm.LibraryGenreChips[^1]);
-            libraryScroll.Offset = default;
             window.Width = wideWidth;
             Settle();
+            Assert.False(filtersButton.IsEffectivelyVisible);
+            Assert.True(genreRow.IsEffectivelyVisible);
 
             // TV: the same row at the top of the Library tab, 56 px chips; A on a chip filters, the hint bar says A FILTER.
             vm.IsTvMode = true;
@@ -744,7 +790,9 @@ public sealed class WindowSmokeTests
             vm.ShareUsageStats = true;
             vm.CountFailure("scan:timeout", SourceId.Ea);
             vm.CountFailure("scan:timeout", SourceId.Ea);
-            var statsExpander = window.GetVisualDescendants().OfType<Expander>().Single(x => x.IsEffectivelyVisible);
+            // Each option shows Sends / To / Why beside it; the full wording is under Technical details.
+            Assert.Equal(4, window.GetVisualDescendants().OfType<Grid>().Count(g => g.Classes.Contains("data-facts") && g.IsEffectivelyVisible));
+            var statsExpander = window.GetVisualDescendants().OfType<Expander>().Single(x => x.IsEffectivelyVisible && x.Header is string h && h == "Show exactly what's sent");
             statsExpander.IsExpanded = true;
             Assert.Contains("\"scan:ea:timeout\": 2", vm.StatsPreview, StringComparison.Ordinal);
             Assert.Contains("\"steam\": \"1-9\"", vm.StatsPreview, StringComparison.Ordinal);
@@ -956,7 +1004,7 @@ public sealed class WindowSmokeTests
             Settle();
             Assert.Null(vm.ExploreEmpty);
             // Every pick comes from Hades: that's said once, and each card shows its own reasons instead.
-            Assert.Equal("Mostly picked from Hades, which you've played for 120 h.", vm.SeedNote);
+            Assert.Equal("Mostly picked from Hades, which you've played for 120\u00A0h.", vm.SeedNote);
             Assert.All(vm.Suggestions, s => Assert.DoesNotContain("Like Hades", s.FirstReason, StringComparison.Ordinal));
             Assert.Equal("From Supergiant Games, who made Hades", vm.Suggestions.Single(s => s.Title == "Pyre").FirstReason);
             Capture(window, $"explore-{theme}");
@@ -1211,10 +1259,11 @@ public sealed class WindowSmokeTests
             vm.ShowSectionCommand.Execute(LibrarySection.Library);
             Settle();
             Capture(window, $"narrow-wall-{theme}");
-            // Narrow: the launcher filter moves under "All games · 8" and wraps rather than being cut off.
-            var chips = window.GetVisualDescendants().OfType<ListBox>().Single(l => l.Classes.Contains("wall-chips"));
-            Assert.Equal(1, Grid.GetRow(chips));
-            Assert.True(chips.Bounds.Right <= chips.GetVisualParent<Grid>()!.Bounds.Width + 0.5);
+            // Narrow: the launcher chips leave the page for the Filters button beside "All games · 8".
+            Assert.DoesNotContain(window.GetVisualDescendants().OfType<ListBox>(), l => l.Classes.Contains("inline-filters") && l.IsEffectivelyVisible);
+            var narrowFilters = window.FindControl<Button>("FiltersButton")!;
+            Assert.True(narrowFilters.IsEffectivelyVisible);
+            Assert.True(narrowFilters.TranslatePoint(new Point(narrowFilters.Bounds.Width, 0), window)!.Value.X <= window.Bounds.Width + 0.5);
             window.Width = 1280;
             Settle();
             Assert.DoesNotContain("narrow", window.Classes);
@@ -1230,7 +1279,17 @@ public sealed class WindowSmokeTests
             Assert.Single(window.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && (t.Classes.Contains("status-narrow") || t.Classes.Contains("status-compact")));
             Assert.Equal(vm.UpdateNotice, vm.IsScanning ? vm.UpdateNotice : vm.CompactStatusText);
             var band = window.GetVisualDescendants().OfType<Panel>().Single(b => b.Classes.Contains("shelf-band"));
-            Assert.Equal(280, band.Bounds.Height);
+            Assert.Equal(200, band.Bounds.Height);
+            // The featured tile and two covers fit in one row.
+            var shelfPanel = band.GetVisualDescendants().OfType<ShelfPanel>().Single();
+            var featuredTile = band.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("shelf-featured"));
+            var thirdCover = shelfPanel.Children.Count > 1 ? shelfPanel.Children[1] : null;
+            if (thirdCover is not null)
+            {
+                Assert.True(thirdCover.TranslatePoint(new Point(thirdCover.Bounds.Width, 0), window)!.Value.X <= 360 + 0.5, $"two covers beside the featured tile: featured {featuredTile.TranslatePoint(default, window)} {featuredTile.Bounds} panel {shelfPanel.TranslatePoint(default, window)} c0 {shelfPanel.Children[0].Bounds} c1 {thirdCover.Bounds}");
+            }
+
+            Assert.True(featuredTile.Bounds.Height <= 100);
             Assert.Equal(360, window.Bounds.Width);
             Assert.All(tabs, t => Assert.True(t.Bounds.Width >= 64 && t.Bounds.Height >= 48, "tab target too small"));
             var search = window.GetVisualDescendants().OfType<TextBox>().Single(b => b.Classes.Contains("search"));
@@ -1363,7 +1422,7 @@ public sealed class WindowSmokeTests
             Assert.Same(playing, vm.ShelfFeatured);
             Assert.Same(playing, vm.ShelfFocus);
             Assert.Equal("NOW PLAYING", playing.ShelfKicker);
-            Assert.StartsWith("THIS SESSION 1 H 12", playing.ShelfMeta, StringComparison.Ordinal);
+            Assert.StartsWith("THIS SESSION 1\u00A0H\u00A012", playing.ShelfMeta, StringComparison.Ordinal);
             var nowPlaying = window.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("shelf-featured"));
             Assert.Same(playing, nowPlaying.DataContext);
             Assert.True(nowPlaying.Focus(NavigationMethod.Directional));
@@ -1437,6 +1496,15 @@ public sealed class WindowSmokeTests
             Assert.True(vm.ShowHeader);
             Assert.False(vm.ShowShelf);
             Assert.True(vm.ShowWallNow);
+            Assert.True(vm.ShowTvFocusLine);
+            var tvCover = window.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("cover") && b.DataContext is GameTileViewModel && b.IsEffectivelyVisible
+                && b.GetVisualAncestors().OfType<CoverGrid>().Any());
+            Assert.True(tvCover.Focus(NavigationMethod.Directional));
+            Settle();
+            // The focused game's title and launcher show above the hints.
+            var tvFocused = Assert.IsType<GameTileViewModel>(tvCover.DataContext);
+            Assert.Equal(tvFocused.Title, vm.TvFocusTitle);
+            Assert.StartsWith(tvFocused.SourceLabel, vm.TvFocusMeta, StringComparison.OrdinalIgnoreCase);
             Capture(window, $"tv-library-{theme}");
 
             // A rescan with games known keeps the real tiles: only the busy line says it's running.
@@ -1634,17 +1702,39 @@ public sealed class WindowSmokeTests
             Assert.False(vm.IsPowerMenuOpen);
             Assert.Equal("Sign-in options", Assert.IsType<Button>(window.FocusManager!.GetFocusedElement()).Content);
             Capture(window, $"tv-setup-{theme}");
-            Assert.Single(window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("tv-setup-link") && b.IsEffectivelyVisible && TvSetupHas(window, b))
-                .Select(b => (b.Bounds.Width, b.TranslatePoint(default, window)!.Value.X)).Distinct());
+            // One step at a time: "Step 1 of 4", its link focused, Next below; right moves on, left goes back.
+            bool StepShown(string title) => window.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == title && t.IsEffectivelyVisible);
+            Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Step 1 of 4" && t.IsEffectivelyVisible);
+            Assert.True(StepShown("1. Sign in automatically"));
+            Assert.False(StepShown("2. No sign-in after sleep"));
+            Assert.DoesNotContain(window.GetVisualDescendants().OfType<Button>(), b => b.Classes.Contains("tv-setup-done") && b.IsEffectivelyVisible);
             window.OnPad(PadButton.A);
             window.OnPad(PadButton.Down);
-            window.OnPad(PadButton.Down);
+            Assert.Equal("Next", Assert.IsType<Button>(window.FocusManager!.GetFocusedElement()).Content);
+            window.OnPad(PadButton.Left);
+            Assert.Equal(1, vm.TvSetupStep);
+            window.OnPad(PadButton.Right);
+            Settle();
+            Assert.Equal(2, vm.TvSetupStep);
+            Assert.False(StepShown("1. Sign in automatically"));
+            Assert.True(StepShown("2. No sign-in after sleep"));
+            Assert.Equal("Sign-in options", Assert.IsType<Button>(window.FocusManager!.GetFocusedElement()).Content);
+            window.OnPad(PadButton.Right);
+            Settle();
+            Assert.Equal("Power settings", Assert.IsType<Button>(window.FocusManager!.GetFocusedElement()).Content);
             window.OnPad(PadButton.A);
             Assert.Equal([SettingsPage.SignInOptions, SettingsPage.PowerAndSleep], power.Opened);
+            window.OnPad(PadButton.Right);
+            Settle();
+            Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Step 4 of 4" && t.IsEffectivelyVisible);
+            Assert.True(StepShown("4. Come back from a game"));
+            Assert.Equal("Previous", Assert.IsType<Button>(window.FocusManager!.GetFocusedElement()).Content);
             window.OnPad(PadButton.Down);
             Assert.Equal("Done", Assert.IsType<Button>(window.FocusManager!.GetFocusedElement()).Content);
+            window.OnPad(PadButton.Right);
+            Assert.Equal(4, vm.TvSetupStep);
+            Assert.Equal("Done", Assert.IsType<Button>(window.FocusManager!.GetFocusedElement()).Content);
             Settle();
-            Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "4. Come back from a game" && t.IsEffectivelyVisible);
             Capture(window, $"tv-setup-come-back-{theme}");
             window.OnPad(PadButton.B);
             Settle();
@@ -2108,7 +2198,7 @@ public sealed class WindowSmokeTests
             Assert.Equal("ROLE-PLAYING (RPG) · SUPERGIANT GAMES · 2020", page.Kicker);
             Assert.True(page.IsSummaryCut);
             Assert.Equal("+3", page.Shots[2].More);
-            Assert.Equal("15.2 GB", page.InstallSize);
+            Assert.Equal("15.2\u00A0GB", page.InstallSize);
             Settle();
             Assert.False(page.ShowAboutSkeleton);
             page.IsLoadingDetails = false;
@@ -2275,9 +2365,13 @@ public sealed class WindowSmokeTests
         Settle();
         Assert.Contains(window.GetVisualDescendants().OfType<Button>(), b => b.Classes.Contains("page-vr") && b.IsEffectivelyVisible);
         Assert.Equal("Play in VR", Assert.IsType<GamePageViewModel>(vm.Page).Menu[0].Header);
+        Assert.False(window.FindControl<Button>("PageVrRow")!.IsEffectivelyVisible);
         Capture(window, $"vr-optional-page-{theme}");
         window.Width = 360;
         Settle();
+        // Narrow: Play in VR moves to its own row under Play, favourite and More.
+        Assert.True(window.FindControl<Button>("PageVrRow")!.IsEffectivelyVisible);
+        Assert.Single(window.GetVisualDescendants().OfType<Button>(), b => b.Classes.Contains("page-vr") && b.IsEffectivelyVisible);
         Capture(window, $"w360-vr-optional-page-{theme}");
         window.Width = 1280;
 
