@@ -6,8 +6,8 @@ its launcher expects, and keeps your library and playtime on your PC.
 
 ## Install
 
-- Download **Setup.exe** (recommended) or the **.msi**: `win-x64` for most PCs, `win-arm64` for Arm PCs.
-- Installs for your Windows account only. Setup.exe needs no administrator prompt. Omnishelf updates itself
+- Download **Setup.exe**: `win-x64` for most PCs, `win-arm64` for Arm PCs.
+- Installs for your Windows account only. It needs no administrator prompt. Omnishelf updates itself
   from the releases on this page.
 
 ## This is the first release from this repository
@@ -20,13 +20,13 @@ settings are kept. From then on, updates arrive automatically.
 - One library across launchers, with installed and owned-but-not-installed games
 - Filters by launcher and genre, search, favourites and a Continue row
 - Explore: games picked from what you play, plus New and Upcoming, scored on this PC
+- TV mode for a TV and a controller (F11), with an option to start straight into it at sign-in
 - Dark and light themes, plus an accessibility display mode (bigger, higher contrast, less motion)
 
 ## Good to know
 
 - Signing in to a store (Settings > Launchers and accounts) is optional. **Epic Games** and **itch.io**
   sign-in are marked **Preview** until they have been proven on more PCs.
-- TV mode is a preview setting, off by default.
 - Privacy: [PRIVACY.md](https://github.com/factorialandha/omnishelf/blob/main/PRIVACY.md) lists everything
   Omnishelf sends.
 - Found a bug? Use Settings > Report a problem, or

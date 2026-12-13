@@ -326,7 +326,7 @@
                      AutomationProperties.LiveSetting="Polite" />
           <TextBlock Text="{Binding StatusText}" Classes="muted caption status" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"
                      ToolTip.Tip="{Binding StatusText}" AutomationProperties.LiveSetting="Polite" Margin="10,0" />
-          <Button Classes="tv" Command="{Binding ToggleTvModeCommand}" IsVisible="{Binding TvModeEnabled}" HorizontalAlignment="Stretch" ToolTip.Tip="{x:Static r:Strings.FullScreenBiggerTilesF11}"
+          <Button Classes="tv" Command="{Binding ToggleTvModeCommand}" HorizontalAlignment="Stretch" ToolTip.Tip="{x:Static r:Strings.FullScreenBiggerTilesF11}"
                   AutomationProperties.Name="{x:Static r:Strings.TVMode}" AutomationProperties.AcceleratorKey="F11">
             <DockPanel>
               <Border DockPanel.Dock="Right" Classes="kbd"><TextBlock Text="{x:Static r:Strings.F11}" /></Border>
@@ -569,8 +569,8 @@
                 <MenuItem Header="{Binding SourcesNavName}" Command="{Binding ShowSectionCommand}" CommandParameter="{x:Static vm:LibrarySection.Sources}" />
                 <MenuItem Header="{Binding HiddenCount, StringFormat={x:Static r:Strings.HiddenX}}" Command="{Binding ShowSectionCommand}" CommandParameter="{x:Static vm:LibrarySection.Hidden}" IsVisible="{Binding HasHidden}" />
                 <MenuItem Header="{x:Static r:Strings.AddAGame}" Command="{Binding AddGameCommand}" />
-                <Separator IsVisible="{Binding TvModeEnabled}" />
-                <MenuItem Header="{x:Static r:Strings.TVMode}" InputGesture="F11" Command="{Binding ToggleTvModeCommand}" IsVisible="{Binding TvModeEnabled}" />
+                <Separator />
+                <MenuItem Header="{x:Static r:Strings.TVMode}" InputGesture="F11" Command="{Binding ToggleTvModeCommand}" />
                 <Separator IsVisible="{Binding KeepInTray}" />
                 <MenuItem Header="{x:Static r:Strings.QuitOmnishelf}" Command="{Binding QuitCommand}" IsVisible="{Binding KeepInTray}" />
               </MenuFlyout>
@@ -1152,8 +1152,8 @@
                 </StackPanel>
                 <Border Classes="settings-kicker"><TextBlock Text="{x:Static r:Strings.KickerTvMode}" /></Border>
                 <StackPanel Spacing="4">
-                  <CheckBox IsChecked="{Binding TvModeEnabled}" Content="{x:Static r:Strings.TryTVModePreview}" />
-                  <TextBlock Classes="muted explain under-check" TextWrapping="Wrap" Text="{x:Static r:Strings.FullScreenWithBiggerTilesForA}" />
+                  <TextBlock Classes="muted explain" TextWrapping="Wrap" Text="{x:Static r:Strings.FullScreenWithBiggerTilesForA}" />
+                  <Button Command="{Binding ToggleTvModeCommand}" Content="{x:Static r:Strings.OpenTVMode}" HorizontalAlignment="Left" Margin="0,4,0,0" />
                 </StackPanel>
                 <Border Classes="settings-kicker"><TextBlock Text="{x:Static r:Strings.KickerStartupAndClosing}" /></Border>
                 <StackPanel Spacing="4">
@@ -1163,7 +1163,7 @@
                 <StackPanel Spacing="4" IsVisible="{Binding CanStartAtSignIn}">
                   <CheckBox IsChecked="{Binding StartAtSignIn}" Content="{x:Static r:Strings.StartOmnishelfWhenISignInTo}" />
                   <TextBlock Classes="muted explain under-check" TextWrapping="Wrap" Text="{Binding StartAtSignInCaption}" />
-                  <!-- TV preview: start straight into TV mode, like a console. Indented under start at sign-in, usable only when that's on. -->
+                  <!-- Start straight into TV mode, like a console. Indented under start at sign-in, usable only when that's on. -->
                   <StackPanel Spacing="4" Margin="32,8,0,0">
                     <CheckBox IsChecked="{Binding StartInTvAtSignIn}" IsEnabled="{Binding CanStartInTv}" Content="{x:Static r:Strings.StartInTVModeLikeAConsole}" />
                     <TextBlock Classes="muted explain under-check" TextWrapping="Wrap" Text="{x:Static r:Strings.OpensFullScreenInTVModeWhen}" />

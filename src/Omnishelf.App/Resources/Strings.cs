@@ -816,7 +816,7 @@ public static class Strings
     /// <summary>Starting {0} was cancelled.</summary>
     public static string StartingXWasCancelled => Get(nameof(StartingXWasCancelled));
 
-    /// <summary>Start in TV mode, like a console (preview)</summary>
+    /// <summary>Start in TV mode, like a console</summary>
     public static string StartInTVModeLikeAConsole => Get(nameof(StartInTVModeLikeAConsole));
 
     /// <summary>Start Omnishelf when I sign in to Windows</summary>
@@ -886,8 +886,8 @@ public static class Strings
     /// <summary>Try again</summary>
     public static string TryAgain => Get(nameof(TryAgain));
 
-    /// <summary>Try TV mode (preview)</summary>
-    public static string TryTVModePreview => Get(nameof(TryTVModePreview));
+    /// <summary>Open TV mode</summary>
+    public static string OpenTVMode => Get(nameof(OpenTVMode));
 
     /// <summary>Turn a launcher off and Omnishelf stops reading its files. Its games leave the library;…</summary>
     public static string TurnALauncherOffAndOmnishelfStops => Get(nameof(TurnALauncherOffAndOmnishelfStops));
@@ -1567,7 +1567,7 @@ public static class Strings
     /// <summary>Show the {0}</summary>
     public static string XShowHiddenGames => Get(nameof(XShowHiddenGames));
 
-    /// <summary>Turn on TV mode and start at sign-in to use this.</summary>
+    /// <summary>Turn on start at sign-in to use this.</summary>
     public static string StartInTvNeedsBoth => Get(nameof(StartInTvNeedsBoth));
 
     /// <summary>Installed · your pick for Play</summary>
