@@ -71,7 +71,7 @@ public sealed class SortAndBackupTests
             [new(SourceId.Steam, "10")] = new(TimeSpan.FromHours(9), 4, null, false),
         };
 
-        var json = SettingsBackup.Write(false, true, true, LibrarySort.MostPlayed, ["ea"], stats);
+        var json = SettingsBackup.Write(false, true, LibrarySort.MostPlayed, ["ea"], stats);
         Assert.DoesNotContain("\"10\"", json, StringComparison.Ordinal);
         Assert.DoesNotContain("seconds", json, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("sessions", json, StringComparison.OrdinalIgnoreCase);
@@ -80,7 +80,7 @@ public sealed class SortAndBackupTests
         Assert.NotNull(back);
         Assert.False(back.ShowOwnedGames);
         Assert.True(back.MergeDuplicates);
-        Assert.True(back.TvModePreview);
+        Assert.DoesNotContain("tvModePreview", json, StringComparison.Ordinal);
         Assert.Equal(LibrarySort.MostPlayed, back.Sort);
         Assert.Equal(["ea"], back.DisabledSources);
         Assert.Equal(3, back.Games.Count);
