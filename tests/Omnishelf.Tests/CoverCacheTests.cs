@@ -174,6 +174,55 @@ public sealed class CoverCacheTests : IDisposable
     }
 
     [Fact]
+    public async Task A_cover_waiting_for_a_download_slot_is_never_sent_once_cancelled()
+    {
+        // Four downloads held open fill every slot; a fifth waits for one.
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var arrived = new SemaphoreSlim(0);
+        var handler = new HeldHandler(release.Task, arrived);
+        using var cache = new CoverCache(new HttpClient(handler), new Uri("https://proxy.test/"), folder);
+        using var off = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var held = Enumerable.Range(1, 4).Select(i => cache.GetAsync(Dota with { ExternalId = (600 + i).ToString(System.Globalization.CultureInfo.InvariantCulture) }, off.Token)).ToList();
+        for (var i = 0; i < 4; i++)
+        {
+            Assert.True(await arrived.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        }
+
+        var queued = cache.GetAsync(Dota, off.Token);
+        await off.CancelAsync();
+        release.SetResult();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => queued);
+        foreach (var t in held)
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => t);
+        }
+
+        Assert.Equal(4, handler.Count);
+        Assert.DoesNotContain(handler.Paths, p => p.Contains("/570", StringComparison.Ordinal));
+
+        // Nothing was remembered as missing, so turning downloads back on asks again.
+        Assert.Empty(Directory.GetFiles(folder, "*.miss", SearchOption.AllDirectories));
+    }
+
+    private sealed class HeldHandler(Task release, SemaphoreSlim arrived) : HttpMessageHandler
+    {
+        private readonly System.Collections.Concurrent.ConcurrentQueue<string> paths = new();
+
+        public int Count => paths.Count;
+
+        public IEnumerable<string> Paths => paths;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            paths.Enqueue(request.RequestUri!.AbsolutePath);
+            arrived.Release();
+            await release.WaitAsync(cancellationToken).ConfigureAwait(false);
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }
+    }
+
+    [Fact]
     public async Task A_proxy_that_stays_busy_gives_no_cover_this_run_and_no_miss()
     {
         var (cache, handler) = Make(_ => Busy(HttpStatusCode.ServiceUnavailable, 1));

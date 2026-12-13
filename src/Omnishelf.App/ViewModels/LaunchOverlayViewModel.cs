@@ -44,6 +44,10 @@ public sealed partial class LaunchOverlayViewModel : ObservableObject
     [ObservableProperty]
     public partial string? ExePath { get; private set; }
 
+    /// <summary>TV mode, the first few launches: "Hold View + Menu to come back here." under Starting.</summary>
+    [ObservableProperty]
+    public partial bool ShowComeBackHint { get; set; }
+
     public void ShowStarting(GameTileViewModel tile, string message) =>
         Show(tile, tile.Title, message, busy: true);
 
@@ -67,7 +71,7 @@ public sealed partial class LaunchOverlayViewModel : ObservableObject
     public void Hide()
     {
         IsVisible = false;
-        IsBusy = IsWaiting = IsError = IsConfirm = CanOpenLauncher = FromInternet = false;
+        IsBusy = IsWaiting = IsError = IsConfirm = CanOpenLauncher = FromInternet = ShowComeBackHint = false;
         ExePath = null;
     }
 
@@ -84,6 +88,7 @@ public sealed partial class LaunchOverlayViewModel : ObservableObject
         CanOpenLauncher = canOpenLauncher;
         ExePath = null;
         FromInternet = false;
+        ShowComeBackHint = false;
         IsVisible = true;
     }
 }

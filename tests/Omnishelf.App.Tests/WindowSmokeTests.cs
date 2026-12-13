@@ -496,9 +496,58 @@ public sealed class WindowSmokeTests
             Assert.Equal(["Celeste"], vm.AllGames.Select(t => t.Title));
             Assert.Equal(["Celeste Classic"], vm.MoreGames.Select(t => t.Title));
             Assert.Equal("Not installed · 1", vm.MoreHeading);
+            // The heading counts both groups; each group has its own count.
+            Assert.Equal("Results for “celes” · 2", vm.WallHeading);
+            Assert.True(vm.ShowInstalledHeading);
+            Assert.Equal("Installed · 1", vm.InstalledHeading);
+            // The chips count both groups too.
+            Assert.Equal([("All", 2), ("Steam", 2)], vm.Filters.Select(f => (f.Label, f.Count ?? -1)));
             Settle();
             Capture(window, $"search-both-{theme}");
+
+            // With a launcher chip on, both groups and the heading still agree.
+            vm.SelectedFilter = vm.Filters.Single(f => f.Label == "Steam");
+            Assert.Equal("Results for “celes” · 2", vm.WallHeading);
+            Assert.Equal("Installed · 1", vm.InstalledHeading);
+            Assert.Equal("Not installed · 1", vm.MoreHeading);
+            vm.SelectedFilter = vm.Filters[0];
+
+            // Only not-installed matches: no empty Installed group.
+            vm.SearchText = "portal";
+            Assert.Empty(vm.AllGames);
+            Assert.Equal("Results for “portal” · 1", vm.WallHeading);
+            Assert.False(vm.ShowInstalledHeading);
+            Assert.Equal("Not installed · 1", vm.MoreHeading);
+            Assert.False(vm.NoMatches);
+
+            // Only installed matches.
+            vm.SearchText = "dota";
+            Assert.Equal("Results for “dota” · 1", vm.WallHeading);
+            Assert.Equal("Installed · 1", vm.InstalledHeading);
+            Assert.False(vm.HasMoreGames);
+
+            // No matches at all.
+            vm.SearchText = "zzz";
+            Assert.Equal("Results for “zzz” · 0", vm.WallHeading);
+            Assert.False(vm.ShowInstalledHeading);
+            Assert.True(vm.NoMatches);
+            Assert.Equal("No games match “zzz”.", vm.NoMatchesText);
+            Assert.False(vm.HasActiveFilters);
+            Settle();
+            Assert.True(window.FindControl<Button>("ClearSearchButton")!.IsEffectivelyVisible);
+            Capture(window, $"search-none-recovery-{theme}");
             vm.SearchText = "";
+            vm.SelectedFilter = vm.Filters.Single(f => f.Label == "Steam");
+            vm.SearchText = "zzzz";
+            Assert.True(vm.HasActiveFilters);
+            Assert.Equal("No games match “zzzz” with these filters.", vm.NoMatchesText);
+            Settle();
+            Capture(window, $"search-none-filters-{theme}");
+            vm.ClearLibraryFiltersCommand.Execute(null);
+            Assert.False(vm.HasActiveFilters);
+            vm.ClearSearchCommand.Execute(null);
+            Assert.Equal("", vm.SearchText);
+            Assert.False(vm.ShowInstalledHeading);
 
             vm.ShowSectionCommand.Execute(LibrarySection.NotInstalled);
             vm.OpenGameCommand.Execute(owned[2]);
@@ -656,6 +705,22 @@ public sealed class WindowSmokeTests
             Capture(window, $"settings-narrow-launchers-{theme}");
             ShowGroup(SettingsGroup.Display);
             Capture(window, $"settings-narrow-display-{theme}");
+
+            // An export over the settings file's size: the note wraps under the buttons with the warning mark.
+            var importNote = vm.BackupNote;
+            ShowGroup(SettingsGroup.Library);
+            vm.BackupNote = Omnishelf.App.Resources.Strings.Format(Omnishelf.App.Resources.Strings.SettingsExportTooBig, 2);
+            vm.BackupNoteIsWarning = true;
+            Settle();
+            var backupNote = window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "BackupNoteText");
+            backupNote.BringIntoView();
+            Settle();
+            Assert.True(backupNote.IsEffectivelyVisible);
+            Assert.True(backupNote.Bounds.Height > backupNote.FontSize * 2, "the note wraps instead of running off the edge");
+            Capture(window, $"w360-settings-export-too-big-{theme}");
+            vm.BackupNote = importNote;
+            Assert.False(vm.BackupNoteIsWarning);
+            ShowGroup(SettingsGroup.Display);
             // The pinned header gets a 1 px rule once the group scrolls under it, and loses it back at the top.
             var head = window.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "SettingsHead");
             Assert.Equal(0, head.BorderThickness.Bottom);
@@ -1284,6 +1349,58 @@ public sealed class WindowSmokeTests
             Assert.Equal(384, padFocus.Bounds.Height, 1);
             Assert.Equal(256, padFocus.Bounds.Width, 1);
             Capture(window, $"tv-focus-{theme}");
+
+            // A game running: TV Home features it as "Now playing" with its session time, and A or B goes back to it.
+            // The View + Menu watch isn't running: Omnishelf is in front and no game Omnishelf started is active.
+            Assert.False(window.ComeBackWatchRunning);
+            Assert.True(vm.ComeBackShortcutOn);
+            // Dota 2 is the running game in this library (its tile says Playing on the wall).
+            var playing = vm.Continue[0];
+            Assert.Equal(TileState.Running, playing.State);
+            playing.PlayingSince = DateTimeOffset.Now - TimeSpan.FromMinutes(72);
+            vm.CameBackOverGame();
+            Settle();
+            Assert.Same(playing, vm.ShelfFeatured);
+            Assert.Same(playing, vm.ShelfFocus);
+            Assert.Equal("NOW PLAYING", playing.ShelfKicker);
+            Assert.StartsWith("THIS SESSION 1 H 12", playing.ShelfMeta, StringComparison.Ordinal);
+            var nowPlaying = window.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("shelf-featured"));
+            Assert.Same(playing, nowPlaying.DataContext);
+            Assert.True(nowPlaying.Focus(NavigationMethod.Directional));
+            Settle();
+            Assert.Equal(TvFocusKind.NowPlaying, vm.TvFocus);
+            Assert.Equal("BACK TO GAME", vm.PlayHintLabel);
+            Assert.Equal("BACK TO GAME", vm.BackHintLabel);
+            Assert.DoesNotContain(nowPlaying.GetVisualDescendants().OfType<Border>(), m => m.Classes.Contains("marker") && m.IsEffectivelyVisible);
+            Capture(window, $"tv-now-playing-{theme}");
+            var backToGame = 0;
+            void CountBack(object? s, EventArgs e) => backToGame++;
+            vm.BackToGameRequested += CountBack;
+            window.OnPad(PadButton.B);
+            window.OnPad(PadButton.A);
+            Settle();
+            Assert.Equal(2, backToGame);
+            Assert.True(vm.IsTvMode);
+            vm.BackToGameRequested -= CountBack;
+
+            // The first TV launches mention the shortcut under Starting.
+            vm.Overlay.ShowStarting(playing, $"Starting {playing.Title}…");
+            vm.Overlay.ShowComeBackHint = true;
+            Settle();
+            Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Hold View + Menu to come back here." && t.IsEffectivelyVisible);
+            Capture(window, $"tv-starting-hint-{theme}");
+            vm.Overlay.Hide();
+            Assert.False(vm.Overlay.ShowComeBackHint);
+
+            // The TV Settings switch turns the shortcut off and on.
+            vm.ToggleComeBackShortcutCommand.Execute(null);
+            Assert.False(vm.ComeBackShortcutOn);
+            vm.ToggleComeBackShortcutCommand.Execute(null);
+            Assert.True(vm.ComeBackShortcutOn);
+
+            playing.PlayingSince = null;
+            Assert.True(window.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("shelf-cover") && ReferenceEquals(b.DataContext, heroTile)).Focus(NavigationMethod.Directional));
+            Settle();
             // TV mode with the accessibility display mode on: high-contrast dark, bigger, the bold ring.
             vm.AccessibleMode = true;
             Settle();
@@ -1526,6 +1643,9 @@ public sealed class WindowSmokeTests
             Assert.Equal([SettingsPage.SignInOptions, SettingsPage.PowerAndSleep], power.Opened);
             window.OnPad(PadButton.Down);
             Assert.Equal("Done", Assert.IsType<Button>(window.FocusManager!.GetFocusedElement()).Content);
+            Settle();
+            Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "4. Come back from a game" && t.IsEffectivelyVisible);
+            Capture(window, $"tv-setup-come-back-{theme}");
             window.OnPad(PadButton.B);
             Settle();
             Assert.False(vm.IsTvSetupOpen);
@@ -1623,7 +1743,14 @@ public sealed class WindowSmokeTests
             Settle();
             Capture(window, $"tv-settings-sound-{theme}");
             window.OnPad(PadButton.B);
-            Down(4);
+
+            // Controllers: the battery, the come-back shortcut's switch (on), and pairing.
+            Down(1);
+            Settle();
+            Assert.True(vm.IsTvControllersCategory);
+            Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Controller shortcut to return to Omnishelf" && t.IsEffectivelyVisible);
+            Capture(window, $"tv-settings-controllers-{theme}");
+            Down(3);
             Settle();
             // Accessibility: the desktop settings from a controller. A flips the mode, Left and Right step the size.
             Assert.True(vm.IsTvAccessibilityCategory);
@@ -1659,7 +1786,15 @@ public sealed class WindowSmokeTests
             window.Width = 1280;
             window.Height = 800;
             Settle();
+            // With a game running (Dota 2), B at Home goes back to the game rather than leaving TV mode.
+            var backAtHome = 0;
+            void CountHomeBack(object? s, EventArgs e) => backAtHome++;
+            vm.BackToGameRequested += CountHomeBack;
             vm.BackCommand.Execute(null);
+            Assert.Equal(1, backAtHome);
+            Assert.True(vm.IsTvMode);
+            vm.BackToGameRequested -= CountHomeBack;
+            vm.ExitTvCommand.Execute(null);
             Settle();
             Assert.False(vm.IsTvMode);
 
@@ -1852,6 +1987,18 @@ public sealed class WindowSmokeTests
             Assert.False(running.CanPlay);
             Assert.Equal("Playing now", running.PlayText);
             Settle();
+            // Play is disabled while the game runs, so its page starts on the next action instead of nowhere.
+            var pageFocus = window.FocusManager!.GetFocusedElement() as Button;
+            Assert.NotNull(pageFocus);
+            Assert.Equal("PageMore", pageFocus!.Name);
+
+            // A launch overlay over the running game's page gives focus back to the page when it closes.
+            vm.Overlay.ShowError(running, "Ubisoft Connect couldn't start the game.", canOpenLauncher: false);
+            Settle();
+            Assert.True(window.FindControl<Border>("LaunchDialog")!.IsVisualAncestorOf((Visual)window.FocusManager!.GetFocusedElement()!));
+            vm.Overlay.Hide();
+            Settle();
+            Assert.Equal("PageMore", (window.FocusManager!.GetFocusedElement() as Button)?.Name);
             Capture(window, $"game-page-running-{theme}");
             vm.BackCommand.Execute(null);
 
@@ -2002,6 +2149,43 @@ public sealed class WindowSmokeTests
             vm.OpenGameCommand.Execute(witcher);
             vm.Overlay.ShowConfirm(witcher, @"C:\GOG Games\Witcher\System\witcher.exe");
             Capture(window, $"overlay-confirm-{theme}");
+
+            // A small window with large text and a long path: the body scrolls, and Run it and Close stay
+            // on screen and reachable by keyboard.
+            vm.AccessibleMode = true;
+            vm.SetUiScaleCommand.Execute(175);
+            vm.Overlay.ShowConfirm(witcher, @"C:\GOG Games\The Witcher Enhanced Edition Director's Cut\System\Binaries\Release\x64\Launchers\Shipping\witcher.exe");
+            window.Width = 360;
+            window.Height = 400;
+            Settle();
+            AssertOverlayActionsOnScreen(window, expectStacked: true);
+            window.FindControl<ScrollViewer>("OverlayBody")!.Offset = default;
+            Settle();
+            Capture(window, $"w360-h400-overlay-confirm-{theme}");
+            // A little taller: room for the heading and three lines, so the actions stay pinned.
+            window.Height = 560;
+            Settle();
+            AssertOverlayActionsOnScreen(window, expectStacked: false);
+            Capture(window, $"w360-h560-overlay-confirm-{theme}");
+            window.Height = 400;
+            vm.Overlay.ShowError(witcher, string.Join(" ", Enumerable.Repeat("GOG Galaxy couldn't start the game because something went wrong.", 6)), canOpenLauncher: true);
+            Settle();
+            AssertOverlayActionsOnScreen(window, expectStacked: true);
+            window.FindControl<ScrollViewer>("OverlayBody")!.Offset = default;
+            Settle();
+            Capture(window, $"w360-h400-overlay-error-{theme}");
+            // Room again: the actions go back to the pinned row.
+            window.Width = 1280;
+            window.Height = 800;
+            Settle();
+            AssertOverlayActionsOnScreen(window, expectStacked: false);
+            vm.Overlay.Hide();
+            vm.SetUiScaleCommand.Execute(125);
+            vm.AccessibleMode = false;
+            window.Width = 1280;
+            window.Height = 800;
+            Settle();
+            vm.Overlay.ShowConfirm(witcher, @"C:\GOG Games\Witcher\System\witcher.exe");
 
             var diablo = Tile(SourceId.BattleNet, "fen", "Diablo IV", @"C:\Program Files (x86)\Diablo IV", new SourceProbe(true, null, @"C:\Program Files (x86)\Battle.net\Battle.net.exe"));
             vm.OpenGameCommand.Execute(diablo);
@@ -2214,6 +2398,38 @@ public sealed class WindowSmokeTests
         {
             Opened.Add(page);
             return Works;
+        }
+    }
+
+    /// <summary>
+    /// The launch overlay's heading shows, and every visible action can take focus and is then inside the
+    /// window (pinned below the text, or scrolled into view after it when there's too little room).
+    /// </summary>
+    private static void AssertOverlayActionsOnScreen(MainWindow window, bool expectStacked)
+    {
+        Assert.Equal(expectStacked, window.FindControl<StackPanel>("OverlayStackedActions")!.IsVisible);
+        var heading = window.FindControl<StackPanel>("OverlayText")!.Children[0];
+        var top = heading.TranslatePoint(new Point(0, 0), window)!.Value;
+        var sv = window.FindControl<ScrollViewer>("OverlayBody")!;
+        Assert.True(top.Y >= 0 && top.Y + heading.Bounds.Height <= window.Bounds.Height, $"heading off screen at {top}; body {sv.Bounds} offset {sv.Offset} extent {sv.Extent} dialog {window.FindControl<Border>("LaunchDialog")!.Bounds} win {window.Bounds}");
+        if (expectStacked)
+        {
+            // Focus starts on the text, so the reason is read first.
+            Assert.Same(window.FindControl<ScrollViewer>("OverlayBody"), window.FocusManager!.GetFocusedElement());
+        }
+
+        var holder = expectStacked ? (Panel)window.FindControl<StackPanel>("OverlayStackedActions")! : window.FindControl<WrapPanel>("OverlayActions")!;
+        var actions = holder.Children.OfType<Button>().Where(b => b.IsVisible).ToList();
+        Assert.NotEmpty(actions);
+        foreach (var button in actions)
+        {
+            var name = button.Name ?? button.Content?.ToString() ?? "button";
+            Assert.True(button.Focus(NavigationMethod.Tab), $"{name} can't take focus");
+            Settle();
+            var at = button.TranslatePoint(new Point(0, 0), window)!.Value;
+            Assert.True(at.X >= 0 && at.Y >= 0, $"{name} starts off screen at {at}");
+            Assert.True(at.X + button.Bounds.Width <= window.Bounds.Width + 0.5, $"{name} runs off the right edge");
+            Assert.True(at.Y + button.Bounds.Height <= window.Bounds.Height + 0.5, $"{name} runs off the bottom edge");
         }
     }
 

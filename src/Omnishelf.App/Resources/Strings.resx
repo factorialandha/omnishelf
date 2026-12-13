@@ -158,6 +158,9 @@
   <data name="NoFavouritesYetRightClickAGame" xml:space="preserve"><value>No favourites yet. Right-click a game, or open it, and choose Add to favourites.</value></data>
   <data name="NoGamesFound" xml:space="preserve"><value>No games found</value></data>
   <data name="NoGamesMatchX" xml:space="preserve"><value>No games match “{0}”.</value></data>
+  <data name="NoGamesMatchXWithTheseFilters" xml:space="preserve"><value>No games match “{0}” with these filters.</value></data>
+  <data name="ClearSearch" xml:space="preserve"><value>Clear search</value></data>
+  <data name="LookInExplore" xml:space="preserve"><value>Look in Explore</value></data>
   <data name="NoInstalledGamesFoundYet" xml:space="preserve"><value>No installed games found yet.</value></data>
   <data name="NoInstalledGamesGamesYouOwnBut" xml:space="preserve"><value>No installed games. Games you own but haven't installed are under Not installed.</value></data>
   <data name="NoneFoundShort" xml:space="preserve"><value>not found</value></data>
@@ -166,6 +169,7 @@
   <data name="NotInstalled" xml:space="preserve"><value>Not installed</value></data>
   <data name="NotFoundOnThisPc" xml:space="preserve"><value>Not found on this PC</value></data>
   <data name="NotInstalledCaps" xml:space="preserve"><value>NOT INSTALLED</value></data>
+  <data name="InstalledDotX" xml:space="preserve"><value>Installed · {0}</value></data>
   <data name="NotInstalledDotX" xml:space="preserve"><value>Not installed · {0}</value></data>
   <data name="NotInstalledInstallItInXTo" xml:space="preserve"><value>Not installed. Install it in {0} to play.</value></data>
   <data name="NotInstalledX" xml:space="preserve"><value>Not installed ({0})</value></data>
@@ -245,6 +249,8 @@
   <data name="Settings" xml:space="preserve"><value>Settings</value></data>
   <data name="SettingsALauncherHasAProblem" xml:space="preserve"><value>Settings, a launcher has a problem</value></data>
   <data name="SettingsExported" xml:space="preserve"><value>Settings exported.</value></data>
+  <data name="SettingsExportTooManyGames" xml:space="preserve"><value>Couldn't export: {0:N0} games are marked as favourite, hidden or renamed, but a settings file can hold {1:N0}. Clear some of those choices, then try again. Nothing was saved.</value></data>
+  <data name="SettingsExportTooBig" xml:space="preserve"><value>Couldn't export: the settings file would be over {0} MB, which is too big to import again. Shorten some renamed titles or clear some choices, then try again. Nothing was saved.</value></data>
   <data name="SettingsImported" xml:space="preserve"><value>Settings imported.</value></data>
   <data name="SettingsImportedWithChoicesFor1Game" xml:space="preserve"><value>Settings imported, with choices for 1 game.</value></data>
   <data name="SettingsImportedWithChoicesForXGames" xml:space="preserve"><value>Settings imported, with choices for {0} games.</value></data>
@@ -749,4 +755,12 @@
   <data name="ReportAProblemButton" xml:space="preserve"><value>Report a problem ↗</value></data>
   <data name="ReportAProblemExplain" xml:space="preserve"><value>Opens a GitHub issue with your Omnishelf and Windows versions and each launcher's status filled in. Nothing is sent until you submit it. Attaching a detection report helps.</value></data>
   <data name="ReadTheFullPrivacyPolicy" xml:space="preserve"><value>Read the full privacy policy ↗</value></data>
+  <data name="NowPlayingCaps" xml:space="preserve"><value>NOW PLAYING</value></data>
+  <data name="ThisSessionX" xml:space="preserve"><value>This session {0}</value></data>
+  <data name="HoldViewMenuToComeBack" xml:space="preserve"><value>Hold View + Menu to come back here.</value></data>
+  <data name="ComeBackShortcut" xml:space="preserve"><value>Controller shortcut to return to Omnishelf</value></data>
+  <data name="ComeBackShortcutCaption" xml:space="preserve"><value>During a game Omnishelf started, hold View + Menu for 1.5 seconds to come back here. Some anti-cheat software may notice the key Omnishelf sends to do this.</value></data>
+  <data name="BackToGameCaps" xml:space="preserve"><value>BACK TO GAME</value></data>
+  <data name="N4ComeBackFromAGame" xml:space="preserve"><value>4. Come back from a game</value></data>
+  <data name="HoldViewMenuForASecondAndAHalf" xml:space="preserve"><value>During a game Omnishelf started, hold View + Menu for 1.5 seconds. Omnishelf comes back with the game still running; A or B goes back to it.</value></data>
 </root>

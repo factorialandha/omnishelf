@@ -688,7 +688,19 @@ public static class Strings
     public static string RestartThisPC => Get(nameof(RestartThisPC));
 
     /// <summary>Results for “{0}” · {1}</summary>
+    /// <summary>No games match “{0}” with these filters.</summary>
+    public static string NoGamesMatchXWithTheseFilters => Get(nameof(NoGamesMatchXWithTheseFilters));
+
+    /// <summary>Clear search</summary>
+    public static string ClearSearch => Get(nameof(ClearSearch));
+
+    /// <summary>Look in Explore</summary>
+    public static string LookInExplore => Get(nameof(LookInExplore));
+
     public static string ResultsForXX => Get(nameof(ResultsForXX));
+
+    /// <summary>Installed · {0}</summary>
+    public static string InstalledDotX => Get(nameof(InstalledDotX));
 
     /// <summary>Run it</summary>
     public static string RunIt => Get(nameof(RunIt));
@@ -737,6 +749,12 @@ public static class Strings
 
     /// <summary>Settings exported.</summary>
     public static string SettingsExported => Get(nameof(SettingsExported));
+
+    /// <summary>Couldn't export: {0} games are marked as favourite, hidden or renamed, but a settings file can hold {1}.</summary>
+    public static string SettingsExportTooManyGames => Get(nameof(SettingsExportTooManyGames));
+
+    /// <summary>Couldn't export: the settings file would be over {0} MB, which is too big to import again.</summary>
+    public static string SettingsExportTooBig => Get(nameof(SettingsExportTooBig));
 
     /// <summary>Settings imported.</summary>
     public static string SettingsImported => Get(nameof(SettingsImported));
@@ -2190,4 +2208,28 @@ public static class Strings
 
     /// <summary>Read the full privacy policy ↗</summary>
     public static string ReadTheFullPrivacyPolicy => Get(nameof(ReadTheFullPrivacyPolicy));
+
+    /// <summary>NOW PLAYING</summary>
+    public static string NowPlayingCaps => Get(nameof(NowPlayingCaps));
+
+    /// <summary>This session {0}</summary>
+    public static string ThisSessionX => Get(nameof(ThisSessionX));
+
+    /// <summary>Hold View + Menu to come back here.</summary>
+    public static string HoldViewMenuToComeBack => Get(nameof(HoldViewMenuToComeBack));
+
+    /// <summary>Controller shortcut to return to Omnishelf</summary>
+    public static string ComeBackShortcut => Get(nameof(ComeBackShortcut));
+
+    /// <summary>During a game Omnishelf started, hold View + Menu for 1.5 seconds to come back here. Some anti-cheat software may notice the key Omnishelf sends to do this.</summary>
+    public static string ComeBackShortcutCaption => Get(nameof(ComeBackShortcutCaption));
+
+    /// <summary>BACK TO GAME</summary>
+    public static string BackToGameCaps => Get(nameof(BackToGameCaps));
+
+    /// <summary>4. Come back from a game</summary>
+    public static string N4ComeBackFromAGame => Get(nameof(N4ComeBackFromAGame));
+
+    /// <summary>During a game Omnishelf started, hold View + Menu for 1.5 seconds. Omnishelf comes back with the game still running; A or B goes back to it.</summary>
+    public static string HoldViewMenuForASecondAndAHalf => Get(nameof(HoldViewMenuForASecondAndAHalf));
 }
