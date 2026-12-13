@@ -596,8 +596,14 @@ public sealed class CoverCache(HttpClient http, Uri proxyBase, string folder, Ti
         }
     }
 
+    /// <summary>
+    /// Called before every request is sent. It first checks <paramref name="ct"/>: a request cancelled while it
+    /// waited for a slot can still be handed the slot (a slot freed by a cancelled download is given to the
+    /// next waiter before that waiter's own cancellation runs), and must never be sent.
+    /// </summary>
     private async Task WaitOutPauseAsync(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         while (true)
         {
             TimeSpan wait;

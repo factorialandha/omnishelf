@@ -27,6 +27,9 @@ settings are kept. From then on, updates arrive automatically.
 
 - Signing in to a store (Settings > Launchers and accounts) is optional. **Epic Games** and **itch.io**
   sign-in are marked **Preview** until they have been proven on more PCs.
+- TV mode: during a game Omnishelf started, hold **View + Menu** for 1.5 seconds to come back to Omnishelf.
+  To do this it sends one Alt key press, which some anti-cheat software may notice. Turn it off in
+  TV mode > Settings > Controllers.
 - Privacy: [PRIVACY.md](https://github.com/factorialandha/omnishelf/blob/main/PRIVACY.md) lists everything
   Omnishelf sends.
 - Found a bug? Use Settings > Report a problem, or

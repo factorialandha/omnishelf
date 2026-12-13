@@ -236,8 +236,22 @@ public sealed partial class GameTileViewModel(DetectedGame game, SourceResult re
     public bool CanHide => IsInstalled && !IsManual;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Marker), nameof(HasMarker), nameof(AccessibleName), nameof(PlayText), nameof(PlayLabel), nameof(CanPlay))]
+    [NotifyPropertyChangedFor(nameof(Marker), nameof(HasMarker), nameof(AccessibleName), nameof(PlayText), nameof(PlayLabel), nameof(CanPlay), nameof(IsNowPlaying), nameof(HasFeaturedMarker), nameof(ShelfKicker), nameof(ShelfMeta))]
     public partial TileState State { get; set; }
+
+    /// <summary>When this game's running session was first seen, while it runs; TV Home's "Now playing" card counts from it.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShelfMeta))]
+    public partial DateTimeOffset? PlayingSince { get; set; }
+
+    /// <summary>The game is running: TV Home features it as "Now playing", and A or B goes back to it.</summary>
+    public bool IsNowPlaying => State == TileState.Running;
+
+    /// <summary>The shelf's wide card shows the Starting/Playing tag, except as "Now playing" (its kicker says so).</summary>
+    public bool HasFeaturedMarker => HasMarker && !IsNowPlaying;
+
+    /// <summary>TV mode came back over the game: the session time under the card is read again.</summary>
+    public void RefreshSessionTime() => OnPropertyChanged(nameof(ShelfMeta));
 
     /// <summary>The small label on a tile while its game is launching or running.</summary>
     public string? Marker => State switch
@@ -462,6 +476,13 @@ public sealed partial class GameTileViewModel(DetectedGame game, SourceResult re
     {
         get
         {
+            if (IsNowPlaying)
+            {
+                var session = PlayingSince is { } since ? DateTimeOffset.Now - since : TimeSpan.Zero;
+                return Strings.Format(Strings.ThisSessionX, LibraryViewModel.Duration(session))
+                    .ToUpper(System.Globalization.CultureInfo.CurrentCulture);
+            }
+
             var parts = new List<string> { SourceLabel };
             if (!IsInstalled)
             {
@@ -485,7 +506,7 @@ public sealed partial class GameTileViewModel(DetectedGame game, SourceResult re
     }
 
     /// <summary>The featured shelf tile's kicker: "CONTINUE · 2 HOURS AGO", or "CONTINUE" when the time isn't known.</summary>
-    public string ShelfKicker => (Game.LastPlayed is { } t ? Strings.Format(Strings.ContinueX, Ago(t, DateTimeOffset.Now)) : Strings.Continue).ToUpper(System.Globalization.CultureInfo.CurrentCulture);
+    public string ShelfKicker => IsNowPlaying ? Strings.NowPlayingCaps : (Game.LastPlayed is { } t ? Strings.Format(Strings.ContinueX, Ago(t, DateTimeOffset.Now)) : Strings.Continue).ToUpper(System.Globalization.CultureInfo.CurrentCulture);
 
     /// <summary>A "Recently added" card: "Steam · added today", "GOG · added Monday", or "Epic Games · not installed".</summary>
     public string AddedCaption => !IsInstalled ? Strings.Format(Strings.XNotInstalled, SourceLabel)
