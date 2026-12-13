@@ -55,6 +55,35 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
 
     public ObservableCollection<SourceStatusViewModel> Sources { get; } = [];
 
+    /// <summary>The empty state's list: launchers that are on this PC (or turned off, or failed), each with what it reported.</summary>
+    public IReadOnlyList<SourceStatusViewModel> FoundSources => [.. Sources.Where(s => !s.IsAbsent)];
+
+    /// <summary>Launchers not on this PC: tucked under "Not on this PC · 5" so they don't crowd the first decision.</summary>
+    public IReadOnlyList<SourceStatusViewModel> AbsentSources => [.. Sources.Where(s => s.IsAbsent)];
+
+    public bool HasFoundSources => Sources.Any(s => !s.IsAbsent);
+
+    public bool HasAbsentSources => Sources.Any(s => s.IsAbsent);
+
+    /// <summary>"Show 5 not on this PC" / "Hide 5 not on this PC".</summary>
+    public string AbsentSourcesToggleText => Strings.Format(ShowAbsentSources ? Strings.HideXNotOnThisPc : Strings.ShowXNotOnThisPc, Sources.Count(s => s.IsAbsent));
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AbsentSourcesToggleText))]
+    public partial bool ShowAbsentSources { get; set; }
+
+    [RelayCommand]
+    private void ToggleAbsentSources() => ShowAbsentSources = !ShowAbsentSources;
+
+    private void OnSourcesListed()
+    {
+        OnPropertyChanged(nameof(FoundSources));
+        OnPropertyChanged(nameof(AbsentSources));
+        OnPropertyChanged(nameof(HasFoundSources));
+        OnPropertyChanged(nameof(HasAbsentSources));
+        OnPropertyChanged(nameof(AbsentSourcesToggleText));
+    }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CompactStatusText))]
     public partial string StatusText { get; set; } = Strings.LookingForGames;
@@ -77,6 +106,8 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
 
     public LibraryViewModel()
     {
+        Sources.CollectionChanged += (_, _) => OnSourcesListed();
+        WatchFilterSheetInputs();
         // An import added or forgotten changes the Launchers and accounts summary ("7 found · 1 imported").
         foreach (var account in Accounts)
         {
@@ -2165,6 +2196,7 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     private void OpenTvSetup()
     {
         IsPowerMenuOpen = false;
+        TvSetupStep = 1;
         IsTvSetupOpen = true;
     }
 
@@ -3001,6 +3033,7 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(NoMatches));
         OnPropertyChanged(nameof(HasActiveFilters));
         OnPropertyChanged(nameof(NoMatchesText));
+        OnActiveFiltersChanged();
         OnPropertyChanged(nameof(WallHeading));
         OnPropertyChanged(nameof(SectionEmptyText));
         OnPropertyChanged(nameof(HasSectionEmptyText));
@@ -3575,6 +3608,10 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
         else if (IsTvSetupOpen)
         {
             IsTvSetupOpen = false;
+        }
+        else if (IsFilterSheetOpen)
+        {
+            IsFilterSheetOpen = false;
         }
         else if (Overlay.IsVisible)
         {

@@ -212,11 +212,63 @@
     <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
   </Style>
   <!-- The usage summary preview: raised surface, not the expander's default black. -->
+  <!-- TV: the focused grid game's title line, above the hints. -->
+  <Style Selector="Border.tv-focus-line">
+    <Setter Property="Height" Value="64" />
+    <Setter Property="Padding" Value="96,0" />
+    <Setter Property="Background" Value="{DynamicResource ShellBackground}" />
+  </Style>
+  <Style Selector="TextBlock.tv-focus-title">
+    <Setter Property="FontSize" Value="26" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="TextBlock.tv-focus-meta">
+    <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="18" />
+    <Setter Property="LetterSpacing" Value="1.2" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+  </Style>
+  <!-- Settings > Privacy: Sends / To / Why beside each option. -->
+  <Style Selector="Grid.data-facts">
+    <Setter Property="ColumnSpacing" Value="12" />
+    <Setter Property="RowSpacing" Value="4" />
+  </Style>
+  <Style Selector="Grid.data-facts TextBlock.data-label">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+    <Setter Property="MinWidth" Value="44" />
+  </Style>
+  <Style Selector="Grid.data-facts TextBlock.data-value">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
   <Style Selector="Expander.stats-preview /template/ Border#ExpanderContent">
     <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
   </Style>
   <Style Selector="Expander.stats-preview /template/ ToggleButton#ExpanderHeader">
     <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
+  </Style>
+  <!-- "Technical details": a quiet text toggle, not a panel, with the wording under it when open. -->
+  <Style Selector="Expander.details-link">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+  </Style>
+  <Style Selector="Expander.details-link /template/ ToggleButton#ExpanderHeader">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="Padding" Value="0,0,8,0" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+  </Style>
+  <Style Selector="Expander.details-link /template/ Border#ExpanderContent">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0,2,0,4" />
   </Style>
   <Style Selector="HyperlinkButton.about-link">
     <Setter Property="Padding" Value="0" />
@@ -708,9 +760,20 @@
     <Setter Property="Width" Value="80" />
     <Setter Property="Height" Value="120" />
   </Style>
+  <Style Selector="Window.compact Border.explore-cover">
+    <Setter Property="Width" Value="72" />
+    <Setter Property="Height" Value="108" />
+  </Style>
   <Style Selector="Border.explore-cover TextBlock.ph-title">
     <Setter Property="FontSize" Value="13" />
     <Setter Property="LineHeight" Value="15" />
+  </Style>
+  <!-- Under 90 px of cover a placeholder title breaks inside words; the card's own title says it. -->
+  <Style Selector="Window.narrow Border.explore-cover TextBlock.ph-title">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="Window.compact Panel.match-tags-slot">
+    <Setter Property="IsVisible" Value="False" />
   </Style>
   <Style Selector="DockPanel.explore-body">
     <Setter Property="Margin" Value="14,0,0,0" />
@@ -718,6 +781,8 @@
   <Style Selector="TextBlock.explore-title">
     <Setter Property="FontSize" Value="16" />
     <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="MaxLines" Value="2" />
     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
   </Style>
   <Style Selector="TextBlock.explore-reason">
@@ -1017,6 +1082,40 @@
     <Setter Property="Grid.ColumnSpan" Value="2" />
     <Setter Property="HorizontalAlignment" Value="Left" />
     <Setter Property="Margin" Value="0,12,0,0" />
+  </Style>
+
+  <!-- Narrow windows: the Filters button beside the heading; on (a filter in use) it takes the selected chip's look. -->
+  <Style Selector="Button.filters-button">
+    <Setter Property="Height" Value="32" />
+    <Setter Property="Padding" Value="12,0" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="CornerRadius" Value="4" />
+  </Style>
+  <Style Selector="Button.filters-button.on">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="BorderBrush" Value="{DynamicResource EdgeStrong}" />
+    <Setter Property="Background" Value="{DynamicResource ChipOn}" />
+  </Style>
+  <!-- The filter sheet: full width along the bottom, square 4 px top corners. -->
+  <Style Selector="Border.filter-sheet">
+    <Setter Property="Background" Value="{DynamicResource Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="CornerRadius" Value="4,4,0,0" />
+    <Setter Property="Padding" Value="16,20,16,16" />
+  </Style>
+  <Style Selector="Border.filter-sheet ListBox.wall-chips">
+    <Setter Property="Grid.Row" Value="0" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="Margin" Value="0" />
+  </Style>
+
+  <!-- Narrow windows: the sign-in tip is one line (the full card shows on wider windows). -->
+  <Style Selector="Window.narrow Panel.signin-tip-full-slot">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="Window:not(.narrow) Panel.signin-tip-line-slot">
+    <Setter Property="IsVisible" Value="False" />
   </Style>
 
   <!-- Toolbar (style C): search, sort, random and rescan all 36 px tall, so their edges line up. -->
@@ -1500,7 +1599,8 @@
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="FontSize" Value="12" />
     <Setter Property="LetterSpacing" Value="1.4" />
-    <Setter Property="Foreground" Value="#FDBA74" />
+    <!-- text2 on the dark hero: Play stays the only orange on the page. -->
+    <Setter Property="Foreground" Value="#C4C6CA" />
     <Setter Property="Margin" Value="0,0,0,6" />
     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
   </Style>
@@ -1806,6 +1906,10 @@
     <Setter Property="FontSize" Value="30" />
     <Setter Property="Margin" Value="12,0,12,8" />
   </Style>
+  <!-- "Step 2 of 4" above the TV setup heading: readable from the sofa. -->
+  <Style Selector="TextBlock.tv-setup-count">
+    <Setter Property="FontSize" Value="20" />
+  </Style>
   <Style Selector="Button.tv-menu-item">
     <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="HorizontalContentAlignment" Value="Left" />
@@ -2046,39 +2150,41 @@
     <Setter Property="Background" Value="Black" />
   </Style>
 
-  <!-- After the shelf rules above, so these win. The narrowest windows: a 280 px band with smaller tiles, so the grid starts in the first screen. -->
+  <!-- After the shelf rules above, so these win. The narrowest windows: a 200 px band, the featured tile and two covers
+       in one row, so a full row of the grid shows in the first screen. -->
   <Style Selector="Window.compact Panel.shelf-band">
-    <Setter Property="Height" Value="280" />
+    <Setter Property="Height" Value="200" />
   </Style>
   <Style Selector="Window.compact ScrollViewer.shelf-scroll">
-    <Setter Property="Padding" Value="16,16,16,0" />
+    <Setter Property="Padding" Value="16,12,16,0" />
   </Style>
   <Style Selector="Window.compact Border.shelf-ledge">
-    <Setter Property="Margin" Value="0,176,0,0" />
+    <Setter Property="Margin" Value="0,120,0,0" />
   </Style>
   <Style Selector="Window.compact v|ShelfPanel">
-    <Setter Property="ItemWidth" Value="104" />
-    <Setter Property="ItemHeight" Value="156" />
-    <Setter Property="FocusWidth" Value="113" />
-    <Setter Property="FocusHeight" Value="170" />
-    <Setter Property="Gap" Value="8" />
+    <Setter Property="ItemWidth" Value="70" />
+    <Setter Property="ItemHeight" Value="105" />
+    <Setter Property="FocusWidth" Value="76" />
+    <Setter Property="FocusHeight" Value="114" />
+    <Setter Property="Gap" Value="6" />
   </Style>
   <Style Selector="Window.compact ContentControl.shelf-featured-slot">
-    <Setter Property="Margin" Value="0,24,8,0" />
+    <Setter Property="Margin" Value="0,24,6,0" />
   </Style>
   <Style Selector="Window.compact Button.shelf-featured">
-    <Setter Property="Width" Value="260" />
-    <Setter Property="Height" Value="146" />
+    <Setter Property="Width" Value="160" />
+    <Setter Property="Height" Value="90" />
   </Style>
   <Style Selector="Window.compact TextBlock.shelf-featured-title">
-    <Setter Property="FontSize" Value="22" />
-    <Setter Property="Margin" Value="14,10" />
+    <Setter Property="FontSize" Value="16" />
+    <Setter Property="Margin" Value="10,8" />
   </Style>
   <Style Selector="Window.compact TextBlock.shelf-kicker">
-    <Setter Property="Margin" Value="14,10" />
+    <Setter Property="Margin" Value="10,8" />
   </Style>
+  <!-- 70 px covers: the art carries the title, so none is set on it (it would break mid-word). -->
   <Style Selector="Window.compact TextBlock.shelf-cover-title">
-    <Setter Property="FontSize" Value="13" />
+    <Setter Property="IsVisible" Value="False" />
   </Style>
   <Style Selector="Window.compact StackPanel.shelf-caption">
     <Setter Property="Width" Value="300" />
@@ -2424,8 +2530,11 @@
   <Style Selector="Window.high-contrast TextBlock.shelf-caption-meta, Window.high-contrast TextBlock.page-hero-sub, Window.high-contrast TextBlock.page-hero-title">
     <Setter Property="Foreground" Value="#FFFFFF" />
   </Style>
-  <Style Selector="Window.high-contrast TextBlock.shelf-kicker, Window.high-contrast TextBlock.page-kicker">
+  <Style Selector="Window.high-contrast TextBlock.shelf-kicker">
     <Setter Property="Foreground" Value="#FFB066" />
+  </Style>
+  <Style Selector="Window.high-contrast TextBlock.page-kicker">
+    <Setter Property="Foreground" Value="#FFFFFF" />
   </Style>
   <Style Selector="Window.high-contrast Button.glass, Window.high-contrast Button.hero-back">
     <Setter Property="Background" Value="#E6000000" />
@@ -2500,9 +2609,16 @@
   <Style Selector="Panel.page-vr-slot > Button">
     <Setter Property="Margin" Value="0,0,10,0" />
   </Style>
-  <!-- Narrow windows: Play, favourite and More stay on one row; Play in VR is in the More menu. -->
+  <!-- Narrow windows: Play, favourite and More stay on one row; Play in VR takes the row under them. -->
   <Style Selector="Window.narrow Panel.page-vr-slot">
     <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="Window:not(.narrow) Panel.page-vr-row-slot">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="Button.glass.page-vr.page-vr-row">
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="Margin" Value="0,10,0,0" />
   </Style>
   <Style Selector="Button.page-vr TextBlock.play-label">
     <Setter Property="FontSize" Value="15" />
