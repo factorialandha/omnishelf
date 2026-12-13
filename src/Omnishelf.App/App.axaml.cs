@@ -29,7 +29,7 @@ public sealed class App : Application
             Action quit = window.Quit;
             if (vm.StartsAsConsole(StartedAtSignIn))
             {
-                // Console start (TV preview): straight into TV mode, full screen, black until the library is ready.
+                // Console start: straight into TV mode, full screen, black until the library is ready.
                 vm.StartConsoleSession();
                 desktop.MainWindow = window;
             }

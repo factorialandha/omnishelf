@@ -73,7 +73,7 @@ public sealed class SignInStartTests
     [Fact]
     public void The_settings_file_never_carries_it()
     {
-        var json = SettingsBackup.Write(true, true, false, ViewModels.LibrarySort.Name, [], new Dictionary<Omnishelf.Library.GameKey, Omnishelf.Library.GameStats>());
+        var json = SettingsBackup.Write(true, true, ViewModels.LibrarySort.Name, [], new Dictionary<Omnishelf.Library.GameKey, Omnishelf.Library.GameStats>());
         Assert.DoesNotContain("sign", json, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("startup", json, StringComparison.OrdinalIgnoreCase);
     }

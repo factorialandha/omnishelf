@@ -487,37 +487,9 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
         OnTvTabChanged(TvTab.Home);
     }
 
-    /// <summary>F11, the sidebar button and the menu item; does nothing while the TV mode preview is off.</summary>
+    /// <summary>F11, the sidebar button, the menu item and Settings.</summary>
     [RelayCommand]
-    private void ToggleTvMode()
-    {
-        if (IsTvMode || TvModeEnabled)
-        {
-            IsTvMode = !IsTvMode;
-        }
-    }
-
-    /// <summary>
-    /// TV mode ships in 1.0 as a preview, off by default: the Sources page turns it on,
-    /// and only then do F11, the sidebar button and the menu item appear.
-    /// </summary>
-    [ObservableProperty]
-    public partial bool TvModeEnabled { get; set; }
-
-    partial void OnTvModeEnabledChanged(bool value)
-    {
-        OnPropertyChanged(nameof(ShowStartInTv));
-        OnPropertyChanged(nameof(CanStartInTv));
-        if (!value && IsTvMode)
-        {
-            IsTvMode = false;
-        }
-
-        if (!loadingSetting)
-        {
-            _ = UseStoreAsync(st => st.SetSetting(TvPreviewSetting, value ? "1" : "0"), "Couldn't save the setting: the library file is busy or read-only.");
-        }
-    }
+    private void ToggleTvMode() => IsTvMode = !IsTvMode;
 
     /// <summary>The TV mode tab, switched with LB and RB (or Page Up and Page Down).</summary>
     [ObservableProperty]
@@ -1100,11 +1072,6 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
         if (MergeDuplicates)
         {
             yield return "merge";
-        }
-
-        if (TvModeEnabled)
-        {
-            yield return "tv";
         }
 
         if (KeepInTray)
@@ -1801,7 +1768,6 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
 
     private const string ShowOwnedSetting = "showOwnedGames";
     private const string WindowSetting = "window";
-    private const string TvPreviewSetting = "tvModePreview";
     private const string MergeSetting = "mergeDuplicates";
 
     /// <summary>The same game from different launchers shows once (on by default; titles decide).</summary>
@@ -1896,7 +1862,7 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     /// <summary>On start: if the sign-in entry is there but names another path, point it at this copy.</summary>
     internal void RepairSignInStart() => SignIn.Repair();
 
-    // ---- Console start: straight into TV mode at sign-in (TV preview only) ---------------------------
+    // ---- Console start: straight into TV mode at sign-in -------------------------------------------
 
     private const string StartInTvSetting = "startInTv";
 
@@ -1904,8 +1870,7 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     /// "Start in TV mode": with start at sign-in on, Omnishelf opens full screen in TV mode, like a console
     /// (a borderless window over the taskbar, never topmost; Explorer keeps running underneath). It uses the
     /// same Run value and flag as start at sign-in, so only this setting decides. Kept out of settings
-    /// export and import, like start at sign-in. Off by default; offered only while TV mode is a preview
-    /// that's turned on.
+    /// export and import, like start at sign-in. Off by default.
     /// </summary>
     [ObservableProperty]
     public partial bool StartInTvAtSignIn { get; set; }
@@ -1918,14 +1883,34 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>The "Start in TV mode" checkbox shows under start at sign-in when the TV preview is on.</summary>
-    public bool ShowStartInTv => CanStartAtSignIn && TvModeEnabled;
+    private const string RetiredTvPreviewSetting = "tvModePreview";
 
-    /// <summary>Settings shows "Start in TV mode" always, usable only with TV mode and start at sign-in both on.</summary>
-    public bool CanStartInTv => ShowStartInTv && StartAtSignIn;
+    /// <summary>
+    /// Once, when TV mode left preview: "Start in TV mode" used to count only while the TV preview was on. If
+    /// someone had it ticked but the preview off, they expect an ordinary start, so it's turned off rather than
+    /// suddenly starting full screen. The old row is then marked so this never runs again.
+    /// </summary>
+    internal static void RetireTvPreviewSetting(LibraryStore st)
+    {
+        var preview = st.GetSetting(RetiredTvPreviewSetting);
+        if (preview is null || preview == "retired")
+        {
+            return;
+        }
+
+        if (preview != "1" && st.GetSetting(StartInTvSetting) == "1")
+        {
+            st.SetSetting(StartInTvSetting, "0");
+        }
+
+        st.SetSetting(RetiredTvPreviewSetting, "retired");
+    }
+
+    /// <summary>Settings shows "Start in TV mode" under start at sign-in, usable only while that's on.</summary>
+    public bool CanStartInTv => CanStartAtSignIn && StartAtSignIn;
 
     /// <summary>Whether a start from the Run key opens as a console session rather than as usual.</summary>
-    public bool StartsAsConsole(bool startedAtSignIn) => startedAtSignIn && TvModeEnabled && StartInTvAtSignIn;
+    public bool StartsAsConsole(bool startedAtSignIn) => startedAtSignIn && StartInTvAtSignIn;
 
     /// <summary>
     /// This run started at sign-in straight into TV mode. Then the way out is "Exit to desktop", which
@@ -2352,7 +2337,7 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
         var saved = st.GetSetting(ShowOwnedSetting);
         loadingSetting = true;
         ShowOwnedGames = saved is null || saved == "1";
-        TvModeEnabled = st.GetSetting(TvPreviewSetting) == "1";
+        RetireTvPreviewSetting(st);
         StartInTvAtSignIn = st.GetSetting(StartInTvSetting) == "1";
         BetaUpdates = st.GetSetting(BetaUpdatesSetting) == "1";
         MergeDuplicates = st.GetSetting(MergeSetting) != "0";
@@ -2418,7 +2403,7 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     /// <summary>Writes the settings and each game's favourite, hidden and title choices to <paramref name="file"/>.</summary>
     public async Task ExportSettingsAsync(Stream file)
     {
-        var json = SettingsBackup.Write(ShowOwnedGames, MergeDuplicates, TvModeEnabled, Sort, disabledSources, stats);
+        var json = SettingsBackup.Write(ShowOwnedGames, MergeDuplicates, Sort, disabledSources, stats);
         try
         {
             await using var writer = new StreamWriter(file, new System.Text.UTF8Encoding(false));
@@ -2529,11 +2514,6 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
             settings[MergeSetting] = merge ? "1" : "0";
         }
 
-        if (data.TvModePreview is { } tv)
-        {
-            settings[TvPreviewSetting] = tv ? "1" : "0";
-        }
-
         if (data.Sort is { } sort)
         {
             settings[SortSetting] = sort.ToString();
@@ -2563,11 +2543,6 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
         if (data.MergeDuplicates is { } m)
         {
             MergeDuplicates = m;
-        }
-
-        if (data.TvModePreview is { } t)
-        {
-            TvModeEnabled = t;
         }
 
         if (data.Sort is { } so)

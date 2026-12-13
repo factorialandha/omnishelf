@@ -13,7 +13,6 @@ namespace Omnishelf.App.Services;
 public sealed record SettingsBackupData(
     bool? ShowOwnedGames,
     bool? MergeDuplicates,
-    bool? TvModePreview,
     LibrarySort? Sort,
     IReadOnlyList<string>? DisabledSources,
     IReadOnlyList<GameChoice> Games,
@@ -36,7 +35,7 @@ public static class SettingsBackup
 
     public const int MaxGames = 20_000;
 
-    public static string Write(bool showOwnedGames, bool mergeDuplicates, bool tvModePreview, LibrarySort sort,
+    public static string Write(bool showOwnedGames, bool mergeDuplicates, LibrarySort sort,
         IReadOnlyList<string> disabledSources, IReadOnlyDictionary<GameKey, GameStats> stats)
     {
         using var buffer = new MemoryStream();
@@ -48,7 +47,6 @@ public static class SettingsBackup
             w.WriteStartObject("settings");
             w.WriteBoolean("showOwnedGames", showOwnedGames);
             w.WriteBoolean("mergeDuplicates", mergeDuplicates);
-            w.WriteBoolean("tvModePreview", tvModePreview);
             w.WriteString("sort", sort.ToString());
             w.WriteStartArray("disabledSources");
             foreach (var id in disabledSources)
@@ -124,14 +122,13 @@ public static class SettingsBackup
                 return null;
             }
 
-            bool? showOwned = null, merge = null, tv = null;
+            bool? showOwned = null, merge = null;
             LibrarySort? sort = null;
             List<string>? disabled = null;
             if (root.TryGetProperty("settings", out var settings) && settings.ValueKind == JsonValueKind.Object)
             {
                 showOwned = Bool(settings, "showOwnedGames");
                 merge = Bool(settings, "mergeDuplicates");
-                tv = Bool(settings, "tvModePreview");
                 if (settings.TryGetProperty("sort", out var s) && s.ValueKind == JsonValueKind.String)
                 {
                     var name = s.GetString();
@@ -165,7 +162,7 @@ public static class SettingsBackup
                 }
             }
 
-            return new SettingsBackupData(showOwned, merge, tv, sort, disabled, [.. games.Values], skipped);
+            return new SettingsBackupData(showOwned, merge, sort, disabled, [.. games.Values], skipped);
         }
     }
 

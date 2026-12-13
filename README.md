@@ -19,7 +19,7 @@ One shelf for every game on your PC.
 
 Free and open source (MIT). Windows 10 and 11.
 
-**[Download the latest release](../../releases/latest)** (Setup.exe, or the .msi for managed PCs).
+**[Download the latest release](../../releases/latest)** (Setup.exe).
 Something wrong? Settings > Troubleshooting > Report a problem, or [open an issue](../../issues/new/choose).
 
 <!-- Screenshots: added from a real library before 1.0. -->

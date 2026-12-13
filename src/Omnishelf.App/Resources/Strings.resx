@@ -85,7 +85,7 @@
   <data name="FreeAndOpenSourceUnderTheMIT" xml:space="preserve"><value>Free and open source under the MIT licence.</value></data>
   <data name="FromFilesTheLaunchersKeepOnThis" xml:space="preserve"><value>From files the launchers keep on this PC: your Steam, Epic and GOG libraries, and Ubisoft games with cloud saves here. Nothing is sent anywhere, and no sign-in is used. The other launchers show installed games only.</value></data>
   <data name="FullScreenBiggerTilesF11" xml:space="preserve"><value>Full screen, bigger tiles (F11)</value></data>
-  <data name="FullScreenWithBiggerTilesForA" xml:space="preserve"><value>Full screen with bigger tiles, for a TV and a controller. It's still being finished, so it may change. Once on, F11 or the TV mode button switches it.</value></data>
+  <data name="FullScreenWithBiggerTilesForA" xml:space="preserve"><value>Full screen with bigger tiles, for a TV and a controller. F11 or the TV mode button switches it.</value></data>
   <data name="GamesWithTheSameTitleAreCombined" xml:space="preserve"><value>Games with the same title are combined. Its page offers each launcher's copy. Turn this off if two different games share a name.</value></data>
   <data name="Genres" xml:space="preserve"><value>Genres</value></data>
   <data name="HelpsDecideWhichLaunchersAndWindowsVersions" xml:space="preserve"><value>Helps decide which launchers and Windows versions to work on. It holds the Omnishelf and Windows versions, which launchers are installed with a rough game count, which of these settings are on, and counts of failed scans, failed launches and crashes since the last summary (the type of error and the part of Omnishelf, never the message). No game names, no file paths, no ID, and your IP address isn't kept. Off unless you turn it on.</value></data>
@@ -271,7 +271,7 @@
   <data name="StartingEllipsis" xml:space="preserve"><value>Starting…</value></data>
   <data name="StartingX" xml:space="preserve"><value>Starting {0}…</value></data>
   <data name="StartingXWasCancelled" xml:space="preserve"><value>Starting {0} was cancelled.</value></data>
-  <data name="StartInTVModeLikeAConsole" xml:space="preserve"><value>Start in TV mode, like a console (preview)</value></data>
+  <data name="StartInTVModeLikeAConsole" xml:space="preserve"><value>Start in TV mode, like a console</value></data>
   <data name="StartOmnishelfWhenISignInTo" xml:space="preserve"><value>Start Omnishelf when I sign in to Windows</value></data>
   <data name="StoppedWaitingForX" xml:space="preserve"><value>Stopped waiting for {0}.</value></data>
   <data name="StopWaiting" xml:space="preserve"><value>Stop waiting</value></data>
@@ -294,7 +294,7 @@
   <data name="TrayNoticeBody" xml:space="preserve"><value>It's in the notification area, timing your games. Right-click its icon to quit.</value></data>
   <data name="TrayNoticeTitle" xml:space="preserve"><value>Omnishelf is still running</value></data>
   <data name="TryAgain" xml:space="preserve"><value>Try again</value></data>
-  <data name="TryTVModePreview" xml:space="preserve"><value>Try TV mode (preview)</value></data>
+  <data name="OpenTVMode" xml:space="preserve"><value>Open TV mode</value></data>
   <data name="TurnALauncherOffAndOmnishelfStops" xml:space="preserve"><value>Turn a launcher off and Omnishelf stops reading its files. Its games leave the library; playtime and favourites are kept for when you turn it back on.</value></data>
   <data name="TurnedOff" xml:space="preserve"><value>Turned off</value></data>
   <data name="TVMode" xml:space="preserve"><value>TV mode</value></data>
@@ -521,7 +521,7 @@
   <data name="HiddenGamesX" xml:space="preserve"><value>{0} games hidden from the library</value></data>
   <data name="ShowHiddenGames" xml:space="preserve"><value>Show them</value></data>
   <data name="XShowHiddenGames" xml:space="preserve"><value>Show the {0}</value></data>
-  <data name="StartInTvNeedsBoth" xml:space="preserve"><value>Turn on TV mode and start at sign-in to use this.</value></data>
+  <data name="StartInTvNeedsBoth" xml:space="preserve"><value>Turn on start at sign-in to use this.</value></data>
   <data name="InstalledYourPickForPlay" xml:space="preserve"><value>Installed · your pick for Play</value></data>
   <data name="UseForPlay" xml:space="preserve"><value>Use for Play</value></data>
   <data name="UseXCopyForPlay" xml:space="preserve"><value>Use the {0} copy for Play</value></data>
