@@ -158,6 +158,9 @@
   <data name="NoFavouritesYetRightClickAGame" xml:space="preserve"><value>No favourites yet. Right-click a game, or open it, and choose Add to favourites.</value></data>
   <data name="NoGamesFound" xml:space="preserve"><value>No games found</value></data>
   <data name="NoGamesMatchX" xml:space="preserve"><value>No games match “{0}”.</value></data>
+  <data name="NoGamesMatchXWithTheseFilters" xml:space="preserve"><value>No games match “{0}” with these filters.</value></data>
+  <data name="ClearSearch" xml:space="preserve"><value>Clear search</value></data>
+  <data name="LookInExplore" xml:space="preserve"><value>Look in Explore</value></data>
   <data name="NoInstalledGamesFoundYet" xml:space="preserve"><value>No installed games found yet.</value></data>
   <data name="NoInstalledGamesGamesYouOwnBut" xml:space="preserve"><value>No installed games. Games you own but haven't installed are under Not installed.</value></data>
   <data name="NoneFoundShort" xml:space="preserve"><value>not found</value></data>
@@ -166,6 +169,7 @@
   <data name="NotInstalled" xml:space="preserve"><value>Not installed</value></data>
   <data name="NotFoundOnThisPc" xml:space="preserve"><value>Not found on this PC</value></data>
   <data name="NotInstalledCaps" xml:space="preserve"><value>NOT INSTALLED</value></data>
+  <data name="InstalledDotX" xml:space="preserve"><value>Installed · {0}</value></data>
   <data name="NotInstalledDotX" xml:space="preserve"><value>Not installed · {0}</value></data>
   <data name="NotInstalledInstallItInXTo" xml:space="preserve"><value>Not installed. Install it in {0} to play.</value></data>
   <data name="NotInstalledX" xml:space="preserve"><value>Not installed ({0})</value></data>
@@ -177,7 +181,7 @@
   <data name="OmnishelfCaps" xml:space="preserve"><value>OMNISHELF</value></data>
   <data name="OmnishelfChecksGitHubForANewVersion" xml:space="preserve"><value>Omnishelf checks GitHub for a new version and installs it when you quit. Each update is checked for Omnishelf's signature first.</value></data>
   <data name="OmnishelfCouldntCheckTheFileXStarts" xml:space="preserve"><value>Omnishelf couldn't check the file {0} starts from. Rescan, then try again.</value></data>
-  <data name="OmnishelfLooksForInstalledGamesInSteam" xml:space="preserve"><value>Omnishelf looks for installed games in Steam, Epic, GOG, Ubisoft, Xbox, EA and Battle.net. Install a game or sign in to a launcher, then rescan.</value></data>
+  <data name="OmnishelfLooksForInstalledGamesInSteam" xml:space="preserve"><value>Omnishelf looks for installed games in your launchers on this PC. Install a game or sign in to a launcher, then rescan.</value></data>
   <data name="OmnishelfReadsTheFilesYourLaunchersKeep" xml:space="preserve"><value>Omnishelf reads the files your launchers keep on this PC. It only signs in to a store if you do so under Launchers and accounts, and your library, playtime and settings stay here. It only goes online for the things below. Play and Install hand off to your launchers, which go online on their own, and links in About open in your browser.</value></data>
   <data name="OmnishelfsLibraryFileWasDamagedSoIt" xml:space="preserve"><value>Omnishelf's library file was damaged, so it started a new one. Earlier playtime was kept in a copy next to it.</value></data>
   <data name="OmnishelfStoppedThisLaunchBecauseItDidnt" xml:space="preserve"><value>Omnishelf stopped this launch because it didn't pass a safety check ({0}). Rescan, then try again.</value></data>
@@ -245,6 +249,8 @@
   <data name="Settings" xml:space="preserve"><value>Settings</value></data>
   <data name="SettingsALauncherHasAProblem" xml:space="preserve"><value>Settings, a launcher has a problem</value></data>
   <data name="SettingsExported" xml:space="preserve"><value>Settings exported.</value></data>
+  <data name="SettingsExportTooManyGames" xml:space="preserve"><value>Couldn't export: {0:N0} games are marked as favourite, hidden or renamed, but a settings file can hold {1:N0}. Clear some of those choices, then try again. Nothing was saved.</value></data>
+  <data name="SettingsExportTooBig" xml:space="preserve"><value>Couldn't export: the settings file would be over {0} MB, which is too big to import again. Shorten some renamed titles or clear some choices, then try again. Nothing was saved.</value></data>
   <data name="SettingsImported" xml:space="preserve"><value>Settings imported.</value></data>
   <data name="SettingsImportedWithChoicesFor1Game" xml:space="preserve"><value>Settings imported, with choices for 1 game.</value></data>
   <data name="SettingsImportedWithChoicesForXGames" xml:space="preserve"><value>Settings imported, with choices for {0} games.</value></data>
@@ -275,7 +281,7 @@
   <data name="StartOmnishelfWhenISignInTo" xml:space="preserve"><value>Start Omnishelf when I sign in to Windows</value></data>
   <data name="StoppedWaitingForX" xml:space="preserve"><value>Stopped waiting for {0}.</value></data>
   <data name="StopWaiting" xml:space="preserve"><value>Stop waiting</value></data>
-  <data name="ThatFileIsntAnImageOmnishelfCan" xml:space="preserve"><value>That file isn't an image Omnishelf can use. Pick a PNG, JPEG, WebP or BMP under 20 MB and 8192 pixels a side.</value></data>
+  <data name="ThatFileIsntAnImageOmnishelfCan" xml:space="preserve"><value>That file isn't an image Omnishelf can use. Pick a PNG, JPEG, WebP or BMP under 20 MB and 8192 pixels a side.</value></data>
   <data name="ThatIsntAnOmnishelfSettingsFile" xml:space="preserve"><value>That isn't an Omnishelf settings file.</value></data>
   <data name="TheDefaultImageComesBackWhenYou" xml:space="preserve"><value>The default image comes back when you press Save.</value></data>
   <data name="TheGamesFile" xml:space="preserve"><value>The game's file</value></data>
@@ -326,31 +332,31 @@
   <data name="XAndXMoreLaunchers" xml:space="preserve"><value>{0} and {1} more launchers</value></data>
   <data name="XAsksForAdministratorRightsStartIt" xml:space="preserve"><value>{0} asks for administrator rights. Start it from {1} instead.</value></data>
   <data name="XAsksForAdministratorRightsWhichOmnishelf" xml:space="preserve"><value>{0} asks for administrator rights, which Omnishelf never gives. Start it from its own shortcut instead.</value></data>
-  <data name="XBytes" xml:space="preserve"><value>{0} bytes</value></data>
+  <data name="XBytes" xml:space="preserve"><value>{0} bytes</value></data>
   <data name="XCantOpenAnInstallPageFor" xml:space="preserve"><value>{0} can't open an install page for {1}.</value></data>
   <data name="XClosedAfterX" xml:space="preserve"><value>{0} closed after {1}</value></data>
   <data name="XCouldNotBeFoundItMay" xml:space="preserve"><value>{0} could not be found. It may have been moved or uninstalled. Rescan to update the library.</value></data>
   <data name="XCouldNotBeFoundShort" xml:space="preserve"><value>{0} could not be found. It may have been moved or uninstalled.</value></data>
   <data name="XCouldntBeOpened" xml:space="preserve"><value>{0} couldn't be opened.</value></data>
   <data name="XCouldntStartX" xml:space="preserve"><value>{0} couldn't start {1}.</value></data>
-  <data name="XDaysAgo" xml:space="preserve"><value>{0} days ago</value></data>
+  <data name="XDaysAgo" xml:space="preserve"><value>{0} days ago</value></data>
   <data name="XDidNotStartWithinTwoMinutes" xml:space="preserve"><value>{0} did not start within two minutes.</value></data>
   <data name="XDidNotStartWithinTwoMinutesShort" xml:space="preserve"><value>{0} did not start within two minutes</value></data>
   <data name="XDidntOpenIsItInstalledOpen" xml:space="preserve"><value>{0} didn't open. Is it installed? Open it and install {1} from there.</value></data>
   <data name="XDidntStart" xml:space="preserve"><value>{0} didn't start</value></data>
   <data name="XEnter" xml:space="preserve"><value>{0} · Enter</value></data>
   <data name="XGames" xml:space="preserve"><value>{0} games</value></data>
-  <data name="XH" xml:space="preserve"><value>{0} h</value></data>
-  <data name="XHoursAgo" xml:space="preserve"><value>{0} hours ago</value></data>
-  <data name="XHXMin" xml:space="preserve"><value>{0} h {1} min</value></data>
+  <data name="XH" xml:space="preserve"><value>{0} h</value></data>
+  <data name="XHoursAgo" xml:space="preserve"><value>{0} hours ago</value></data>
+  <data name="XHXMin" xml:space="preserve"><value>{0} h {1} min</value></data>
   <data name="XIsAlreadyInYourLibrary" xml:space="preserve"><value>{0} is already in your library.</value></data>
   <data name="XIsBackInTheLibrary" xml:space="preserve"><value>{0} is back in the library.</value></data>
   <data name="XIsHiddenFindItUnderHidden" xml:space="preserve"><value>{0} is hidden. Find it under Hidden to bring it back.</value></data>
   <data name="XIsStillRunningRestartAnyway" xml:space="preserve"><value>{0} is still running. Restart anyway?</value></data>
   <data name="XIsStillRunningShutDownAnyway" xml:space="preserve"><value>{0} is still running. Shut down anyway?</value></data>
   <data name="XLaunchersOfXChecked" xml:space="preserve"><value>{0} of {1} launchers checked</value></data>
-  <data name="XMin" xml:space="preserve"><value>{0} min</value></data>
-  <data name="XMinutesAgo" xml:space="preserve"><value>{0} minutes ago</value></data>
+  <data name="XMin" xml:space="preserve"><value>{0} min</value></data>
+  <data name="XMinutesAgo" xml:space="preserve"><value>{0} minutes ago</value></data>
   <data name="XNotInstalled" xml:space="preserve"><value>{0} · not installed</value></data>
   <data name="XNotInstalledX" xml:space="preserve"><value>{0} · not installed · {1}</value></data>
   <data name="XOpensXToInstallX" xml:space="preserve"><value>{0}: opens {1} to install {2}</value></data>
@@ -385,7 +391,7 @@
   <data name="ExplorePrivacyNote" xml:space="preserve"><value>Picked on this PC. Only each game's store ID and title are looked up, like covers; play time never leaves your PC.</value></data>
   <data name="ExploreNeedsOmnishelfsArtServer" xml:space="preserve"><value>Explore needs Omnishelf's art server, which is turned off on this PC.</value></data>
   <data name="LookingAtXOfXGames" xml:space="preserve"><value>Looking at {0} of {1} games…</value></data>
-  <data name="ArtServerBusyTryingAgainInAboutXMin" xml:space="preserve"><value>The art server asked Omnishelf to slow down. Looked at {0} of {1} games; trying again in about {2} min.</value></data>
+  <data name="ArtServerBusyTryingAgainInAboutXMin" xml:space="preserve"><value>The art server asked Omnishelf to slow down. Looked at {0} of {1} games; trying again in about {2} min.</value></data>
   <data name="ArtServerBusyTryingAgainSoon" xml:space="preserve"><value>The art server asked Omnishelf to slow down. Looked at {0} of {1} games; trying again in under a minute.</value></data>
   <data name="UseTheTestArtServer" xml:space="preserve"><value>Use the test art server</value></data>
   <data name="TestArtServerExplain" xml:space="preserve"><value>Omnishelf's staging server gets new features first, so it may be down now and then. It receives the same details as the normal server.</value></data>
@@ -532,7 +538,7 @@
   <data name="CouldntSaveCopyForX" xml:space="preserve"><value>Couldn't save which copy of {0} Play uses: the library file couldn't be written.</value></data>
   <data name="NewOnPcCaps" xml:space="preserve"><value>NEW ON PC</value></data>
   <data name="ComingSoonCaps" xml:space="preserve"><value>COMING SOON</value></data>
-  <data name="OutInTheLast90DaysMostFollowed" xml:space="preserve"><value>PC games out in the last 90 days, most followed on IGDB first. The same list for everyone: nothing about you is sent.</value></data>
+  <data name="OutInTheLast90DaysMostFollowed" xml:space="preserve"><value>PC games out in the last 90 days, most followed on IGDB first. The same list for everyone: nothing about you is sent.</value></data>
   <data name="DueInTheNextYearMostFollowed" xml:space="preserve"><value>PC games due in the next year, most followed on IGDB first. The same list for everyone: nothing about you is sent.</value></data>
   <data name="CouldntGetThisListFromOmnishelfsArtServer" xml:space="preserve"><value>Couldn't get this list from Omnishelf's art server. It tries again next time you open it.</value></data>
   <data name="NoNewXGamesRightNow" xml:space="preserve"><value>No new {0} games right now.</value></data>
@@ -646,8 +652,8 @@
   <data name="LeavingTvPutsBackTheDesktop" xml:space="preserve"><value>Leaving TV mode puts the desktop's own screen settings back.</value></data>
   <data name="CouldntSaveAWayBack" xml:space="preserve"><value>Nothing changed: Omnishelf couldn't save a way back first.</value></data>
   <data name="WindowsDidntAcceptThatScreenSetting" xml:space="preserve"><value>Windows didn't accept that screen setting, so nothing changed.</value></data>
-  <data name="GoesBackInOneSecond" xml:space="preserve"><value>If you can't see this, wait: it goes back in 1 second.</value></data>
-  <data name="GoesBackInXSeconds" xml:space="preserve"><value>If you can't see this, wait: it goes back in {0} seconds.</value></data>
+  <data name="GoesBackInOneSecond" xml:space="preserve"><value>If you can't see this, wait: it goes back in 1 second.</value></data>
+  <data name="GoesBackInXSeconds" xml:space="preserve"><value>If you can't see this, wait: it goes back in {0} seconds.</value></data>
   <data name="Muted" xml:space="preserve"><value>Muted</value></data>
   <data name="DefaultSoundOutput" xml:space="preserve"><value>Default sound output</value></data>
   <data name="BatteryFull" xml:space="preserve"><value>Battery full</value></data>
@@ -709,7 +715,7 @@
   <data name="WindowsSettingsLink" xml:space="preserve"><value>Windows Settings ↗</value></data>
   <data name="WindowsUpdate" xml:space="preserve"><value>Windows Update</value></data>
   <data name="XAtY" xml:space="preserve"><value>{0} · {1}</value></data>
-  <data name="XChangesGoBack" xml:space="preserve"><value>{0} · changes take effect at once, and go back in {1} seconds unless you keep them.</value></data>
+  <data name="XChangesGoBack" xml:space="preserve"><value>{0} · changes take effect at once, and go back in {1} seconds unless you keep them.</value></data>
   <data name="CloseCaps" xml:space="preserve"><value>CLOSE</value></data>
   <data name="GoBackCaps" xml:space="preserve"><value>GO BACK</value></data>
   <data name="TvAccessibility" xml:space="preserve"><value>Accessibility</value></data>
@@ -734,7 +740,7 @@
   <data name="OrderBestMatch" xml:space="preserve"><value>Best match</value></data>
   <data name="OrderCapsBestMatch" xml:space="preserve"><value>ORDER: BEST MATCH</value></data>
   <data name="OrderCapsMostFollowed" xml:space="preserve"><value>ORDER: MOST FOLLOWED</value></data>
-  <data name="OutInTheLast90DaysBestMatch" xml:space="preserve"><value>PC games out in the last 90 days, best match to what you play first. Matching happens on this PC: nothing about you is sent.</value></data>
+  <data name="OutInTheLast90DaysBestMatch" xml:space="preserve"><value>PC games out in the last 90 days, best match to what you play first. Matching happens on this PC: nothing about you is sent.</value></data>
   <data name="DueInTheNextYearBestMatch" xml:space="preserve"><value>PC games due in the next year, best match to what you play first. Matching happens on this PC: nothing about you is sent.</value></data>
   <data name="OneGameHasNoGenreInfoYet" xml:space="preserve"><value>1 game doesn't have genre info yet. It comes in as covers load.</value></data>
   <data name="XGamesHaveNoGenreInfoYet" xml:space="preserve"><value>{0} games don't have genre info yet. It comes in as covers load.</value></data>
@@ -749,4 +755,45 @@
   <data name="ReportAProblemButton" xml:space="preserve"><value>Report a problem ↗</value></data>
   <data name="ReportAProblemExplain" xml:space="preserve"><value>Opens a GitHub issue with your Omnishelf and Windows versions and each launcher's status filled in. Nothing is sent until you submit it. Attaching a detection report helps.</value></data>
   <data name="ReadTheFullPrivacyPolicy" xml:space="preserve"><value>Read the full privacy policy ↗</value></data>
+  <data name="NowPlayingCaps" xml:space="preserve"><value>NOW PLAYING</value></data>
+  <data name="ThisSessionX" xml:space="preserve"><value>This session {0}</value></data>
+  <data name="HoldViewMenuToComeBack" xml:space="preserve"><value>Hold View + Menu to come back here.</value></data>
+  <data name="ComeBackShortcut" xml:space="preserve"><value>Controller shortcut to return to Omnishelf</value></data>
+  <data name="ComeBackShortcutCaption" xml:space="preserve"><value>During a game Omnishelf started, hold View + Menu for 1.5 seconds to come back here. Some anti-cheat software may notice the key Omnishelf sends to do this.</value></data>
+  <data name="BackToGameCaps" xml:space="preserve"><value>BACK TO GAME</value></data>
+  <data name="N4ComeBackFromAGame" xml:space="preserve"><value>4. Come back from a game</value></data>
+  <data name="HoldViewMenuForASecondAndAHalf" xml:space="preserve"><value>During a game Omnishelf started, hold View + Menu for 1.5 seconds. Omnishelf comes back with the game still running; A or B goes back to it.</value></data>
+  <data name="ShowXNotOnThisPc" xml:space="preserve"><value>Show {0} not on this PC</value></data>
+  <data name="HideXNotOnThisPc" xml:space="preserve"><value>Hide {0} not on this PC</value></data>
+  <data name="NotOnThisPc" xml:space="preserve"><value>Not on this PC</value></data>
+  <data name="NoLaunchersFoundOnThisPc" xml:space="preserve"><value>No game launchers found on this PC.</value></data>
+  <data name="Filters" xml:space="preserve"><value>Filters</value></data>
+  <data name="FiltersX" xml:space="preserve"><value>Filters · {0}</value></data>
+  <data name="Launcher" xml:space="preserve"><value>Launcher</value></data>
+  <data name="Genre" xml:space="preserve"><value>Genre</value></data>
+  <data name="ClearAll" xml:space="preserve"><value>Clear all</value></data>
+  <data name="FiltersOpenedNoneOn" xml:space="preserve"><value>Filters, none on</value></data>
+  <data name="FiltersXOn" xml:space="preserve"><value>Filters, {0} on</value></data>
+  <data name="SomeGamesMayBeMissing" xml:space="preserve"><value>Some games may be missing.</value></data>
+  <data name="WhatSigningInGives" xml:space="preserve"><value>What signing in gives</value></data>
+  <data name="HideDetails" xml:space="preserve"><value>Hide details</value></data>
+  <data name="WhatSigningInToXGives" xml:space="preserve"><value>What signing in to {0} gives</value></data>
+  <data name="DataSends" xml:space="preserve"><value>Sends</value></data>
+  <data name="DataTo" xml:space="preserve"><value>To</value></data>
+  <data name="DataWhy" xml:space="preserve"><value>Why</value></data>
+  <data name="TechnicalDetails" xml:space="preserve"><value>Technical details</value></data>
+  <data name="CoversSends" xml:space="preserve"><value>The launcher and the game's ID, and for some launchers its title</value></data>
+  <data name="CoversTo" xml:space="preserve"><value>Omnishelf's art server, which asks IGDB or the Steam store and doesn't keep your IP address</value></data>
+  <data name="CoversWhy" xml:space="preserve"><value>Covers, descriptions, screenshots and genres; each is fetched once and saved here</value></data>
+  <data name="SummarySends" xml:space="preserve"><value>Versions, installed launchers with a rough game count, which settings are on, counts of failures</value></data>
+  <data name="SummaryTo" xml:space="preserve"><value>Omnishelf's server, which doesn't keep your IP address</value></data>
+  <data name="SummaryWhy" xml:space="preserve"><value>Deciding which launchers and Windows versions to work on</value></data>
+  <data name="UpdatesSends" xml:space="preserve"><value>Nothing about you</value></data>
+  <data name="UpdatesTo" xml:space="preserve"><value>GitHub</value></data>
+  <data name="UpdatesWhy" xml:space="preserve"><value>New versions, each checked for Omnishelf's signature before it installs</value></data>
+  <data name="RulesWhy" xml:space="preserve"><value>Keeping game detection right when a launcher changes</value></data>
+  <data name="StepXOf4" xml:space="preserve"><value>Step {0} of 4</value></data>
+  <data name="Next" xml:space="preserve"><value>Next</value></data>
+  <data name="Previous" xml:space="preserve"><value>Previous</value></data>
+  <data name="StepCaps" xml:space="preserve"><value>STEP</value></data>
 </root>

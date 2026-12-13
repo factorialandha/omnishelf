@@ -23,10 +23,36 @@ public sealed class TwoColumn : Panel
     public static readonly StyledProperty<VerticalAlignment> RowAlignmentProperty =
         AvaloniaProperty.Register<TwoColumn, VerticalAlignment>(nameof(RowAlignment), VerticalAlignment.Top);
 
+    /// <summary>Stack (as <see cref="Stacked"/>) whenever the panel is narrower than this.</summary>
+    public static readonly StyledProperty<double> StackBelowProperty =
+        AvaloniaProperty.Register<TwoColumn, double>(nameof(StackBelow));
+
+    /// <summary>
+    /// Side by side, the first child goes on the right at <see cref="LeftWidth"/> and the second fills the
+    /// left. Stacked, the children keep their order.
+    /// </summary>
+    public static readonly StyledProperty<bool> FirstOnRightProperty =
+        AvaloniaProperty.Register<TwoColumn, bool>(nameof(FirstOnRight));
+
     static TwoColumn()
     {
-        AffectsMeasure<TwoColumn>(LeftWidthProperty, GapProperty, StackedProperty, RowAlignmentProperty);
+        AffectsMeasure<TwoColumn>(LeftWidthProperty, GapProperty, StackedProperty, RowAlignmentProperty, StackBelowProperty, FirstOnRightProperty);
     }
+
+    public double StackBelow
+    {
+        get => GetValue(StackBelowProperty);
+        set => SetValue(StackBelowProperty, value);
+    }
+
+    public bool FirstOnRight
+    {
+        get => GetValue(FirstOnRightProperty);
+        set => SetValue(FirstOnRightProperty, value);
+    }
+
+    /// <summary>Stacked now: set so, or narrower than <see cref="StackBelow"/>.</summary>
+    private bool IsStackedAt(double width) => Stacked || width < StackBelow;
 
     public double LeftWidth
     {
@@ -60,13 +86,14 @@ public sealed class TwoColumn : Panel
     {
         var (left, right) = Parts();
         var width = double.IsInfinity(availableSize.Width) ? 1200 : availableSize.Width;
-        if (!Stacked && right is null && left is not null)
+        var stacked = IsStackedAt(width);
+        if (!stacked && right is null && left is not null)
         {
             left.Measure(new Size(Math.Min(LeftWidth, width), double.PositiveInfinity));
             return left.DesiredSize;
         }
 
-        if (Stacked || right is null || left is null)
+        if (stacked || right is null || left is null)
         {
             double h = 0, w = 0;
             foreach (var c in new[] { left, right }.OfType<Control>())
@@ -89,18 +116,19 @@ public sealed class TwoColumn : Panel
     protected override Size ArrangeOverride(Size finalSize)
     {
         var (left, right) = Parts();
+        var stacked = IsStackedAt(finalSize.Width);
         foreach (var hidden in Children.Where(c => c != left && c != right))
         {
             hidden.Arrange(default);
         }
 
-        if (!Stacked && right is null && left is not null)
+        if (!stacked && right is null && left is not null)
         {
             left.Arrange(new Rect(0, Top(left.DesiredSize.Height, finalSize.Height), Math.Min(LeftWidth, finalSize.Width), left.DesiredSize.Height));
             return finalSize;
         }
 
-        if (Stacked || right is null || left is null)
+        if (stacked || right is null || left is null)
         {
             double y = 0;
             foreach (var c in new[] { left, right }.OfType<Control>())
@@ -114,8 +142,15 @@ public sealed class TwoColumn : Panel
 
         var leftWidth = Math.Min(LeftWidth, finalSize.Width);
         var rowHeight = finalSize.Height;
-        left.Arrange(new Rect(0, Top(left.DesiredSize.Height, rowHeight), leftWidth, left.DesiredSize.Height));
         var rightWidth = Math.Max(0, finalSize.Width - leftWidth - Gap);
+        if (FirstOnRight)
+        {
+            right.Arrange(new Rect(0, Top(right.DesiredSize.Height, rowHeight), rightWidth, right.DesiredSize.Height));
+            left.Arrange(new Rect(rightWidth + Gap, Top(left.DesiredSize.Height, rowHeight), leftWidth, left.DesiredSize.Height));
+            return finalSize;
+        }
+
+        left.Arrange(new Rect(0, Top(left.DesiredSize.Height, rowHeight), leftWidth, left.DesiredSize.Height));
         right.Arrange(new Rect(leftWidth + Gap, Top(right.DesiredSize.Height, rowHeight), rightWidth, right.DesiredSize.Height));
         return finalSize;
     }
