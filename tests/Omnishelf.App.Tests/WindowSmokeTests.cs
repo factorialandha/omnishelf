@@ -34,7 +34,9 @@ public sealed class WindowSmokeTests
     /// Set OMNISHELF_SCREENSHOTS to a folder to save a frame of each state for UI review.
     /// </summary>
     [Fact]
-    public void Main_window_game_page_and_overlays_render()
+    public void Main_window_game_page_and_overlays_render() => UiThread.Run(Render);
+
+    private static void Render()
     {
         // No cover downloads from a test.
         LibraryViewModel.CoversOff = true;
