@@ -15,5 +15,6 @@
     <ProjectReference Include="..\..\src\Omnishelf.Library\Omnishelf.Library.csproj" />
     <ProjectReference Include="..\..\src\Omnishelf.Sources\Omnishelf.Sources.csproj" />
     <ProjectReference Include="..\..\src\Omnishelf.Rules\Omnishelf.Rules.csproj" />
+    <ProjectReference Include="..\..\src\Omnishelf.Platform.Linux\Omnishelf.Platform.Linux.csproj" />
   </ItemGroup>
 </Project>

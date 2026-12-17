@@ -18,6 +18,10 @@ public static partial class LaunchPlanValidator
         ["ubisoft"] = "uplay",
         ["gog"] = "goggalaxy", // Install pages only: installed GOG games start through GalaxyClient.exe.
         ["amazon"] = "amazon-games",
+
+        // Linux: Heroic and Lutris start what they installed, with their own Wine or Proton setup.
+        ["heroic"] = "heroic",
+        ["lutris"] = "lutris",
     };
 
     // Install pages for games the account owns but hasn't installed. Anchored at both ends (\z), and
@@ -103,6 +107,8 @@ public static partial class LaunchPlanValidator
             "ubisoft" => $"launch/{game.ExternalId}",
             "amazon" => $"play/{game.ExternalId}",
             "epic" => EpicRest(game),
+            "heroic" => HeroicRest(game.ExternalId),
+            "lutris" => $"rungameid/{game.ExternalId}",
             _ => null,
         };
 
@@ -115,6 +121,18 @@ public static partial class LaunchPlanValidator
         return expected is not null && plan.Rest == expected
             ? LaunchVerdict.Ok()
             : LaunchVerdict.Reject("URI does not match the expected shape for this game");
+    }
+
+    /// <summary>Heroic's launch link for "&lt;runner&gt;.&lt;app name&gt;": <c>launch?appName=&lt;app name&gt;&amp;runner=&lt;runner&gt;</c>.</summary>
+    public static string? HeroicRest(string externalId)
+    {
+        if (!IdPatterns.IsValid(SourceId.Heroic, externalId))
+        {
+            return null;
+        }
+
+        var dot = externalId.IndexOf('.', StringComparison.Ordinal);
+        return $"launch?appName={externalId[(dot + 1)..]}&runner={externalId[..dot]}";
     }
 
     private static LaunchVerdict ValidateInstall(LaunchPlan.Uri plan, DetectedGame game)

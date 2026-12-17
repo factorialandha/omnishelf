@@ -26,8 +26,8 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
 
     /// <summary>"Recently added" cards on TV Home.</summary>
     private const int RecentlyAddedCount = 3;
-    private readonly Launcher launcher = WindowsPlatform.CreateLauncher();
-    private readonly SessionTracker tracker = WindowsPlatform.CreateTracker();
+    private readonly Launcher launcher = HostPlatform.CreateLauncher();
+    private readonly SessionTracker tracker = HostPlatform.CreateTracker();
     private readonly CancellationTokenSource lifetime = new();
     private readonly LibraryStore? store;
     private readonly string? storeError;
@@ -811,7 +811,7 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     internal static bool CoversOff { get; set; }
 
     /// <summary>The machine scans and the watcher read; the idle check swaps in its fixed library.</summary>
-    internal static Func<Omnishelf.Core.Host.IRawHost> CreateHost { get; set; } = WindowsPlatform.CreateHost;
+    internal static Func<Omnishelf.Core.Host.IRawHost> CreateHost { get; set; } = HostPlatform.CreateHost;
 
     // ---- Detection rule updates (signed; threat T6) ------------------------------------------------
 
@@ -1404,8 +1404,8 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
 
         // A VR game leaves SteamVR's window behind when it closes: Omnishelf may come back over it too.
         return game.Source == SourceId.Steam && game.Vr != VrSupport.None
-            ? [.. WindowsPlatform.ProcessIdsOf(exe), .. SteamVrProcessIds()]
-            : WindowsPlatform.ProcessIdsOf(exe);
+            ? [.. HostPlatform.ProcessIdsOf(exe), .. SteamVrProcessIds()]
+            : HostPlatform.ProcessIdsOf(exe);
     }
 
     /// <summary>
@@ -2624,7 +2624,7 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     public bool CanShowReportFolder => ReportFolder is not null;
 
     [RelayCommand]
-    private void ShowReportFolder() => WindowsPlatform.OpenFolder(ReportFolder);
+    private void ShowReportFolder() => HostPlatform.OpenFolder(ReportFolder);
 
     /// <summary>
     /// Scans every launcher that is turned on (owned games only when "Show games I own" is on) and writes the same plain-text report
@@ -2755,7 +2755,7 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     // ---- Games the user adds ("Added by you") ---------------------------------------------------
 
     /// <summary>Folders an added game may never run from; tests replace it.</summary>
-    internal static Func<IReadOnlyList<string?>> ForbiddenRunRoots { get; set; } = WindowsPlatform.ForbiddenRunRoots;
+    internal static Func<IReadOnlyList<string?>> ForbiddenRunRoots { get; set; } = HostPlatform.ForbiddenRunRoots;
 
     /// <summary>Raised by "Add a game"; the window opens the file picker and calls <see cref="AddGameAsync"/>.</summary>
     public event EventHandler? AddGameRequested;
@@ -2776,7 +2776,7 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
         }
 
         var roots = ForbiddenRunRoots();
-        var final = path is null ? null : WindowsPlatform.FinalPathOf(path);
+        var final = path is null ? null : HostPlatform.FinalPathOf(path);
         if ((ManualExe.Refusal(path, roots) ?? (final is null ? null : ManualExe.Refusal(final, roots))) is { } why)
         {
             StatusText = why;
@@ -3647,7 +3647,7 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void OpenFolder(GameTileViewModel tile)
     {
-        if (!WindowsPlatform.OpenFolder(tile.Game.InstallPath))
+        if (!HostPlatform.OpenFolder(tile.Game.InstallPath))
         {
             StatusText = Strings.Format(Strings.TheInstallFolderForXCouldNot, tile.Title);
         }
@@ -3856,7 +3856,7 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
             pendingConfirm = tile;
             pendingKey = key;
             Overlay.ShowConfirm(tile, toConfirm.Args.Count == 0 ? toConfirm.ExePath : Strings.Format(Strings.Join, toConfirm.ExePath, string.Join(' ', toConfirm.Args)),
-                WindowsPlatform.IsFromInternet(toConfirm.ExePath));
+                HostPlatform.IsFromInternet(toConfirm.ExePath));
             return;
         }
 
@@ -3891,14 +3891,14 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
             return null;
         }
 
-        return WindowsPlatform.FinalPathOf(exe!) is { } final
+        return HostPlatform.FinalPathOf(exe!) is { } final
             ? ManualExe.Refusal(final, roots)
             : Strings.TheGamesFileCouldNotBeFound;
     }
 
     /// <summary>Whether this game's own launcher client is already running (so we do not say "Opening").</summary>
     private static bool IsClientRunning(GameTileViewModel tile) =>
-        tile.Result.Probe.LauncherExe is { } exe && WindowsPlatform.IsRunning(exe);
+        tile.Result.Probe.LauncherExe is { } exe && HostPlatform.IsRunning(exe);
 
     /// <summary>Mark every tile of this game (Continue row and wall) with a launch state.</summary>
     /// <summary>Marks when the game's running session began, or clears it; true when "Now playing" changed.</summary>

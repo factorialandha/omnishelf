@@ -2,6 +2,7 @@ using System.Globalization;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Omnishelf.App.Services;
 using Omnishelf.Core.Host;
 using Omnishelf.Core.Sources;
 using Omnishelf.Library;
@@ -165,7 +166,7 @@ public sealed partial class GamePageViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(HasInstallSize), nameof(HasDetailRows))]
     public partial string? InstallSize { get; set; }
 
-    public string? Folder => Tile.IsInstalled && !string.IsNullOrEmpty(Tile.Game.InstallPath) ? Tile.Game.InstallPath : null;
+    public string? Folder => Tile.IsInstalled && !string.IsNullOrEmpty(Tile.Game.InstallPath) ? HostPlatform.Display(Tile.Game.InstallPath) : null;
 
     public bool HasDeveloper => Developer is not null;
 

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Linux layer: files, folders, running processes and starting games, with the whole file system shown as Z:\ (as Wine does). -->
+  <PropertyGroup>
+    <RootNamespace>Omnishelf.Platform.Linux</RootNamespace>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Omnishelf.Core\Omnishelf.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Omnishelf.Tests" />
+  </ItemGroup>
+</Project>

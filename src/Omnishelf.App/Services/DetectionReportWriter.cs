@@ -1,6 +1,5 @@
 using Omnishelf.Core.Detection;
 using Omnishelf.Core.Sources;
-using Omnishelf.Platform.Windows;
 
 namespace Omnishelf.App.Services;
 
@@ -15,7 +14,7 @@ internal static class DetectionReportWriter
     /// <param name="includeOwned">Read owned games too: the app passes "Show games I own"; <c>--report</c> passes true.</param>
     public static string Build(IReadOnlyList<ISource> sources, IReadOnlyCollection<string> turnedOff, bool includeOwned)
     {
-        var host = WindowsPlatform.CreateHost();
+        var host = HostPlatform.CreateHost();
         var results = new DetectionRunner(host, includeOwned: includeOwned).RunAllAsync(sources).GetAwaiter().GetResult();
         return DetectionReport.Build(results, host.DirectoryExists, DateTimeOffset.Now, turnedOff, includeOwned);
     }

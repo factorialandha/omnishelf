@@ -64,6 +64,8 @@ public sealed class SteamSource : SourceBase, IOwnedGamesSource
         files:
         [
             @"**\steam.exe",
+            // Linux (Z:\ is the Linux file system): the client's start script marks a Steam folder.
+            @"Z:\**\steam.sh",
             @"**\steamapps\libraryfolders.vdf",
             @"**\steamapps\appmanifest_*.acf",
             @"**\userdata\*\config\localconfig.vdf",
@@ -210,6 +212,38 @@ public sealed class SteamSource : SourceBase, IOwnedGamesSource
             }
         }
 
+        return ProbeLinux(host);
+    }
+
+    /// <summary>
+    /// Steam's folders on Linux, under the home folder: the native client's, the older link to it, and the
+    /// Flatpak's. The first with Steam's start script wins. On Windows the home folder is a C:\ path and none exist.
+    /// </summary>
+    internal static readonly string[] LinuxRoots =
+    [
+        ".local/share/Steam",
+        ".steam/debian-installation",
+        ".steam/steam",
+        ".steam/root",
+        ".var/app/com.valvesoftware.Steam/.local/share/Steam",
+        ".var/app/com.valvesoftware.Steam/data/Steam",
+    ];
+
+    private static SourceProbe ProbeLinux(IReadOnlyHost host)
+    {
+        if (WinPath.Canonicalize(host.GetKnownFolder(KnownFolder.UserProfile)) is not { } home || char.ToUpperInvariant(home[0]) != WinPath.LinuxDrive)
+        {
+            return SourceProbe.NotInstalled;
+        }
+
+        foreach (var relative in LinuxRoots)
+        {
+            if (WinPath.Canonicalize(WinPath.Combine(home, relative.Split('/'))) is { } root && FileIfExists(host, WinPath.Combine(root, "steam.sh")) is { } script)
+            {
+                return new SourceProbe(true, root, script);
+            }
+        }
+
         return SourceProbe.NotInstalled;
     }
 
@@ -225,6 +259,9 @@ public sealed class SteamSource : SourceBase, IOwnedGamesSource
         var lastPlayed = ReadLastPlayed(host, root, includeNeverPlayed: false);
         var found = new List<DetectedGame>();
         var steamVr = false;
+
+        // On Linux the client's folder can be listed twice, through a link and by its real path.
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var library in LibraryFolders(host, root))
         {
             ct.ThrowIfCancellationRequested();
@@ -243,7 +280,7 @@ public sealed class SteamSource : SourceBase, IOwnedGamesSource
                 }
 
                 var game = TryRead(() => ReadManifest(host, file, steamapps));
-                if (game is null)
+                if (game is null || !seen.Add(game.ExternalId))
                 {
                     continue;
                 }
@@ -340,6 +377,7 @@ public sealed class SteamSource : SourceBase, IOwnedGamesSource
     internal static IReadOnlyList<string> LibraryFolders(IReadOnlyHost host, string root)
     {
         var result = new List<string> { root };
+        var linux = char.ToUpperInvariant(root[0]) == WinPath.LinuxDrive;
         var vdfPath = WinPath.Combine(root, "steamapps", "libraryfolders.vdf");
         if (!host.FileExists(vdfPath))
         {
@@ -355,7 +393,10 @@ public sealed class SteamSource : SourceBase, IOwnedGamesSource
                 continue;
             }
 
-            var path = WinPath.Canonicalize(node.IsObject ? node.GetString("path") : node.Value);
+            var value = node.IsObject ? node.GetString("path") : node.Value;
+
+            // Steam on Linux writes Linux paths; they are read in Z:\ form, and only for a Steam found there.
+            var path = linux && value is ['/', ..] ? WinPath.FromPosix(value) : WinPath.Canonicalize(value);
             if (path is not null && !result.Contains(path, StringComparer.OrdinalIgnoreCase))
             {
                 result.Add(path);

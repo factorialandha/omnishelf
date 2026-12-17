@@ -13,8 +13,8 @@
     <Copyright>Copyright (c) 2026 Omnishelf contributors</Copyright>
     <Version>0.1.0</Version>
     <!-- Supply chain (threat T7): lock files everywhere, locked restore in CI. -->
-    <!-- Every project restores for the shipped RIDs, so a RID-specific publish works in locked mode. -->
-    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <!-- Every project restores for the shipped RIDs, so a RID-specific publish works in locked mode. linux-x64: the Linux build (feature/linux). -->
+    <RuntimeIdentifiers>win-x64;win-arm64;linux-x64</RuntimeIdentifiers>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <RestoreLockedMode Condition="'$(CI)' == 'true'">true</RestoreLockedMode>
     <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>

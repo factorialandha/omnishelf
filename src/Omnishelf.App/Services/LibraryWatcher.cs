@@ -142,7 +142,8 @@ public sealed class LibraryWatcher : IDisposable
 
         try
         {
-            var w = new FileSystemWatcher(path, f.Filter)
+            // On Linux the folder is in Z:\ form; the watcher needs the real path.
+            var w = new FileSystemWatcher(HostPlatform.IsLinux ? WinPath.ToPosix(path) ?? path : path, f.Filter)
             {
                 IncludeSubdirectories = false,
                 NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size,

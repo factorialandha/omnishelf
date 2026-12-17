@@ -77,6 +77,38 @@ public static class WinPath
         return parts.Count == 0 ? $"{drive}:\\" : $"{drive}:\\{string.Join('\\', parts)}";
     }
 
+    /// <summary>
+    /// The drive a Linux host shows its whole file system as, as Wine does: <c>/home/me/Games</c> is
+    /// <c>Z:\home\me\Games</c>. Every path rule, read policy and deny pattern then applies unchanged on Linux.
+    /// </summary>
+    public const char LinuxDrive = 'Z';
+
+    /// <summary>
+    /// A Linux absolute path in this app's Windows form (<c>/home/me</c> becomes <c>Z:\home\me</c>), canonical,
+    /// or null when it isn't absolute or holds a backslash or a colon, which the Windows form can't carry.
+    /// </summary>
+    public static string? FromPosix(string? posix)
+    {
+        if (string.IsNullOrEmpty(posix) || posix[0] != '/' || posix.Contains('\\', StringComparison.Ordinal) || posix.Contains(':', StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        return Canonicalize($"{LinuxDrive}:{posix.Replace('/', '\\')}");
+    }
+
+    /// <summary>The Linux path for a canonical <c>Z:\</c> path (<c>Z:\home\me</c> becomes <c>/home/me</c>), or null for any other drive.</summary>
+    public static string? ToPosix(string? path)
+    {
+        var p = Canonicalize(path);
+        if (p is null || char.ToUpperInvariant(p[0]) != LinuxDrive)
+        {
+            return null;
+        }
+
+        return "/" + p[3..].Replace('\\', '/');
+    }
+
     public static string Combine(string root, params string[] parts)
     {
         var all = new List<string> { root.TrimEnd('\\', '/') };

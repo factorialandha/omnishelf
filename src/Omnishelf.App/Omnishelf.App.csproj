@@ -39,5 +39,6 @@
     <ProjectReference Include="..\Omnishelf.Library\Omnishelf.Library.csproj" />
     <ProjectReference Include="..\Omnishelf.Sources\Omnishelf.Sources.csproj" />
     <ProjectReference Include="..\Omnishelf.Platform.Windows\Omnishelf.Platform.Windows.csproj" />
+    <ProjectReference Include="..\Omnishelf.Platform.Linux\Omnishelf.Platform.Linux.csproj" />
   </ItemGroup>
 </Project>
