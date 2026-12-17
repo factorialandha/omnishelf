@@ -74,8 +74,9 @@ public sealed class CoverCache(HttpClient http, Uri proxyBase, string folder, Ti
     public async Task<string?> GetAsync(DetectedGame game, CancellationToken ct, bool download = true)
     {
         ArgumentNullException.ThrowIfNull(game);
+        game = Lookup(game);
         // Games added by hand have no store ID the proxy could look up; they use a custom cover.
-        if (game.Source == SourceId.Manual || !IdPatterns.IsValid(game.Source, game.ExternalId))
+        if (!CanLookUp(game))
         {
             return null;
         }
@@ -105,7 +106,8 @@ public sealed class CoverCache(HttpClient http, Uri proxyBase, string folder, Ti
     public async Task<GameDetails?> GetDetailsAsync(DetectedGame game, CancellationToken ct, bool download = true)
     {
         ArgumentNullException.ThrowIfNull(game);
-        if (game.Source == SourceId.Manual || !IdPatterns.IsValid(game.Source, game.ExternalId))
+        game = Lookup(game);
+        if (!CanLookUp(game))
         {
             return null;
         }
@@ -148,7 +150,8 @@ public sealed class CoverCache(HttpClient http, Uri proxyBase, string folder, Ti
     public async Task<ExploreInfo?> GetExploreAsync(DetectedGame game, CancellationToken ct, bool download = true)
     {
         ArgumentNullException.ThrowIfNull(game);
-        if (game.Source == SourceId.Manual || !IdPatterns.IsValid(game.Source, game.ExternalId))
+        game = Lookup(game);
+        if (!CanLookUp(game))
         {
             return null;
         }
@@ -223,12 +226,12 @@ public sealed class CoverCache(HttpClient http, Uri proxyBase, string folder, Ti
         foreach (var game in games.Distinct())
         {
             result[game] = null;
-            if (game.Source == SourceId.Manual || !IdPatterns.IsValid(game.Source, game.ExternalId) || ask.Count == ExploreBatchSize)
+            if (!CanLookUp(game) || ask.Count == ExploreBatchSize)
             {
                 continue;
             }
 
-            var miss = ExploreStem(game) + ".miss";
+            var miss = ExploreStem(Lookup(game)) + ".miss";
             if (!File.Exists(miss) || clock.GetUtcNow() - File.GetLastWriteTimeUtc(miss) >= MissRetry)
             {
                 ask.Add(game);
@@ -251,7 +254,7 @@ public sealed class CoverCache(HttpClient http, Uri proxyBase, string folder, Ti
         while (true)
         {
             body = JsonSerializer.SerializeToUtf8Bytes(
-                new BatchRequest([.. ask.Select(g => new BatchGame(g.Source.Value, g.ExternalId, g.Title.Length <= MaxBatchTitle ? g.Title : null))]),
+                new BatchRequest([.. ask.Select(Lookup).Select(g => new BatchGame(g.Source.Value, g.ExternalId, g.Title.Length <= MaxBatchTitle ? g.Title : null))]),
                 BatchJson.Relaxed.BatchRequest);
             if (body.Length <= MaxBatchRequestBytes || ask.Count == 1)
             {
@@ -313,7 +316,7 @@ public sealed class CoverCache(HttpClient http, Uri proxyBase, string folder, Ti
                     continue;
                 }
 
-                var stem = ExploreStem(game);
+                var stem = ExploreStem(Lookup(game));
                 Directory.CreateDirectory(Path.GetDirectoryName(stem)!);
                 if (item.TryGetProperty("none", out _))
                 {
@@ -354,6 +357,35 @@ public sealed class CoverCache(HttpClient http, Uri proxyBase, string folder, Ti
     /// <summary>Largest batch answer read: every game at its own cap, plus the wrapper.</summary>
     private const int MaxBatchBytes = (ExploreBatchSize * ExploreInfo.MaxBytes) + 1024;
 
+    /// <summary>
+    /// The game as the art server knows it. Heroic (Linux) installs Epic, GOG and Amazon games, so those are
+    /// looked up by their store's ID; anything else stays as it is.
+    /// </summary>
+    internal static DetectedGame Lookup(DetectedGame game)
+    {
+        if (game.Source != SourceId.Heroic)
+        {
+            return game;
+        }
+
+        var dot = game.ExternalId.IndexOf('.', StringComparison.Ordinal);
+        var store = dot <= 0 ? null : game.ExternalId[..dot] switch
+        {
+            "legendary" => SourceId.Epic,
+            "gog" => SourceId.Gog,
+            "nile" => SourceId.Amazon,
+            _ => (SourceId?)null,
+        };
+        return store is { } s ? game with { Source = s, ExternalId = game.ExternalId[(dot + 1)..] } : game;
+    }
+
+    /// <summary>Whether the art server can look this game up: a store ID it knows. Games added by hand, Lutris games and games added to Heroic can't be.</summary>
+    internal static bool CanLookUp(DetectedGame game)
+    {
+        var g = Lookup(game);
+        return g.Source != SourceId.Manual && g.Source != SourceId.Heroic && g.Source != SourceId.Lutris && IdPatterns.IsValid(g.Source, g.ExternalId);
+    }
+
     private string ExploreStem(DetectedGame game) =>
         Path.Combine(folder, "explore", game.Source.Value, Hash(game.ExternalId + "\n" + game.Title));
 
@@ -385,7 +417,8 @@ public sealed class CoverCache(HttpClient http, Uri proxyBase, string folder, Ti
     public bool HasExplore(DetectedGame game)
     {
         ArgumentNullException.ThrowIfNull(game);
-        return game.Source != SourceId.Manual && IdPatterns.IsValid(game.Source, game.ExternalId)
+        game = Lookup(game);
+        return CanLookUp(game)
             && File.Exists(ExploreStem(game) + ".json");
     }
 
@@ -395,7 +428,7 @@ public sealed class CoverCache(HttpClient http, Uri proxyBase, string folder, Ti
     /// </summary>
     public bool NeedsExplore(DetectedGame game)
     {
-        if (HasExplore(game) || game.Source == SourceId.Manual || !IdPatterns.IsValid(game.Source, game.ExternalId))
+        if (HasExplore(game) || !CanLookUp(game))
         {
             return false;
         }
@@ -497,6 +530,7 @@ public sealed class CoverCache(HttpClient http, Uri proxyBase, string folder, Ti
     public Uri DetailsUri(DetectedGame game)
     {
         ArgumentNullException.ThrowIfNull(game);
+        game = Lookup(game);
         return new Uri(proxyBase, string.Create(CultureInfo.InvariantCulture,
             $"v1/details/{game.Source.Value}/{Uri.EscapeDataString(game.ExternalId)}?title={Uri.EscapeDataString(game.Title)}"));
     }
@@ -576,6 +610,7 @@ public sealed class CoverCache(HttpClient http, Uri proxyBase, string folder, Ti
     public Uri CoverUri(DetectedGame game)
     {
         ArgumentNullException.ThrowIfNull(game);
+        game = Lookup(game);
         var path = string.Create(CultureInfo.InvariantCulture,
             $"v1/cover/{game.Source.Value}/{Uri.EscapeDataString(game.ExternalId)}?title={Uri.EscapeDataString(game.Title)}");
         return new Uri(proxyBase, path);

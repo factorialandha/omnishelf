@@ -4,6 +4,7 @@
     <Project Path="src/Omnishelf.Core/Omnishelf.Core.csproj" />
     <Project Path="src/Omnishelf.Formats/Omnishelf.Formats.csproj" />
     <Project Path="src/Omnishelf.Library/Omnishelf.Library.csproj" />
+    <Project Path="src/Omnishelf.Platform.Linux/Omnishelf.Platform.Linux.csproj" />
     <Project Path="src/Omnishelf.Platform.Windows/Omnishelf.Platform.Windows.csproj" />
     <Project Path="src/Omnishelf.Rules/Omnishelf.Rules.csproj" />
     <Project Path="src/Omnishelf.Sources/Omnishelf.Sources.csproj" />

@@ -56,10 +56,11 @@ public sealed class AppUpdater
     /// <summary>
     /// The update channels: stable is "win-x64" (or "win-arm64"), from GitHub releases; beta is "win-x64-beta",
     /// from prereleases built on the beta branch. With beta on, both are checked and the newer wins, so a
-    /// stable release newer than the last beta still arrives.
+    /// stable release newer than the last beta still arrives. Linux copies read "linux-x64" (none are published
+    /// yet), never a Windows channel.
     /// </summary>
     public static string Channel(bool beta) =>
-        (RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "win-arm64" : "win-x64") + (beta ? "-beta" : "");
+        (HostPlatform.IsLinux ? "linux" : "win") + (RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "-arm64" : "-x64") + (beta ? "-beta" : "");
 
     private static Manager Create(bool beta) =>
         new(new GithubSource(RepoUrl, accessToken: null, prerelease: beta),

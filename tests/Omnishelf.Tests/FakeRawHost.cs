@@ -125,6 +125,21 @@ public sealed class FakeRawHost : IRawHost
 
     public string? GetKnownFolder(KnownFolder folder) => knownFolders.GetValueOrDefault(folder);
 
+    /// <summary>Sets a known folder (a Linux machine's home is Z:\home\player).</summary>
+    public FakeRawHost Known(KnownFolder folder, string? path)
+    {
+        if (path is null)
+        {
+            knownFolders.Remove(folder);
+        }
+        else
+        {
+            knownFolders[folder] = path;
+        }
+
+        return this;
+    }
+
     public IReadOnlyList<InstalledPackage> FindPackagesForCurrentUser() => Packages;
 
     /// <summary>What Windows' game list would confirm as games.</summary>

@@ -11,7 +11,8 @@ namespace Omnishelf.App.Tests;
 /// </summary>
 public sealed partial class InstallerTests
 {
-    private static string PackCommand()
+    /// <summary>Every vpk pack command: Windows' (PowerShell, backtick continuations) and Linux's (bash, backslash).</summary>
+    private static List<string> PackCommands()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Omnishelf.slnx")))
@@ -21,23 +22,29 @@ public sealed partial class InstallerTests
 
         Assert.NotNull(dir);
         var yaml = File.ReadAllText(Path.Combine(dir!.FullName, "ci", "pipeline.yml"));
-        var start = yaml.IndexOf("vpk pack ", StringComparison.Ordinal);
-        Assert.True(start >= 0, "ci/pipeline.yml has no vpk pack command");
-        Assert.Equal(-1, yaml.IndexOf("vpk pack ", start + 1, StringComparison.Ordinal));
-
-        // The command runs over PowerShell continuation lines (ending in a backtick) to the line that doesn't.
-        var lines = new List<string>();
-        foreach (var line in yaml[start..].Split('\n'))
+        var commands = new List<string>();
+        for (var start = yaml.IndexOf("vpk pack ", StringComparison.Ordinal); start >= 0; start = yaml.IndexOf("vpk pack ", start + 1, StringComparison.Ordinal))
         {
-            lines.Add(line.Trim());
-            if (!line.TrimEnd().EndsWith('`'))
+            // The command runs over continuation lines (ending in a backtick or a backslash) to the line that doesn't.
+            var lines = new List<string>();
+            foreach (var line in yaml[start..].Split('\n'))
             {
-                break;
+                lines.Add(line.Trim());
+                if (!line.TrimEnd().EndsWith('`') && !line.TrimEnd().EndsWith('\\'))
+                {
+                    break;
+                }
             }
+
+            commands.Add(string.Join(' ', lines));
         }
 
-        return string.Join(' ', lines);
+        Assert.True(commands.Count > 0, "ci/pipeline.yml has no vpk pack command");
+        return commands;
     }
+
+    /// <summary>The Windows pack command (the one that makes Setup.exe).</summary>
+    private static string PackCommand() => Assert.Single(PackCommands(), c => c.Contains("Omnishelf.exe", StringComparison.Ordinal));
 
     private static string Option(string command, string name)
     {
@@ -52,9 +59,11 @@ public sealed partial class InstallerTests
     [Fact]
     public void No_msi_is_built()
     {
-        var command = PackCommand();
-        Assert.DoesNotMatch(@"--msi\b", command);
-        Assert.DoesNotMatch(@"--instLocation\b", command);
+        foreach (var command in PackCommands())
+        {
+            Assert.DoesNotMatch(@"--msi\b", command);
+            Assert.DoesNotMatch(@"--instLocation\b", command);
+        }
     }
 
     [Fact]
@@ -62,7 +71,10 @@ public sealed partial class InstallerTests
     {
         // Setup.exe installs into %LOCALAPPDATA%\<packId> and its uninstall removes that folder.
         Assert.Equal("Omnishelf", DataFolderName);
-        Assert.False(string.Equals(Option(PackCommand(), "packId"), DataFolderName, StringComparison.OrdinalIgnoreCase));
+        foreach (var command in PackCommands())
+        {
+            Assert.False(string.Equals(Option(command, "packId"), DataFolderName, StringComparison.OrdinalIgnoreCase));
+        }
     }
 
     [Fact]

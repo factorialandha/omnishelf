@@ -38,6 +38,10 @@ public static partial class IdPatterns
     [GeneratedRegex(@"^[a-z0-9_]{1,32}\z", RegexOptions.CultureInvariant, 100)]
     private static partial Regex RockstarId();
 
+    // Heroic (Linux): "<runner>.<app name>", runner one of Heroic's four (Epic via Legendary, GOG, Amazon via Nile, added).
+    [GeneratedRegex(@"^(legendary|gog|nile|sideload)\.[A-Za-z0-9._\-]{1,96}\z", RegexOptions.CultureInvariant, 100)]
+    private static partial Regex HeroicId();
+
     [GeneratedRegex(@"^m[0-9a-f]{12}\z", RegexOptions.CultureInvariant, 100)]
     private static partial Regex ManualId();
 
@@ -80,6 +84,8 @@ public static partial class IdPatterns
             "riot" => RiotId().IsMatch(id),
             "rockstar" => RockstarId().IsMatch(id),
             "manual" => ManualId().IsMatch(id),
+            "heroic" => HeroicId().IsMatch(id),
+            "lutris" => Digits10().IsMatch(id),
             _ => false,
         };
     }

@@ -17,6 +17,9 @@ internal static class Program
             .OnBeforeUninstallFastCallback(_ => new SignInStart(new SignInStart.RunKey(), null).Set(false))
             .Run();
 
+        // Linux (feature/linux): Steam, Heroic and Lutris instead of the Windows launchers.
+        AllSources.Linux = HostPlatform.IsLinux;
+
         // Omnishelf.exe --report report.txt: detect once, write what was found (no paths), and exit.
         if (args is ["--report", var file])
         {

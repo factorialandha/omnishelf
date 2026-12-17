@@ -57,6 +57,16 @@ public static class DenyList
         // Store app packages: names and logos come through the package API only.
         new(@"*:\Program Files\WindowsApps\**"),
 
+        // Linux (Z:\ is the Linux file system). Heroic and its tools' account files: Legendary's and Nile's
+        // user.json and GOG's auth.json hold sign-in tokens.
+        new(@"Z:\**\legendary\user.json"),
+        new(@"Z:\**\nile\user.json"),
+        new(@"Z:\**\heroic\gog_store\auth.json"),
+        new(@"Z:\**\heroic\**\*.auth"),
+
+        // Lutris: only its games database is read (exception below); service logins and caches stay closed.
+        new(@"Z:\**\lutris\**"),
+
         // Generic token and cookie stores, and any browser profile.
         new(@"**\*.token"),
         new(@"**\Cookies"),
@@ -86,6 +96,9 @@ public static class DenyList
         new(@"*:\ProgramData\Riot Games\RiotClientInstalls.json"),
         new(@"*:\ProgramData\Riot Games\Metadata"),
         new(@"*:\ProgramData\Riot Games\Metadata\*\*.product_settings.yaml"),
+
+        // Lutris (Linux): the games list, opened read-only from memory with one fixed query.
+        new(@"Z:\**\lutris\pga.db"),
     ];
 
     public static bool IsDenied(string canonicalPath) =>

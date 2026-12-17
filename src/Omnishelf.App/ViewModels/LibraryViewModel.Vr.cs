@@ -4,6 +4,7 @@ using Omnishelf.App.Resources;
 using Omnishelf.Core.Detection;
 using Omnishelf.Core.Launch;
 using Omnishelf.Core.Sources;
+using Omnishelf.App.Services;
 using Omnishelf.Platform.Windows;
 using Omnishelf.Sources.Steam;
 
@@ -122,14 +123,14 @@ public sealed partial class LibraryViewModel
             return [];
         }
 
-        var ids = new HashSet<int>(WindowsPlatform.ProcessIdsOf(exe));
-        ids.UnionWith(WindowsPlatform.ProcessIdsOf("steamwebhelper.exe"));
+        var ids = new HashSet<int>(HostPlatform.ProcessIdsOf(exe));
+        ids.UnionWith(HostPlatform.ProcessIdsOf("steamwebhelper.exe"));
         return ids;
     }
 
     /// <summary>SteamVR's status window process (vrmonitor), for watching SteamVR.</summary>
     public static IReadOnlyCollection<int> SteamVrProcessIds() =>
-        OperatingSystem.IsWindows() ? WindowsPlatform.ProcessIdsOf("vrmonitor.exe") : [];
+        OperatingSystem.IsWindows() ? HostPlatform.ProcessIdsOf("vrmonitor.exe") : [];
 }
 
 /// <summary>What kind of control has focus in TV mode, for the A hint.</summary>
