@@ -69,19 +69,27 @@ jobs:
 
   # Linux test build (feature/linux): a self-contained linux-x64 app, packed by Velopack as one AppImage, kept as
   # this run's artifact to download and try. Not signed and not released: no update feed carries it yet.
-  # Runs in a container, as root inside it, because vpk needs mksquashfs, which the worker doesn't have and a
-  # job can't install on the machine itself.
+  # vpk needs mksquashfs. A job can't install packages (it runs as the worker's user, in a container too), so
+  # apt fetches squashfs-tools and its libraries into the workspace with its own lists and cache, unpacked there.
   build-linux:
     needs: [test-core]
     runs-on: linux
     when: { branch: feature/linux }
-    container: { image: "mcr.microsoft.com/dotnet/sdk:10.0", options: "--user 0" }
+    image: mcr.microsoft.com/dotnet/sdk:10.0
     timeout: 30m
     steps:
       - run: |
           set -eu
-          apt-get update -qq
-          apt-get install -y -qq squashfs-tools > /dev/null
+          t="$PWD/.squashfs"
+          mkdir -p "$t/lists/partial" "$t/cache/archives/partial" "$t/parts"
+          # An empty config folder of its own too, so the image's apt hooks (which clean system folders) don't run.
+          apt="-o Dir::State::Lists=$t/lists -o Dir::Cache=$t/cache -o Dir::Etc::Parts=$t/parts -o Debug::NoLocking=1"
+          apt-get $apt update -qq
+          (cd "$t" && apt-get $apt download squashfs-tools liblzo2-2 liblz4-1 libzstd1 liblzma5 zlib1g)
+          for d in "$t"/*.deb; do dpkg-deb -x "$d" "$t/root"; done
+          echo "$t/root/usr/bin" >> "$GITHUB_PATH"
+          echo "LD_LIBRARY_PATH=$t/root/usr/lib/x86_64-linux-gnu:$t/root/lib/x86_64-linux-gnu" >> "$GITHUB_ENV"
+          LD_LIBRARY_PATH="$t/root/usr/lib/x86_64-linux-gnu:$t/root/lib/x86_64-linux-gnu" "$t/root/usr/bin/mksquashfs" -version | head -1
       - run: |
           set -eu
           dotnet publish src/Omnishelf.App -c Release -r linux-x64 --self-contained -o dist/linux-x64/app "-p:Version=0.1.${OUTPOST_RUN_ID}" "-p:OmnishelfChannel=dev"
