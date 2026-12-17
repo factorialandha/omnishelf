@@ -69,12 +69,13 @@ jobs:
 
   # Linux test build (feature/linux): a self-contained linux-x64 app, packed by Velopack as one AppImage, kept as
   # this run's artifact to download and try. Not signed and not released: no update feed carries it yet.
-  # Runs in a container because vpk needs mksquashfs, which the worker doesn't have and a job can't install.
+  # Runs in a container, as root inside it, because vpk needs mksquashfs, which the worker doesn't have and a
+  # job can't install on the machine itself.
   build-linux:
     needs: [test-core]
     runs-on: linux
     when: { branch: feature/linux }
-    image: mcr.microsoft.com/dotnet/sdk:10.0
+    container: { image: "mcr.microsoft.com/dotnet/sdk:10.0", options: "--user 0" }
     timeout: 30m
     steps:
       - run: |
