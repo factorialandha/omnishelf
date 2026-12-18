@@ -103,6 +103,12 @@ public static partial class UpdatePackageCheck
         ".json", ".ico", ".png", ".ttf", ".otf", ".txt", ".md", ".pdb", ".xml", ".nuspec", ".rels", ".psmdcp",
     };
 
+    /// <summary>
+    /// The metadata file vpk writes into every package (id, version, channel, main exe). Allowed at exactly this
+    /// path only: without it every real update was refused and shown as "Couldn't check for updates".
+    /// </summary>
+    public const string VelopackVersionFile = "lib/app/sq.version";
+
     public const long MaxPackageBytes = 512L * 1024 * 1024;
     public const long MaxUnpackedBytes = 1024L * 1024 * 1024;
     public const int MaxEntries = 5000;
@@ -184,6 +190,11 @@ public static partial class UpdatePackageCheck
                 continue; // Every nupkg has one.
             }
 
+            if (name == VelopackVersionFile)
+            {
+                continue; // Velopack's own copy of the package metadata (XML), read by Update.exe; never run.
+            }
+
             if (!AllowedExtensions.Contains(Path.GetExtension(file)))
             {
                 failed.Add($"{name}: file type not allowed");
@@ -242,7 +253,7 @@ public static partial class UpdatePackageCheck
 
             foreach (var p in props.EnumerateObject())
             {
-                if (!RuntimeSwitch().IsMatch(p.Name))
+                if (!RuntimeSwitch().IsMatch(p.Name) && !LibrarySwitches.Contains(p.Name))
                 {
                     return false;
                 }
@@ -289,6 +300,16 @@ public static partial class UpdatePackageCheck
                 || (p.Length >= 2 && p[1] == ':' && char.IsAsciiLetter(p[0])));
         }
     }
+
+    /// <summary>
+    /// Feature switches our libraries write into the real runtimeconfig (MVVM Toolkit, C#/WinRT), allowed by exact
+    /// name. Without them every real update was refused.
+    /// </summary>
+    private static readonly HashSet<string> LibrarySwitches = new(StringComparer.Ordinal)
+    {
+        "MVVMTOOLKIT_ENABLE_INOTIFYPROPERTYCHANGING_SUPPORT",
+        "CSWINRT_USE_WINDOWS_UI_XAML_PROJECTIONS",
+    };
 
     [GeneratedRegex(@"^(System|Microsoft|Avalonia)(\.[A-Za-z0-9_]+)+\z", RegexOptions.CultureInvariant, 100)]
     private static partial Regex RuntimeSwitch();
