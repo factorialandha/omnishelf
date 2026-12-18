@@ -16,8 +16,11 @@ Explore suggestions. Each request carries the launcher, the game's store ID and,
 the game's title. Explore sends up to 20 games' IDs and titles in one request; this also runs in the
 background after a scan, so the library's genre filter fills in without opening Explore. Your playtime, paths,
 account names and anything else about you never leave your PC. Explore's New and Upcoming lists send
-only which list you're viewing and, if you picked one, a genre number.
-The server runs on Cloudflare Workers and looks games up on IGDB (run by Twitch) or the Steam store. It
+only which list you're viewing and, if you picked one, a genre number. Explore's On sale view sends the IGDB IDs of up
+to 30 games Explore suggested and your Windows region (a two-letter country code, because prices differ by
+country); the server asks IsThereAnyDeal for their current prices and keeps those prices, shared by everyone,
+for an hour.
+The server runs on Cloudflare Workers and looks games up on IGDB (run by Twitch) or the Steam store, and prices on IsThereAnyDeal. It
 keeps the covers and game info it finds, stored by game and shared by everyone. It doesn't keep anything
 per user. It uses your IP address only to limit how many requests one address can make, and request logging
 is off.

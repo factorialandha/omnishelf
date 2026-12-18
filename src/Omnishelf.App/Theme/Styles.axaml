@@ -946,6 +946,31 @@
   <Style Selector="Window.tv Border.explore-order">
     <Setter Property="Margin" Value="24,0,0,12" />
   </Style>
+  <!-- On sale: the cut is a flat inverted neutral tag (orange stays for focus, Play and View deal), the price reads
+       first, the old price is struck through. -->
+  <Style Selector="Border.deal-cut">
+    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="Background" Value="{DynamicResource TextPrimary}" />
+    <Setter Property="Padding" Value="6,1" />
+  </Style>
+  <Style Selector="Border.deal-cut TextBlock">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource Surface}" />
+  </Style>
+  <Style Selector="TextBlock.deal-price">
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.deal-was">
+    <Setter Property="TextDecorations" Value="Strikethrough" />
+  </Style>
+  <Style Selector="Window.tv Border.deal-cut TextBlock, Window.tv TextBlock.deal-price">
+    <Setter Property="FontSize" Value="20" />
+  </Style>
+  <Style Selector="Window.tv Border.deal-cut">
+    <Setter Property="Padding" Value="8,2" />
+  </Style>
 
   <Style Selector="TextBlock.hidden-title">
     <Setter Property="Width" Value="240" />

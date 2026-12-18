@@ -70,6 +70,38 @@ public sealed partial class SuggestionViewModel(Suggestion suggestion, string? c
 
     public string ViewOnIgdbName => Strings.Format(Strings.ViewXOnIgdb, Title);
 
+    /// <summary>The game's best current deal (On sale view); null when it isn't on sale or prices aren't known.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDeal), nameof(DealCut), nameof(DealPrice), nameof(DealWas), nameof(DealNote), nameof(HasDealNote),
+        nameof(DealUrl), nameof(ViewDealName), nameof(SaleAccessibleName))]
+    public partial SaleDeal? Deal { get; set; }
+
+    public bool HasDeal => Deal is not null;
+
+    /// <summary>"−75%".</summary>
+    public string DealCut => Deal is { } d ? Strings.Format(Strings.SaleCutX, d.Cut) : "";
+
+    /// <summary>"£4.99 at GOG".</summary>
+    public string DealPrice => Deal is { } d ? Strings.Format(Strings.SalePriceAtX, ExploreText.Money(d.Price, d.Currency), d.Shop) : "";
+
+    /// <summary>"was £19.99".</summary>
+    public string DealWas => Deal is { } d ? Strings.Format(Strings.WasX, ExploreText.Money(d.Regular, d.Currency)) : "";
+
+    /// <summary>"Lowest price ever · Ends 21 Dec", either part alone, or nothing.</summary>
+    public string DealNote => Deal is { } d ? ExploreText.DealNote(d, DateTimeOffset.Now) : "";
+
+    public bool HasDealNote => DealNote.Length > 0;
+
+    public Uri? DealUrl => Deal?.Url;
+
+    public string ViewDealName => Deal is { } d ? Strings.Format(Strings.ViewDealForXAtX, Title, d.Shop) : "";
+
+    /// <summary>
+    /// The card's spoken name. On sale: "Pyre, 75% off, $4.99 at GOG, was $19.99, lowest price ever, ends 21 December,
+    /// Strong match." (strikethrough isn't spoken, so "was" says it); otherwise the usual name.
+    /// </summary>
+    public string SaleAccessibleName => Deal is { } d ? ExploreText.DealName(Title, d, Match?.Label, DateTimeOffset.Now) : AccessibleName;
+
     public string NotInterestedName => Strings.Format(Strings.NotInterestedInX, Title);
 
     public string OwnThisName => Strings.Format(Strings.IOwnX, Title);
@@ -285,6 +317,115 @@ internal static class ExploreText
     public static string? Followers(DiscoverPick l) => l.Listed.Hypes < MinFollowersShown
         ? null
         : Strings.Format(Strings.XFollowingOnIgdb, l.Listed.Hypes.ToString("N0", CultureInfo.CurrentCulture));
+
+    /// <summary>
+    /// A price in its currency: the player's own number format, with the currency's symbol when a culture for
+    /// that currency is known ("£4.99"), else the ISO code after the number ("4.99 PLN").
+    /// </summary>
+    public static string Money(decimal amount, string currency)
+    {
+        var culture = CultureInfo.CurrentCulture;
+        if (SafeRegion()?.ISOCurrencySymbol == currency)
+        {
+            return amount.ToString("C", culture).Replace(' ', '\u00a0');
+        }
+
+        if (CurrencySymbol(currency) is { } symbol)
+        {
+            var format = (NumberFormatInfo)culture.NumberFormat.Clone();
+            format.CurrencySymbol = symbol;
+            format.CurrencyDecimalDigits = 2;
+            return amount.ToString("C", format).Replace(' ', '\u00a0');
+        }
+
+        return amount.ToString("N2", culture) + "\u00a0" + currency;
+    }
+
+    private static RegionInfo? SafeRegion()
+    {
+        try
+        {
+            return RegionInfo.CurrentRegion;
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string?> Symbols = new(StringComparer.Ordinal);
+
+    /// <summary>The symbol a region using this currency writes it with ("$", "€", "£"); null when none is found.</summary>
+    internal static string? CurrencySymbol(string currency) => Symbols.GetOrAdd(currency, c =>
+    {
+        foreach (var culture in CultureInfo.GetCultures(CultureTypes.SpecificCultures))
+        {
+            try
+            {
+                var region = new RegionInfo(culture.Name);
+                if (region.ISOCurrencySymbol == c)
+                {
+                    return region.CurrencySymbol;
+                }
+            }
+            catch (ArgumentException)
+            {
+                // A culture without a region.
+            }
+        }
+
+        return null;
+    });
+
+    /// <summary>"Pyre, 75% off, $4.99 at GOG, was $19.99, ends 21 December, Strong match."</summary>
+    public static string DealName(string title, SaleDeal d, string? match, DateTimeOffset now)
+    {
+        var parts = new List<string>
+        {
+            title,
+            Strings.Format(Strings.XPercentOff, d.Cut),
+            Strings.Format(Strings.SalePriceAtX, Money(d.Price, d.Currency), d.Shop),
+            Strings.Format(Strings.WasX, Money(d.Regular, d.Currency)),
+        };
+        if (d.Low)
+        {
+            parts.Add(Strings.LowestPriceEverSpoken);
+        }
+
+        if (EndsSoon(d, now) is { } end)
+        {
+            parts.Add(end.Date == now.ToLocalTime().Date ? Strings.EndsTodaySpoken : Strings.Format(Strings.EndsXSpoken, end.ToString("d MMMM", CultureInfo.CurrentCulture)));
+        }
+
+        if (match is not null)
+        {
+            parts.Add(match);
+        }
+
+        return string.Join(Strings.ListSeparator, parts) + Strings.SentenceBreak.TrimEnd();
+    }
+
+    /// <summary>The end, in local time, when it's still ahead and within a year; null otherwise.</summary>
+    private static DateTimeOffset? EndsSoon(SaleDeal d, DateTimeOffset now) =>
+        d.Expiry is { } end && end > now && end - now < TimeSpan.FromDays(366) ? end.ToLocalTime() : null;
+
+    /// <summary>"Lowest price ever · Ends 21 Dec": the low first, then the end date (today, or within a year).</summary>
+    public static string DealNote(SaleDeal d, DateTimeOffset now)
+    {
+        var parts = new List<string>();
+        if (d.Low)
+        {
+            parts.Add(Strings.LowestPriceEver);
+        }
+
+        if (EndsSoon(d, now) is { } local)
+        {
+            parts.Add(local.Date == now.ToLocalTime().Date ? Strings.EndsToday
+                : Strings.Format(Strings.EndsX, local.ToString(local.Year == now.ToLocalTime().Year ? "d MMM" : "d MMM yyyy", CultureInfo.CurrentCulture)));
+        }
+
+        return string.Join(Strings.DotSeparator, parts);
+    }
 
     public static string Caption(ExploreGame g)
     {
