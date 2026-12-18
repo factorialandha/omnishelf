@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Omnishelf.App.Services;
 using Omnishelf.Core.Detection;
 using Omnishelf.Core.Host;
 using Omnishelf.Core.Launch;
@@ -11,7 +12,14 @@ using Omnishelf.Sources;
 //   omnishelf-probe --json report.json      also write the report as JSON (paths under your profile are shortened)
 //   omnishelf-probe --launch steam 570      launch one game through the validator
 //   omnishelf-probe --capture fixtures\     copy the files the sources read, for test fixtures (review before sharing)
+//   omnishelf-probe --check-update-package a.nupkg [b.nupkg ...]
+//                                           run the app's update check (real signatures) on built packages; CI
 var argsList = args.ToList();
+if (argsList.Count > 0 && argsList[0] == "--check-update-package")
+{
+    return CheckUpdatePackages(argsList.Skip(1).ToList());
+}
+
 string? Arg(string name)
 {
     var i = argsList.IndexOf(name);
@@ -149,3 +157,52 @@ if (Arg("--capture") is { } captureDir)
 }
 
 return results.Any(r => r.Status is SourceStatus.Failed or SourceStatus.TimedOut) ? 1 : 0;
+
+// Exactly what an installed copy runs on a downloaded update (the version comes from the package's nuspec),
+// so a package users would refuse fails the release job instead.
+static int CheckUpdatePackages(List<string> packages)
+{
+    if (packages.Count == 0)
+    {
+        Console.Error.WriteLine("Usage: --check-update-package <package.nupkg> [...]");
+        return 2;
+    }
+
+    var failed = 0;
+    foreach (var package in packages)
+    {
+        var staging = Path.Combine(Path.GetTempPath(), "omnishelf-pkgcheck-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var problems = UpdatePackageCheck.Check(package, staging, file =>
+            {
+                using var cert = Authenticode.ValidSigner(file);
+                return cert is null ? null : SignerFacts.From(cert);
+            });
+            foreach (var problem in problems)
+            {
+                Console.WriteLine($"::error::{Path.GetFileName(package)}: {problem}");
+            }
+
+            failed += problems.Count;
+            Console.WriteLine($"{Path.GetFileName(package)}: {(problems.Count == 0 ? "passed" : $"{problems.Count} problem(s)")}");
+        }
+        catch (InvalidDataException ex)
+        {
+            Console.WriteLine($"::error::{Path.GetFileName(package)}: {ex.Message}");
+            failed++;
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(staging, recursive: true);
+            }
+            catch (DirectoryNotFoundException)
+            {
+            }
+        }
+    }
+
+    return failed == 0 ? 0 : 1;
+}
