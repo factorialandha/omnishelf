@@ -2,6 +2,8 @@ using System.IO.Compression;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Xml;
+using System.Xml.Linq;
 
 namespace Omnishelf.App.Services;
 
@@ -109,6 +111,43 @@ public static partial class UpdatePackageCheck
     /// </summary>
     public const string VelopackVersionFile = "lib/app/sq.version";
 
+    /// <summary>The vpk packId (ci/pipeline.yml); never the data folder's name (InstallerTests).</summary>
+    public const string PackageId = "OmnishelfApp";
+
+    /// <summary>The program Velopack starts after an update.</summary>
+    public const string MainExe = "Omnishelf.exe";
+
+    private const int MaxMetadataBytes = 16 * 1024;
+
+    private sealed record PackageMetadata(string? Id, string? Version, string? MainExe);
+
+    /// <summary>id, version and mainExe from nuspec-shaped XML; null if it is too big, has a DTD or isn't XML.</summary>
+    private static PackageMetadata? ReadMetadata(ZipArchiveEntry entry)
+    {
+        if (entry.Length > MaxMetadataBytes)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var stream = entry.Open();
+            using var reader = XmlReader.Create(stream, new XmlReaderSettings
+            {
+                DtdProcessing = DtdProcessing.Prohibit,
+                XmlResolver = null,
+                MaxCharactersInDocument = MaxMetadataBytes,
+            });
+            var metadata = XDocument.Load(reader).Root?.Elements().FirstOrDefault(e => e.Name.LocalName == "metadata");
+            string? Value(string local) => metadata?.Elements().FirstOrDefault(e => e.Name.LocalName == local)?.Value.Trim();
+            return metadata is null ? null : new PackageMetadata(Value("id"), Value("version"), Value("mainExe"));
+        }
+        catch (XmlException)
+        {
+            return null;
+        }
+    }
+
     public const long MaxPackageBytes = 512L * 1024 * 1024;
     public const long MaxUnpackedBytes = 1024L * 1024 * 1024;
     public const int MaxEntries = 5000;
@@ -135,8 +174,10 @@ public static partial class UpdatePackageCheck
     /// for <paramref name="signerOf"/> (the facts of a validly signed file, or null). Returns the entries
     /// that failed and why; empty means the package passed. Throws <see cref="InvalidDataException"/> for
     /// a package that isn't a sane zip (too big, too many entries, or with no programs at all).
+    /// <paramref name="expectedVersion"/> is the version the feed offered; null (the CI check) takes the package's
+    /// own nuspec version.
     /// </summary>
-    public static IReadOnlyList<string> Check(string package, string staging, Func<string, SignerFacts?> signerOf)
+    public static IReadOnlyList<string> Check(string package, string staging, Func<string, SignerFacts?> signerOf, string? expectedVersion = null)
     {
         ArgumentNullException.ThrowIfNull(signerOf);
         if (new FileInfo(package).Length > MaxPackageBytes)
@@ -156,9 +197,19 @@ public static partial class UpdatePackageCheck
         }
 
         var index = 0;
+        PackageMetadata? versionFile = null;
+        PackageMetadata? nuspec = null;
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in zip.Entries)
         {
             var name = entry.FullName.Replace('\\', '/');
+            if (!seen.Add(name))
+            {
+                // Two entries Windows sees as one file (case, or / against \): the check and the installer could read different ones.
+                failed.Add($"{name}: duplicate entry");
+                continue;
+            }
+
             if (name.EndsWith('/'))
             {
                 continue; // A folder.
@@ -192,7 +243,14 @@ public static partial class UpdatePackageCheck
 
             if (name == VelopackVersionFile)
             {
-                continue; // Velopack's own copy of the package metadata (XML), read by Update.exe; never run.
+                // Velopack's own copy of the package metadata, read by Update.exe: it names the exe that gets started.
+                versionFile = ReadMetadata(entry);
+                continue;
+            }
+
+            if (!name.Contains('/', StringComparison.Ordinal) && file.EndsWith(".nuspec", StringComparison.OrdinalIgnoreCase))
+            {
+                nuspec ??= ReadMetadata(entry);
             }
 
             if (!AllowedExtensions.Contains(Path.GetExtension(file)))
@@ -217,6 +275,16 @@ public static partial class UpdatePackageCheck
         if (programs == 0)
         {
             throw new InvalidDataException("Update package has no programs");
+        }
+
+        var version = expectedVersion ?? nuspec?.Version;
+        if (versionFile is null)
+        {
+            failed.Add($"{VelopackVersionFile}: missing or unreadable");
+        }
+        else if (versionFile.Id != PackageId || versionFile.MainExe != MainExe || version is null || versionFile.Version != version)
+        {
+            failed.Add($"{VelopackVersionFile}: not our package (id, main exe or version)");
         }
 
         return failed;
