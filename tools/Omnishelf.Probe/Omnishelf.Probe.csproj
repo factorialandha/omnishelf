@@ -12,6 +12,10 @@
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>
+    <!-- The app's own update package check, compiled in so CI can run it on the real packages without the app UI. -->
+    <Compile Include="..\..\src\Omnishelf.App\Services\UpdatePackageCheck.cs" Link="UpdatePackageCheck.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Omnishelf.Core\Omnishelf.Core.csproj" />
     <ProjectReference Include="..\..\src\Omnishelf.Sources\Omnishelf.Sources.csproj" />
     <ProjectReference Include="..\..\src\Omnishelf.Platform.Windows\Omnishelf.Platform.Windows.csproj" />
