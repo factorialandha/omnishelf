@@ -32,6 +32,9 @@ public sealed class UpdatePackageCheckTests : IDisposable
         return path;
     }
 
+    private static string Meta(string id = "OmnishelfApp", string version = "0.1.5", string exe = "Omnishelf.exe") =>
+        $"""<?xml version="1.0" encoding="utf-8"?><package xmlns="http://schemas.microsoft.com/packaging/2010/07/nuspec.xsd"><metadata><id>{id}</id><version>{version}</version><mainExe>{exe}</mainExe></metadata></package>""";
+
     // Fake programs: "MZ" then who signed it ("ours", "ms", or anything else for unsigned).
     private static SignerFacts? Signer(string file) => File.ReadAllText(file)[2..] switch
     {
@@ -80,7 +83,8 @@ public sealed class UpdatePackageCheckTests : IDisposable
             ("lib/app/System.Private.CoreLib.dll", "MZms"),
             ("lib/app/Omnishelf.runtimeconfig.json", """{"runtimeOptions":{"tfm":"net10.0","configProperties":{"System.GC.Concurrent":true,"System.StartupHookProvider.IsSupported":false}}}"""),
             ("lib/app/Omnishelf.deps.json", """{"targets":{"x":{"Avalonia/12.1.6":{"runtime":{"lib/net8.0/Avalonia.dll":{}}}}}}"""),
-            ("Omnishelf.nuspec", "<package/>"),
+            ("lib/app/sq.version", Meta()),
+            ("OmnishelfApp.nuspec", Meta()),
             ("[Content_Types].xml", "<Types/>"));
         Assert.Empty(UpdatePackageCheck.Check(good, Path.Combine(dir, "s1"), Signer));
 
@@ -102,7 +106,50 @@ public sealed class UpdatePackageCheckTests : IDisposable
             "lib/app/Other.runtimeconfig.json: runtime config adds a startup hook or probing path",
             "lib/app/Omnishelf.runtimeconfig.dev.json: dev runtime config not allowed",
             "lib/app/Omnishelf.deps.json: deps file points outside the package",
+            "lib/app/sq.version: missing or unreadable",
         ], UpdatePackageCheck.Check(bad, Path.Combine(dir, "s2"), Signer));
+    }
+
+    [Theory]
+    [InlineData("Evil", "0.1.5", "Omnishelf.exe", null)]
+    [InlineData("OmnishelfApp", "0.1.5", "evil.exe", null)]
+    [InlineData("OmnishelfApp", "0.1.4", "Omnishelf.exe", null)] // Not the nuspec's version.
+    [InlineData("OmnishelfApp", "0.1.5", "Omnishelf.exe", "0.1.6")] // Not the version the feed offered.
+    public void Sq_version_must_name_our_package_exe_and_version(string id, string version, string exe, string? offered)
+    {
+        var p = Package(
+            ("lib/app/Omnishelf.exe", "MZours"),
+            ("OmnishelfApp.nuspec", Meta()),
+            ("lib/app/sq.version", Meta(id, version, exe)));
+        Assert.Equal(["lib/app/sq.version: not our package (id, main exe or version)"], UpdatePackageCheck.Check(p, Path.Combine(dir, "v"), Signer, offered));
+    }
+
+    [Fact]
+    public void Duplicate_entries_are_refused_whatever_the_case_or_slash()
+    {
+        var p = Package(
+            ("lib/app/Omnishelf.exe", "MZours"),
+            ("OmnishelfApp.nuspec", Meta()),
+            ("lib/app/sq.version", Meta()),
+            ("lib\\app\\sq.version", Meta(exe: "evil.exe")),
+            ("LIB/APP/Omnishelf.exe", "MZours"));
+        Assert.Equal(
+        [
+            "lib/app/sq.version: duplicate entry",
+            "LIB/APP/Omnishelf.exe: duplicate entry",
+        ], UpdatePackageCheck.Check(p, Path.Combine(dir, "dup"), Signer));
+    }
+
+    [Fact]
+    public void Sq_version_with_a_dtd_or_too_big_is_refused()
+    {
+        var dtd = """<?xml version="1.0"?><!DOCTYPE package [<!ENTITY x "OmnishelfApp">]><package><metadata><id>&x;</id><version>0.1.5</version><mainExe>Omnishelf.exe</mainExe></metadata></package>""";
+        var big = Meta().Replace("<metadata>", "<metadata><description>" + new string('x', 17 * 1024) + "</description>", StringComparison.Ordinal);
+        foreach (var body in new[] { dtd, big, "not xml" })
+        {
+            var p = Package(("lib/app/Omnishelf.exe", "MZours"), ("OmnishelfApp.nuspec", Meta()), ("lib/app/sq.version", body));
+            Assert.Equal(["lib/app/sq.version: missing or unreadable"], UpdatePackageCheck.Check(p, Path.Combine(dir, "d" + body.Length), Signer));
+        }
     }
 
     // Omnishelf.runtimeconfig.json from the same real package.
@@ -120,14 +167,15 @@ public sealed class UpdatePackageCheckTests : IDisposable
         // Every non-program entry of a real beta package (v0.1.3225, win-x64), with made-up bodies.
         var real = Package(
             ("_rels/.rels", "<Relationships/>"),
-            ("OmnishelfApp.nuspec", "<package/>"),
+            ("OmnishelfApp.nuspec", Meta()),
             ("[Content_Types].xml", "<Types/>"),
             ("package/services/metadata/core-properties/0123456789abcdef.psmdcp", "<coreProperties/>"),
-            ("lib/app/sq.version", "<package><metadata><id>OmnishelfApp</id></metadata></package>"),
+            ("lib/app/sq.version", Meta()),
             ("lib/app/Omnishelf.exe", "MZours"),
             ("lib/app/Omnishelf.runtimeconfig.json", RealRuntimeConfig),
             ("lib/app/Omnishelf.deps.json", """{"targets":{}}"""));
         Assert.Empty(UpdatePackageCheck.Check(real, Path.Combine(dir, "real"), Signer));
+        Assert.Empty(UpdatePackageCheck.Check(real, Path.Combine(dir, "real2"), Signer, expectedVersion: "0.1.5"));
 
         // Only at that exact path: anywhere else it is just an unknown file type.
         var moved = Package(
@@ -138,6 +186,7 @@ public sealed class UpdatePackageCheckTests : IDisposable
         [
             "lib/app/sub/sq.version: file type not allowed",
             "sq.version: file type not allowed",
+            "lib/app/sq.version: missing or unreadable",
         ], UpdatePackageCheck.Check(moved, Path.Combine(dir, "moved"), Signer));
     }
 
@@ -162,7 +211,7 @@ public sealed class UpdatePackageCheckTests : IDisposable
     public void Entry_names_never_choose_where_a_program_is_unpacked()
     {
         var staging = Path.Combine(dir, "s3");
-        Assert.Empty(UpdatePackageCheck.Check(Package(("../../outside.dll", "MZours")), staging, Signer));
+        Assert.Empty(UpdatePackageCheck.Check(Package(("../../outside.dll", "MZours"), ("lib/app/sq.version", Meta()), ("OmnishelfApp.nuspec", Meta())), staging, Signer));
         Assert.False(File.Exists(Path.Combine(dir, "outside.dll")));
         Assert.All(Directory.GetFiles(staging), f => Assert.StartsWith(Path.GetFullPath(staging), Path.GetFullPath(f), StringComparison.Ordinal));
     }

@@ -179,6 +179,16 @@ jobs:
           }
       # Same rule as the app's own update check, on every binary inside every package, plus Setup.exe.
       - run: ci/check-signatures.ps1 -Paths releases
+      # The app's whole update check (file types, runtime config, metadata, real signatures) on every package,
+      # run by the signed probe from this build: a package installed copies would refuse fails here, not on PCs.
+      - run: |
+          # Full packages only: an installed copy checks the full package (Velopack rebuilds it from any deltas).
+          $packages = @(Get-ChildItem releases -Filter *-full.nupkg | ForEach-Object FullName)
+          foreach ($rid in "win-x64", "win-arm64") {
+            if (-not ($packages | Where-Object { (Split-Path $_ -Leaf) -like "*-$rid*-full.nupkg" })) { Write-Output "::error::No full update package for $rid"; exit 1 }
+          }
+          & dist\win-x64\probe\omnishelf-probe.exe --check-update-package @packages
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       # Setup.exe for both architectures, and never an .msi (see above).
       - run: |
           $suffix = if ($env:OUTPOST_BRANCH -eq "beta") { "-beta" } else { "" }
