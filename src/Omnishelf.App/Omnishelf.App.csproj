@@ -17,6 +17,11 @@
     <AssemblyMetadata Include="OmnishelfChannel" Value="$(OmnishelfChannel)" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Memory: the GC compacts the old generation once a fifth of it is free space, instead of keeping
+         the gaps (a mostly idle UI app fragments slowly and seldom compacts on its own). -->
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- Avalonia: the agreed UI stack. CommunityToolkit.Mvvm: source-generated view models, no reflection. -->
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Desktop" />
