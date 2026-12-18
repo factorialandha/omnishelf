@@ -106,7 +106,7 @@ public sealed partial class LibraryViewModel
         exploreRun?.Dispose();
         var run = exploreRun = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         var ct = run.Token;
-        if (!IsForYouView)
+        if (IsListView)
         {
             _ = LoadDiscoverAsync();
         }
@@ -277,6 +277,7 @@ public sealed partial class LibraryViewModel
 
         tasteGenres = [.. result.TasteGenres];
         UpdateExploreCards();
+        RefreshSalesIfShown();
         _ = LoadSuggestionCoversAsync([.. Suggestions]);
         _ = LoadCoversAsync([.. BacklogPicks.Select(b => b.Tile)]);
     }

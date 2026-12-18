@@ -9,12 +9,16 @@ export interface Env {
   ART: R2Bucket;
   IGDB_CLIENT_ID?: string;
   IGDB_CLIENT_SECRET?: string;
+  /** IsThereAnyDeal API key (Worker secret), for Explore's On sale view. Without it the sale route answers 404. */
+  ITAD_API_KEY?: string;
   /** Every request, per client IP. */
   ALL_LIMIT?: RateLimiter;
   /** Requests that miss R2 and go upstream (IGDB or Steam), per client IP. */
   UPSTREAM_LIMIT?: RateLimiter;
   /** IGDB calls for the whole app (one shared key), under IGDB's own 4 a second. Explore batches only. */
   IGDB_LIMIT?: RateLimiter;
+  /** IsThereAnyDeal calls for the whole app (one shared key), under ITAD's 1,000 per 5 minutes. */
+  ITAD_LIMIT?: RateLimiter;
   /** "true" on deployed Workers (wrangler.toml [vars]): a missing rate-limit binding then fails closed with 503. */
   REQUIRE_LIMITS?: string;
   /** Usage summaries, per client IP (a summary is weekly, so this is tight). */
