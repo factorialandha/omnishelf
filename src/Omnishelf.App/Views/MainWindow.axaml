@@ -947,7 +947,7 @@
 
         <!-- Settings: five groups. Desktop: the group list on the left, the open group on the right.
              Below 720 px: the list first, then one group at a time with a back button. -->
-        <DockPanel IsEnabled="{Binding !Overlay.IsVisible}">
+        <DockPanel x:Name="SettingsArea" IsEnabled="{Binding !Overlay.IsVisible}">
           <DockPanel.IsVisible>
             <MultiBinding Converter="{x:Static BoolConverters.And}">
               <Binding Path="!IsDetailOpen" FallbackValue="True" />
