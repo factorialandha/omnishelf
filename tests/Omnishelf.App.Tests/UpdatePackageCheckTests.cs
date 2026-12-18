@@ -105,10 +105,47 @@ public sealed class UpdatePackageCheckTests : IDisposable
         ], UpdatePackageCheck.Check(bad, Path.Combine(dir, "s2"), Signer));
     }
 
+    // Omnishelf.runtimeconfig.json from the same real package.
+    private const string RealRuntimeConfig = """
+        {"runtimeOptions":{"tfm":"net10.0","includedFrameworks":[{"name":"Microsoft.NETCore.App","version":"10.0.16"}],
+        "configProperties":{"MVVMTOOLKIT_ENABLE_INOTIFYPROPERTYCHANGING_SUPPORT":true,
+        "System.Reflection.Metadata.MetadataUpdater.IsSupported":false,
+        "System.Runtime.Serialization.EnableUnsafeBinaryFormatterSerialization":false,
+        "CSWINRT_USE_WINDOWS_UI_XAML_PROJECTIONS":false}}}
+        """;
+
+    [Fact]
+    public void Passes_the_files_vpk_puts_in_every_real_package()
+    {
+        // Every non-program entry of a real beta package (v0.1.3225, win-x64), with made-up bodies.
+        var real = Package(
+            ("_rels/.rels", "<Relationships/>"),
+            ("OmnishelfApp.nuspec", "<package/>"),
+            ("[Content_Types].xml", "<Types/>"),
+            ("package/services/metadata/core-properties/0123456789abcdef.psmdcp", "<coreProperties/>"),
+            ("lib/app/sq.version", "<package><metadata><id>OmnishelfApp</id></metadata></package>"),
+            ("lib/app/Omnishelf.exe", "MZours"),
+            ("lib/app/Omnishelf.runtimeconfig.json", RealRuntimeConfig),
+            ("lib/app/Omnishelf.deps.json", """{"targets":{}}"""));
+        Assert.Empty(UpdatePackageCheck.Check(real, Path.Combine(dir, "real"), Signer));
+
+        // Only at that exact path: anywhere else it is just an unknown file type.
+        var moved = Package(
+            ("lib/app/Omnishelf.exe", "MZours"),
+            ("lib/app/sub/sq.version", "<package/>"),
+            ("sq.version", "<package/>"));
+        Assert.Equal(
+        [
+            "lib/app/sub/sq.version: file type not allowed",
+            "sq.version: file type not allowed",
+        ], UpdatePackageCheck.Check(moved, Path.Combine(dir, "moved"), Signer));
+    }
+
     [Theory]
     [InlineData("""{"runtimeOptions":{"configProperties":{"System.StartupHookProvider.IsSupported":true}}}""", false)]
     [InlineData("""{"runtimeOptions":{"configProperties":{"Avalonia.Something":1}}}""", true)]
     [InlineData("""{"runtimeOptions":{"configProperties":{"Evil.Switch":true}}}""", false)]
+    [InlineData("""{"runtimeOptions":{"configProperties":{"MVVMTOOLKIT_ENABLE_INOTIFYPROPERTYCHANGING_SUPPORT_EVIL":true}}}""", false)]
     [InlineData("""{"runtimeOptions":{}}""", true)]
     [InlineData("""{}""", false)]
     [InlineData("""not json""", false)]
