@@ -238,7 +238,7 @@ public sealed class AppUpdater
         SetState(UpdateState.Downloading);
         await from.DownloadUpdatesAsync(info, null, ct).ConfigureAwait(false);
         var package = Path.Combine(from.PackagesDir ?? throw new InvalidOperationException("No packages folder"), info.TargetFullRelease.FileName);
-        if (!Verify(package))
+        if (!Verify(package, info.TargetFullRelease.Version.ToString()))
         {
             // Refused: delete it so it is never applied, and try again at the next check.
             TryDelete(package);
@@ -251,12 +251,12 @@ public sealed class AppUpdater
         return UpdateState.Ready;
     }
 
-    private static bool Verify(string package)
+    private static bool Verify(string package, string version)
     {
         var staging = Path.Combine(Path.GetTempPath(), "Omnishelf-update-" + Guid.NewGuid().ToString("N"));
         try
         {
-            return File.Exists(package) && UpdatePackageCheck.Check(package, staging, SignerOf).Count == 0;
+            return File.Exists(package) && UpdatePackageCheck.Check(package, staging, SignerOf, version).Count == 0;
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
         {
