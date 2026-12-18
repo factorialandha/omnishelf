@@ -1,0 +1,22 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- New dependencies need a one-line reason in the PR (tech design, build hygiene). -->
+    <PackageVersion Include="Avalonia" Version="12.1.6" />
+    <PackageVersion Include="Avalonia.Desktop" Version="12.1.6" />
+    <PackageVersion Include="Avalonia.Headless" Version="12.1.6" />
+    <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.1.6" />
+    <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <!-- Optional store sign-in window: Avalonia's own web view (MIT, AvaloniaUI), Microsoft WebView2 on Windows; no bundled browser. -->
+    <PackageVersion Include="Avalonia.Controls.WebView" Version="12.1.2" />
+    <!-- Only its Core API, to reach the sign-in window's CoreWebView2: downloads, permissions, autofill and password saving off (threat row T20). BSD-3-Clause, Microsoft. -->
+    <PackageVersion Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
+    <!-- Library store: Microsoft-maintained SQLite ADO.NET provider with bundled native SQLite (SQLitePCLRaw). -->
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.15" />
+    <!-- Installer and auto-update (tech design: Velopack, per-user, no admin). MIT. -->
+    <PackageVersion Include="Velopack" Version="1.2.161" />
+    <PackageVersion Include="xunit.v3" Version="4.0.3" />
+  </ItemGroup>
+</Project>
