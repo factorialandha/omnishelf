@@ -3,10 +3,11 @@ import { MAX_STATS_BYTES, parseStats, record } from "./stats";
 import { findIgdbDetails, imageUrl, isEmpty, isImageId, isImageKind, type ImageKind } from "./details";
 import { findIgdbExplore, findIgdbExploreBatch, type BatchGame, type BatchResult } from "./explore";
 import { findDiscover, findGenres, type DiscoverKind, type Genre } from "./discover";
+import { findSales, parseSaleRequest } from "./sale";
 import { findIgdbCover, steamCoverUrl, upstream, UpstreamError, type Env, type Fetch } from "./upstream";
 
 /**
- * Omnishelf metadata proxy. Eight routes:
+ * Omnishelf metadata proxy. Nine routes:
  *
  *   GET /v1/cover/{source}/{id}[?title=Name]  ->  200 image/jpeg|png|webp, or 404
  *   GET /v1/details/{source}/{id}[?title=Name]  ->  200 JSON (details.ts), or 404
@@ -15,6 +16,7 @@ import { findIgdbCover, steamCoverUrl, upstream, UpstreamError, type Env, type F
  *   GET /v1/discover/{new|upcoming}[?genre=ID]  ->  200 JSON {"v":1,"games":[...]} (discover.ts: the same list for everyone)
  *   GET /v1/genres  ->  200 JSON {"v":1,"genres":[{"id","name"}]}
  *   GET /v1/image/{art|shot|cover}/{igdb image id}  ->  200 image (artwork backdrop or screenshot), or 404
+ *   POST /v1/sale  {"country":"GB","games":[IGDB IDs]} (up to 30)  ->  200 {"v":1,"games":[deal | {"none":true} | {"later":true}]} (sale.ts)
  *   POST /v1/stats  (opt-in anonymous weekly summary, see stats.ts)  ->  204
  *
  * Covers are cached in R2 (and at Cloudflare's edge on a custom domain); a miss is remembered for a week
@@ -58,8 +60,10 @@ export async function handle(request: Request, env: Env, fetcher: Fetch, cache: 
   const url = new URL(request.url);
   const isStats = url.pathname === "/v1/stats";
   const isBatch = url.pathname === "/v1/explore";
-  if (request.method !== (isStats || isBatch ? "POST" : "GET")) {
-    return text(405, isStats || isBatch ? "Only POST is supported." : "Only GET is supported.");
+  const isSale = url.pathname === "/v1/sale";
+  const isPost = isStats || isBatch || isSale;
+  if (request.method !== (isPost ? "POST" : "GET")) {
+    return text(405, isPost ? "Only POST is supported." : "Only GET is supported.");
   }
 
   // A deployed Worker without its limits would be an open relay to IGDB and Steam: refuse instead.
@@ -79,6 +83,11 @@ export async function handle(request: Request, env: Env, fetcher: Fetch, cache: 
   if (isBatch) {
     return exploreBatch(request, env, fetcher, client);
   }
+
+  if (isSale) {
+    return saleRoute(request, env, fetcher, client);
+  }
+
   if (url.pathname === "/v1/genres") {
     return genresRoute(env, fetcher, client);
   }
@@ -478,6 +487,66 @@ export function parseBatch(raw: string): BatchGame[] | null {
   }
 
   return games;
+}
+
+const MAX_SALE_BYTES = 1024;
+
+/**
+ * Explore's On sale view (sale.ts): the best current deal for each suggested game. Saved mappings and prices
+ * come from R2; each upstream call (IGDB or IsThereAnyDeal) costs one UPSTREAM_LIMIT token for the client and one
+ * app-wide token (IGDB_LIMIT or ITAD_LIMIT). The answer is per country and changes hourly, so it's never cached at the edge.
+ */
+async function saleRoute(request: Request, env: Env, fetcher: Fetch, client: string): Promise<Response> {
+  if ((request.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase() !== "application/json") {
+    return text(415, "Send JSON.");
+  }
+
+  if (Number(request.headers.get("content-length") ?? "0") > MAX_SALE_BYTES) {
+    return text(413, "Too large.");
+  }
+
+  const raw = await readCapped(request, MAX_SALE_BYTES);
+  if (raw === null) {
+    return text(413, "Too large.");
+  }
+
+  const ask = parseSaleRequest(raw);
+  if (ask === null) {
+    return text(400, "Not a sale request.");
+  }
+
+  if (!env.ITAD_API_KEY || !env.IGDB_CLIENT_ID || !env.IGDB_CLIENT_SECRET) {
+    // Not configured: the app hides prices and asks again later.
+    return text(404, "Sale prices are not available.", 3600);
+  }
+
+  if (env.REQUIRE_LIMITS === "true" && (env.IGDB_LIMIT === undefined || env.ITAD_LIMIT === undefined)) {
+    return text(503, "Rate limits are not configured.", 0, { "Retry-After": "300" });
+  }
+
+  let calls = 0;
+  let refused = false;
+  const results = await findSales(env, fetcher, ask.games, ask.country, async (which) => {
+    const ok = !refused && (await allowed(env.UPSTREAM_LIMIT, client))
+      && (await allowed(which === "igdb" ? env.IGDB_LIMIT : env.ITAD_LIMIT, which));
+    refused ||= !ok;
+    calls += ok ? 1 : 0;
+    return ok;
+  });
+
+  // Nothing at all could be answered because a limit said no: "wait", like every other route.
+  if (refused && calls === 0 && results.every((r) => r === "later")) {
+    return tooMany();
+  }
+
+  if (results.every((r) => r === "later")) {
+    return text(503, "Sale service is busy. Try again later.", 0, { "Retry-After": "300" });
+  }
+
+  const body = JSON.stringify({ v: 1, games: results.map((r) => (r === "later" ? { later: true } : r === "none" ? { none: true } : r)) });
+  return new Response(body, {
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
+  });
 }
 
 /** Stores whose ID IGDB knows directly (external games), so no title is needed. */

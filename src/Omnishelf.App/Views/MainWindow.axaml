@@ -1419,10 +1419,13 @@
                         Command="{Binding SetExploreViewCommand}" CommandParameter="{x:Static vm:ExploreView.New}" />
                 <Button Classes="segment explore-control" Classes.selected="{Binding IsUpcomingView}" Content="{x:Static r:Strings.ExploreUpcoming}"
                         Command="{Binding SetExploreViewCommand}" CommandParameter="{x:Static vm:ExploreView.Upcoming}" />
+                <Button Classes="segment explore-control" Classes.selected="{Binding IsSaleView}" Content="{x:Static r:Strings.ExploreOnSale}"
+                        Command="{Binding SetExploreViewCommand}" CommandParameter="{x:Static vm:ExploreView.Sale}" />
               </StackPanel>
             </Border>
             <TextBlock Text="{Binding Taste}" IsVisible="{Binding ShowTaste}" Classes="explore-taste" TextWrapping="Wrap" />
             <TextBlock Text="{x:Static r:Strings.ExplorePrivacyNote}" IsVisible="{Binding IsForYouView}" Classes="muted caption explain" TextWrapping="Wrap" HorizontalAlignment="Left" />
+            <TextBlock Text="{x:Static r:Strings.SalePrivacyNote}" IsVisible="{Binding IsSaleView}" Classes="muted caption explain" TextWrapping="Wrap" HorizontalAlignment="Left" />
             <!-- Genre chips: single choice, two rows at most, then More genres. Square, never pills.
                  New and Upcoming with a taste profile: the Order switch at the end of the row (under the chips when narrow). -->
             <DockPanel Margin="0,12,0,0">
@@ -1494,7 +1497,7 @@
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:SuggestionViewModel">
-                    <Border Classes="explore-card" AutomationProperties.Name="{Binding AccessibleName}">
+                    <Border Classes="explore-card" AutomationProperties.Name="{Binding SaleAccessibleName}">
                       <Panel>
                         <DockPanel IsVisible="{Binding IsShowing}">
                           <Border DockPanel.Dock="Left" Classes="art explore-cover">
@@ -1506,13 +1509,30 @@
                           <!-- Actions pinned to the bottom, so they line up across a row of cards. -->
                           <DockPanel Classes="explore-body">
                             <WrapPanel DockPanel.Dock="Bottom" Classes="explore-actions">
+                              <!-- On sale: the deal opens on IsThereAnyDeal, which sends you on to the shop. Desktop only, like View on IGDB. -->
+                              <HyperlinkButton Classes="about-link deal-link" NavigateUri="{Binding DealUrl}"
+                                               AutomationProperties.Name="{Binding ViewDealName}" ToolTip.Tip="{Binding ViewDealName}"
+                                               Margin="0,0,16,0" VerticalAlignment="Center">
+                                <HyperlinkButton.IsVisible>
+                                  <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                    <Binding Path="HasDeal" />
+                                    <Binding Path="!#Root.((vm:LibraryViewModel)DataContext).IsTvMode" />
+                                  </MultiBinding>
+                                </HyperlinkButton.IsVisible>
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                  <TextBlock Text="{x:Static r:Strings.ViewDeal}" VerticalAlignment="Center" />
+                                  <Path Classes="external" Data="M 6 2.5 L 2.5 2.5 L 2.5 11.5 L 11.5 11.5 L 11.5 8 M 8 2.5 L 11.5 2.5 L 11.5 6 M 11.5 2.5 L 6.5 7.5" />
+                                </StackPanel>
+                              </HyperlinkButton>
                               <HyperlinkButton Classes="about-link igdb-link" NavigateUri="{Binding IgdbPage}"
                                                AutomationProperties.Name="{Binding ViewOnIgdbName}" ToolTip.Tip="{Binding ViewOnIgdbName}"
                                                Margin="0,0,16,0" VerticalAlignment="Center">
-                                <!-- Not in TV mode: a controller can't use the desktop browser it opens. -->
+                                <!-- Not in TV mode: a controller can't use the desktop browser it opens. On sale cards
+                                     have View deal instead, so the row stays one line. -->
                                 <HyperlinkButton.IsVisible>
                                   <MultiBinding Converter="{x:Static BoolConverters.And}">
                                     <Binding Path="HasIgdbPage" />
+                                    <Binding Path="!HasDeal" />
                                     <Binding Path="!#Root.((vm:LibraryViewModel)DataContext).IsTvMode" />
                                   </MultiBinding>
                                 </HyperlinkButton.IsVisible>
@@ -1533,6 +1553,18 @@
                                    spoken name carry the criteria), so the card reads at a glance. -->
                               <TextBlock Classes="explore-title" Text="{Binding Title}" ToolTip.Tip="{Binding Title}" />
                               <TextBlock Classes="muted caption" Text="{Binding Caption}" TextTrimming="CharacterEllipsis" />
+                              <!-- On sale: the cut as a flat square tag, the price and shop, then the regular price struck
+                                   through; a quieter line says if it's the lowest ever and when it ends. -->
+                              <StackPanel IsVisible="{Binding HasDeal}" Spacing="2" Margin="0,4,0,0">
+                                <WrapPanel Classes="deal-row">
+                                  <Border Classes="deal-cut" VerticalAlignment="Center" Margin="0,0,8,0"><TextBlock Text="{Binding DealCut}" /></Border>
+                                  <TextBlock Classes="deal-price" Text="{Binding DealPrice}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                  <TextBlock Classes="muted caption deal-was" Text="{Binding DealWas}" VerticalAlignment="Center" />
+                                </WrapPanel>
+                                <TextBlock Classes="muted caption" Text="{Binding DealNote}" IsVisible="{Binding HasDealNote}" TextTrimming="CharacterEllipsis" />
+                                <!-- TV has no View deal (no browser for a controller), so the price isn't a dead end. -->
+                                <TextBlock Classes="muted caption" Text="{x:Static r:Strings.OpenOnTheDesktopToBuy}" IsVisible="{Binding #Root.((vm:LibraryViewModel)DataContext).IsTvMode}" />
+                              </StackPanel>
                               <TextBlock Classes="explore-reason" Text="{Binding FirstReason}" IsVisible="{Binding HasFirstReason}" ToolTip.Tip="{Binding FirstReason}" Margin="0,4,0,0" />
                               <!-- How well it matches what you play: 5 squares plus the worded level, in the level's colour
                                    (never colour alone). Worked out on this PC. -->

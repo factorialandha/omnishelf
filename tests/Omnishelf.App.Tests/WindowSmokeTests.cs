@@ -1084,9 +1084,49 @@ public sealed class WindowSmokeTests
             vm.ShowAllGenreCardsCommand.Execute(null);
             Assert.Null(vm.SelectedGenre);
             Assert.Null(vm.GenreEmpty);
+
+            // On sale: only For you's suggestions with a current deal, best match first, each with its cut, price,
+            // shop, struck-through regular price and a link to the deal. A game not on sale stays out.
+            vm.SetSales(new Dictionary<long, SaleDeal?>
+            {
+                [11] = new("GOG", 4.99m, 19.99m, "USD", 75, DateTimeOffset.Now.AddDays(3), new Uri("https://itad.link/pyre/"), Low: true),
+                [10] = new("Steam", 12.49m, 24.99m, "USD", 50, null, new Uri("https://itad.link/dead-cells/"), Low: false),
+                [12] = null,
+            });
+            vm.SetExploreViewCommand.Execute(ExploreView.Sale);
+            Settle();
+            Assert.True(vm.IsSaleView);
+            Assert.False(vm.ShowOrder);
+            Assert.False(vm.ShowBacklog);
+            Assert.Equal("ON SALE NOW", vm.CardsKicker);
+            Assert.Equal(["Dead Cells", "Pyre"], vm.ExploreCards.Select(c => c.Title).Order());
+            Assert.True(vm.ExploreCards.Zip(vm.ExploreCards.Skip(1)).All(p => p.First.Match!.Value.Value >= p.Second.Match!.Value.Value));
+            var pyre = vm.ExploreCards.Single(c => c.Title == "Pyre");
+            Assert.Equal("\u221275%", pyre.DealCut);
+            Assert.Contains("4.99", pyre.DealPrice, StringComparison.Ordinal);
+            Assert.EndsWith(" at GOG", pyre.DealPrice, StringComparison.Ordinal);
+            Assert.StartsWith("Lowest price ever · Ends ", pyre.DealNote, StringComparison.Ordinal);
+            Assert.StartsWith("Pyre, 75% off, $4.99 at GOG, was $19.99, lowest price ever, ends ", pyre.SaleAccessibleName, StringComparison.Ordinal);
+            Assert.EndsWith(", Strong match.", pyre.SaleAccessibleName, StringComparison.Ordinal);
+            Assert.False(vm.ExploreCards.Single(c => c.Title == "Dead Cells").HasDealNote);
+            Assert.Contains(window.GetVisualDescendants().OfType<HyperlinkButton>(), b => b.Classes.Contains("deal-link") && b.IsEffectivelyVisible);
+            Assert.DoesNotContain(window.GetVisualDescendants().OfType<HyperlinkButton>(), b => b.Classes.Contains("igdb-link") && b.IsEffectivelyVisible);
+            window.GetVisualDescendants().OfType<ScrollViewer>().Single(v => v.Name == "ExplorePage").Offset = default;
+            Settle();
+            Capture(window, $"explore-sale-{theme}");
+            window.Width = 360;
+            Settle();
+            Capture(window, $"explore-sale-360-{theme}");
+            window.Width = 1280;
+            vm.SelectGenreCommand.Execute(new GenreChipViewModel("Puzzle"));
+            Settle();
+            Assert.Equal("No Puzzle games on sale right now.", vm.GenreEmpty);
+            vm.ShowAllGenreCardsCommand.Execute(null);
+
             vm.SetExploreViewCommand.Execute(ExploreView.ForYou);
             Settle();
             Assert.Contains(vm.ExploreCards, c => c.Title == "Pyre");
+            Assert.All(vm.ExploreCards, c => Assert.False(c.HasDeal));
             // Not interested: the card says so with Undo for a few seconds; Undo brings it back. Settings can
             // bring back everything hidden.
             var first = vm.Suggestions[0];
@@ -1587,6 +1627,15 @@ public sealed class WindowSmokeTests
             Settle();
             Assert.True(vm.IsUpcomingView);
             Capture(window, $"tv-explore-upcoming-{theme}");
+            // On sale in TV: the price shows, but no View deal (a controller can't use the browser it opens).
+            window.OnPad(PadButton.Right);
+            window.OnPad(PadButton.A);
+            Settle();
+            Assert.True(vm.IsSaleView);
+            Assert.Contains(vm.ExploreCards, c => c.HasDeal);
+            Assert.DoesNotContain(window.GetVisualDescendants().OfType<HyperlinkButton>(), b => b.Classes.Contains("deal-link") && b.IsEffectivelyVisible);
+            Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Open Omnishelf on the desktop to buy" && t.IsEffectivelyVisible);
+            Capture(window, $"tv-explore-sale-{theme}");
             vm.SetExploreViewCommand.Execute(ExploreView.ForYou);
             Settle();
             window.OnPad(PadButton.LB);

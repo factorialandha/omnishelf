@@ -435,6 +435,73 @@ public sealed class CoverCache(HttpClient http, Uri proxyBase, string folder, Ti
             Path.Combine(folder, "discover", $"{name}-{id ?? "all"}"), DiscoverRefresh, b => DiscoverList.Parse(b), download, ct);
     }
 
+    /// <summary>
+    /// The best current deal for each of these IGDB games in <paramref name="country"/> (POST v1/sale), for
+    /// Explore's On sale view. Sends only the IGDB IDs (games Explore suggested, at most
+    /// <see cref="SaleList.MaxGames"/>, shuffled) and the two-letter country; nothing is saved on disk, as prices change hourly.
+    /// </summary>
+    public async Task<SaleAnswer> GetSalesAsync(IReadOnlyList<long> igdbIds, string country, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(igdbIds);
+        var none = new Dictionary<long, SaleDeal?>();
+        var ask = igdbIds.Where(i => i is > 0 and <= 10_000_000).Distinct().Take(SaleList.MaxGames).ToArray();
+        if (ask.Length == 0 || country is not { Length: 2 } || !country.All(char.IsAsciiLetterUpper))
+        {
+            return new(SaleStatus.Answered, none);
+        }
+
+        // Shuffled, so the order never tells the proxy which suggestion fits best.
+        Random.Shared.Shuffle(ask);
+        var body = JsonSerializer.SerializeToUtf8Bytes(new SaleRequest(country, ask), BatchJson.Default.SaleRequest);
+        await gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            for (var attempt = 1; ; attempt++)
+            {
+                await WaitOutPauseAsync(ct).ConfigureAwait(false);
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                timeout.CancelAfter(TimeSpan.FromSeconds(30));
+                using var content = new ByteArrayContent(body);
+                content.Headers.ContentType = new("application/json");
+                using var response = await http.PostAsync(new Uri(proxyBase, "v1/sale"), content, timeout.Token).ConfigureAwait(false);
+                if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed)
+                {
+                    return new(SaleStatus.NotAvailable, none);
+                }
+
+                if (response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable)
+                {
+                    Pause(RetryAfter(response, clock.GetUtcNow()));
+                    if (attempt == ThrottledAttempts)
+                    {
+                        return new(SaleStatus.Failed, none);
+                    }
+
+                    continue;
+                }
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    return new(SaleStatus.Failed, none);
+                }
+
+                var answer = await ReadCappedAsync(response, SaleList.MaxBytes, timeout.Token).ConfigureAwait(false);
+                return answer is not null && SaleList.Parse(answer, ask) is { } deals
+                    ? new(SaleStatus.Answered, deals)
+                    : new(SaleStatus.Failed, none);
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException
+            || (ex is TaskCanceledException && !ct.IsCancellationRequested))
+        {
+            return new(SaleStatus.Failed, none);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
     private async Task<T?> GetListAsync<T>(string relative, string stem, TimeSpan refresh, Func<byte[], T?> parse, bool download, CancellationToken ct)
         where T : class
     {
@@ -686,7 +753,12 @@ internal sealed record BatchGame(
 
 internal sealed record BatchRequest([property: JsonPropertyName("games")] IReadOnlyList<BatchGame> Games);
 
+internal sealed record SaleRequest(
+    [property: JsonPropertyName("country")] string Country,
+    [property: JsonPropertyName("games")] IReadOnlyList<long> Games);
+
 [JsonSerializable(typeof(BatchRequest))]
+[JsonSerializable(typeof(SaleRequest))]
 internal sealed partial class BatchJson : JsonSerializerContext
 {
     /// <summary>Titles as UTF-8, not \uXXXX escapes, so non-Latin titles don't use up the proxy's 8 KB six bytes a letter.</summary>

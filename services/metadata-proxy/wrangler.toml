@@ -1,7 +1,8 @@
 # Omnishelf metadata proxy (Cloudflare Workers + R2).
 # Deployed by Cloudflare Workers Builds: main deploys omnishelf-metadata,
 # preview deploys omnishelf-metadata-staging (--env staging). Setup steps are in README.md.
-# Secrets (set on each Worker in the dashboard, never in this file): IGDB_CLIENT_ID, IGDB_CLIENT_SECRET.
+# Secrets (set on each Worker in the dashboard, never in this file): IGDB_CLIENT_ID, IGDB_CLIENT_SECRET,
+# ITAD_API_KEY (IsThereAnyDeal, for Explore's On sale view; without it /v1/sale answers 404).
 name = "omnishelf-metadata"
 main = "src/index.ts"
 compatibility_date = "2025-11-01"
@@ -51,6 +52,12 @@ name = "IGDB_LIMIT"
 namespace_id = "1104"
 simple = { limit = 180, period = 60 }
 
+# IsThereAnyDeal calls for the whole app (one shared key), under ITAD's 1,000 per 5 minutes.
+[[ratelimits]]
+name = "ITAD_LIMIT"
+namespace_id = "1105"
+simple = { limit = 150, period = 60 }
+
 [env.staging]
 name = "omnishelf-metadata-staging"
 
@@ -87,3 +94,9 @@ simple = { limit = 2, period = 60 }
 name = "IGDB_LIMIT"
 namespace_id = "2104"
 simple = { limit = 180, period = 60 }
+
+# Staging may share production's ITAD key, so the two together stay under ITAD's 1,000 per 5 minutes.
+[[env.staging.ratelimits]]
+name = "ITAD_LIMIT"
+namespace_id = "2105"
+simple = { limit = 40, period = 60 }

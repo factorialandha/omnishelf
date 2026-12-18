@@ -6,12 +6,15 @@ using Omnishelf.Library;
 
 namespace Omnishelf.App.ViewModels;
 
-/// <summary>Explore's three views: suggestions from the player's own games, then two lists that are the same for everyone.</summary>
+/// <summary>Explore's four views: suggestions from the player's own games, then two lists that are the same for everyone.</summary>
 public enum ExploreView
 {
     ForYou,
     New,
     Upcoming,
+
+    /// <summary>For you's suggestions that are discounted right now (IsThereAnyDeal through the proxy).</summary>
+    Sale,
 }
 
 /// <summary>
@@ -47,7 +50,7 @@ public sealed partial class LibraryViewModel
     public ObservableCollection<GenreChipViewModel> GenreChips { get; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsForYouView), nameof(IsNewView), nameof(IsUpcomingView), nameof(CardsKicker), nameof(CardsLead),
+    [NotifyPropertyChangedFor(nameof(IsForYouView), nameof(IsNewView), nameof(IsUpcomingView), nameof(IsSaleView), nameof(IsListView), nameof(CardsKicker), nameof(CardsLead),
         nameof(ShowExploreEmpty), nameof(ShowTaste), nameof(ShowSeedNote), nameof(ShowBacklog), nameof(ShowExploreProgress), nameof(ShowOrder), nameof(ShowOrderHint))]
     public partial ExploreView ExploreView { get; private set; }
 
@@ -56,6 +59,11 @@ public sealed partial class LibraryViewModel
     public bool IsNewView => ExploreView == ExploreView.New;
 
     public bool IsUpcomingView => ExploreView == ExploreView.Upcoming;
+
+    public bool IsSaleView => ExploreView == ExploreView.Sale;
+
+    /// <summary>New or Upcoming: the proxy's shared lists.</summary>
+    public bool IsListView => IsNewView || IsUpcomingView;
 
     /// <summary>The player has played enough for a taste profile: cards show their match, and New and Upcoming can go best match first.</summary>
     public bool HasTasteProfile => tasteProfile is not null;
@@ -71,7 +79,7 @@ public sealed partial class LibraryViewModel
     public bool IsMostFollowedOrder => !IsBestMatchOrderShown;
 
     /// <summary>The Order switch shows in New and Upcoming once there's a profile.</summary>
-    public bool ShowOrder => !IsForYouView && HasTasteProfile;
+    public bool ShowOrder => IsListView && HasTasteProfile;
 
     /// <summary>TV hint bar: "ORDER: BEST MATCH" beside Y.</summary>
     public string OrderHint => IsBestMatchOrderShown ? Strings.OrderCapsBestMatch : Strings.OrderCapsMostFollowed;
@@ -130,7 +138,7 @@ public sealed partial class LibraryViewModel
     public partial bool IsDiscoverLoading { get; private set; }
 
     /// <summary>Skeleton cards: New or Upcoming is loading, or For you is still reading its saved info with no cards yet.</summary>
-    public bool ShowExploreSkeletons => IsDiscoverLoading || (IsForYouView && IsExploreLoading && ExploreCards.Count == 0);
+    public bool ShowExploreSkeletons => IsDiscoverLoading || ((IsForYouView || IsSaleView) && IsExploreLoading && ExploreCards.Count == 0);
 
     partial void OnIsExploreLoadingChanged(bool value) => OnPropertyChanged(nameof(ShowExploreSkeletons));
 
@@ -165,12 +173,14 @@ public sealed partial class LibraryViewModel
 
     public bool ShowBacklog => IsForYouView && ShownBacklogPicks.Count > 0;
 
-    public bool ShowExploreProgress => IsForYouView && HasExploreProgress;
+    /// <summary>For you, and On sale (which checks For you's suggestions), say how far the lookups are.</summary>
+    public bool ShowExploreProgress => (IsForYouView || IsSaleView) && HasExploreProgress;
 
     public string CardsKicker => ExploreView switch
     {
         ExploreView.New => Strings.NewOnPcCaps,
         ExploreView.Upcoming => Strings.ComingSoonCaps,
+        ExploreView.Sale => Strings.OnSaleNowCaps,
         _ => Strings.NewToYou,
     };
 
@@ -178,6 +188,7 @@ public sealed partial class LibraryViewModel
     {
         ExploreView.New => IsBestMatchOrderShown ? Strings.OutInTheLast90DaysBestMatch : Strings.OutInTheLast90DaysMostFollowed,
         ExploreView.Upcoming => IsBestMatchOrderShown ? Strings.DueInTheNextYearBestMatch : Strings.DueInTheNextYearMostFollowed,
+        ExploreView.Sale => Strings.PickedForYouOnSale,
         _ => Strings.GamesYouDontOwnPickedFromWhatYouPlay,
     };
 
@@ -186,6 +197,7 @@ public sealed partial class LibraryViewModel
     {
         "new" => ExploreView.New,
         "upcoming" => ExploreView.Upcoming,
+        "sale" => ExploreView.Sale,
         _ => ExploreView.ForYou,
     };
 
@@ -205,7 +217,7 @@ public sealed partial class LibraryViewModel
         showAllGenres = false;
         if (changed)
         {
-            var saved = view switch { ExploreView.New => "new", ExploreView.Upcoming => "upcoming", _ => "forYou" };
+            var saved = view switch { ExploreView.New => "new", ExploreView.Upcoming => "upcoming", ExploreView.Sale => "sale", _ => "forYou" };
             _ = UseStoreAsync(st => st.SetSetting(ExploreViewSetting, saved), Strings.CouldntSaveTheSettingTheLibraryFile);
         }
 
@@ -240,6 +252,11 @@ public sealed partial class LibraryViewModel
             IsDiscoverLoading = false;
             DiscoverEmpty = null;
             UpdateExploreCards();
+        }
+        else if (IsSaleView)
+        {
+            discoverRun?.Cancel();
+            saleTask = LoadSalesAsync();
         }
         else
         {
@@ -341,8 +358,28 @@ public sealed partial class LibraryViewModel
         var genre = SelectedGenre;
         List<SuggestionViewModel> cards;
         List<string> chipSource;
-        if (IsForYouView)
+        if (IsSaleView)
         {
+            // Best match first, like For you; a card just hidden stays with Undo.
+            var now = DateTimeOffset.Now;
+            var onSale = Suggestions.Where(s => SaleFor(s.IgdbId, now) is not null || (s.IsDismissed && ExploreCards.Contains(s))).ToList();
+            foreach (var s in onSale)
+            {
+                s.Deal = SaleFor(s.IgdbId, now) ?? s.Deal;
+            }
+
+            cards = [.. onSale.Where(s => genre is null || HasGenre(s.Suggestion.Game, genre) || (s.IsDismissed && ExploreCards.Contains(s)))];
+            SyncList(ShownBacklogPicks, []);
+            chipSource = [.. onSale.Where(s => !s.IsDismissed).SelectMany(s => s.Suggestion.Game.Genres)];
+        }
+        else if (IsForYouView)
+        {
+            // Prices show only in On sale.
+            foreach (var s in Suggestions)
+            {
+                s.Deal = null;
+            }
+
             // A card just hidden stays, with Undo, even if the filter would drop it.
             cards = [.. Suggestions.Where(s => genre is null || HasGenre(s.Suggestion.Game, genre) || (s.IsDismissed && ExploreCards.Contains(s)))];
             SyncList(ShownBacklogPicks, [.. BacklogPicks.Where(b => genre is null || (b.Pick.Owned.Info is { } i && HasGenre(i.Game, genre)))]);
@@ -371,12 +408,15 @@ public sealed partial class LibraryViewModel
             {
                 ExploreView.New => Strings.NoNewXGamesRightNow,
                 ExploreView.Upcoming => Strings.NoUpcomingXGamesRightNow,
+                ExploreView.Sale => Strings.NoXGamesOnSaleRightNow,
                 _ => Strings.NoXSuggestionsRightNow,
             }, genre)
             : null;
-        if (!IsForYouView && genre is null && cards.Count == 0 && !IsDiscoverLoading && DiscoverEmpty is null)
+        if (!IsForYouView && genre is null && cards.Count == 0 && !IsDiscoverLoading && DiscoverEmpty is null
+            && (!IsSaleView || (salesChecked && !HasExploreProgress)))
         {
-            DiscoverEmpty = IsNewView ? Strings.NothingNewToShowRightNow : Strings.NothingUpcomingToShowRightNow;
+            DiscoverEmpty = IsSaleView ? (Suggestions.Any(s => !s.IsDismissed) ? Strings.NoneOnSaleRightNow : Strings.SaleNeedsSuggestions)
+                : IsNewView ? Strings.NothingNewToShowRightNow : Strings.NothingUpcomingToShowRightNow;
         }
         else if (cards.Count > 0)
         {
