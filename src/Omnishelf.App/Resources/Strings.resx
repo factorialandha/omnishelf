@@ -55,7 +55,7 @@
   <data name="CouldntUnhideX" xml:space="preserve"><value>Couldn't unhide {0}: the library file is busy or read-only. Try again in a moment.</value></data>
   <data name="CouldntUpdateFavouritesForXTheLibrary" xml:space="preserve"><value>Couldn't update favourites for {0}: the library file is busy or read-only. Try again in a moment.</value></data>
   <data name="CouldntWriteTheFileTryAnotherFolder" xml:space="preserve"><value>Couldn't write the file. Try another folder.</value></data>
-  <data name="CoversAndTheDescriptionScreenshotsAndDetails" xml:space="preserve"><value>Covers, and the description, screenshots and details on a game's page, come from Omnishelf's server, which is told the launcher and the game's ID, and for some launchers its title. It looks them up on IGDB or the Steam store and doesn't keep your IP address. Explore's New and Upcoming lists come from the same server, which is told only the genre you pick. They're saved on this PC, so each is fetched once. Turn this off and games show their name instead; what's already saved stays.</value></data>
+  <data name="CoversAndTheDescriptionScreenshotsAndDetails" xml:space="preserve"><value>Covers, and the description, screenshots and details on a game's page, come from Omnishelf's server, which is told the launcher and the game's ID, and for some launchers its title. It looks them up on IGDB or the Steam store and doesn't keep your IP address. Explore's New and Upcoming lists come from the same server, which is told only the genre you pick. Its On sale view sends the suggested games' IGDB IDs and your Windows region, and the server asks IsThereAnyDeal for their prices. They're saved on this PC, so each is fetched once. Turn this off and games show their name instead; what's already saved stays.</value></data>
   <data name="CtrlF" xml:space="preserve"><value>Ctrl F</value></data>
   <data name="DescriptionAndImagesFromIGDB" xml:space="preserve"><value>Description and images from IGDB.</value></data>
   <data name="Details" xml:space="preserve"><value>Details</value></data>
@@ -796,4 +796,27 @@
   <data name="Next" xml:space="preserve"><value>Next</value></data>
   <data name="Previous" xml:space="preserve"><value>Previous</value></data>
   <data name="StepCaps" xml:space="preserve"><value>STEP</value></data>
+  <data name="ExploreOnSale" xml:space="preserve"><value>On sale</value></data>
+  <data name="OnSaleNowCaps" xml:space="preserve"><value>ON SALE NOW</value></data>
+  <data name="PickedForYouOnSale" xml:space="preserve"><value>Games picked for you that are discounted right now, best match first. Prices come from IsThereAnyDeal, for your region.</value></data>
+  <data name="SalePrivacyNote" xml:space="preserve"><value>To check prices, only the suggested games' IGDB IDs and your Windows region are sent; play time never leaves your PC.</value></data>
+  <data name="SaleNeedsSuggestions" xml:space="preserve"><value>Nothing to check yet. Once For you has suggestions, the ones on sale show here.</value></data>
+  <data name="NoneOnSaleRightNow" xml:space="preserve"><value>None of your suggested games are on sale right now. Prices are checked again every hour.</value></data>
+  <data name="NoXGamesOnSaleRightNow" xml:space="preserve"><value>No {0} games on sale right now.</value></data>
+  <data name="SalePricesNotAvailable" xml:space="preserve"><value>Sale prices aren't available from Omnishelf's art server yet.</value></data>
+  <data name="CouldntGetSalePrices" xml:space="preserve"><value>Couldn't get sale prices from Omnishelf's art server. It tries again next time you open On sale.</value></data>
+  <data name="TurnOnArtDownloadsForSales" xml:space="preserve"><value>Turn on art downloads in Settings to see sale prices. They come through the same server as covers.</value></data>
+  <data name="SaleCutX" xml:space="preserve"><value>−{0}%</value></data>
+  <data name="SalePriceAtX" xml:space="preserve"><value>{0} at {1}</value></data>
+  <data name="WasX" xml:space="preserve"><value>was {0}</value></data>
+  <data name="EndsX" xml:space="preserve"><value>Ends {0}</value></data>
+  <data name="EndsToday" xml:space="preserve"><value>Ends today</value></data>
+  <data name="LowestPriceEver" xml:space="preserve"><value>Lowest price ever</value></data>
+  <data name="ViewDeal" xml:space="preserve"><value>View deal</value></data>
+  <data name="ViewDealForXAtX" xml:space="preserve"><value>View the {0} deal at {1} (opens browser)</value></data>
+  <data name="XPercentOff" xml:space="preserve"><value>{0}% off</value></data>
+  <data name="LowestPriceEverSpoken" xml:space="preserve"><value>lowest price ever</value></data>
+  <data name="EndsXSpoken" xml:space="preserve"><value>ends {0}</value></data>
+  <data name="EndsTodaySpoken" xml:space="preserve"><value>ends today</value></data>
+  <data name="OpenOnTheDesktopToBuy" xml:space="preserve"><value>Open Omnishelf on the desktop to buy</value></data>
 </root>
