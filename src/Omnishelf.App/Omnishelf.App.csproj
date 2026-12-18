@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <AssemblyName>Omnishelf</AssemblyName>
+    <RootNamespace>Omnishelf.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\omnishelf.ico</ApplicationIcon>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <!-- CA1515: Avalonia needs public view and view-model types. -->
+    <NoWarn>$(NoWarn);CA1515</NoWarn>
+    <!-- The branch CI built this from (ci/pipeline.yml passes OUTPOST_BRANCH); empty for local builds. -->
+    <OmnishelfChannel Condition="'$(OmnishelfChannel)' == ''"></OmnishelfChannel>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="OmnishelfChannel" Value="$(OmnishelfChannel)" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Avalonia: the agreed UI stack. CommunityToolkit.Mvvm: source-generated view models, no reflection. -->
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Avalonia.Controls.WebView" />
+    <PackageReference Include="Microsoft.Web.WebView2" />
+    <PackageReference Include="Velopack" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- IBM Plex Sans and Sans Condensed, SIL OFL 1.1 (Assets/Fonts/OFL.txt). Bundled so the UI does not depend on installed fonts. -->
+    <AvaloniaResource Include="Assets\Fonts\**\*.ttf" />
+    <AvaloniaResource Include="Assets\omnishelf.ico" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Omnishelf.App.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Omnishelf.Core\Omnishelf.Core.csproj" />
+    <ProjectReference Include="..\Omnishelf.Library\Omnishelf.Library.csproj" />
+    <ProjectReference Include="..\Omnishelf.Sources\Omnishelf.Sources.csproj" />
+    <ProjectReference Include="..\Omnishelf.Platform.Windows\Omnishelf.Platform.Windows.csproj" />
+  </ItemGroup>
+</Project>

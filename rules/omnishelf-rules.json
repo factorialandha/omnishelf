@@ -1,0 +1,107 @@
+{
+  "$comment": "Omnishelf rules bundle: data only. Signed as a whole (detached .sig) when published; the copy built into the app is trusted as part of the signed app. Raise version on every change. Xbox entries are package family names. Rockstar titles name the exe that marks an install and, where known, the key under HKLM\\SOFTWARE\\Rockstar Games that holds InstallFolder; the title list comes from Playnite's RockstarGamesLibrary (MIT). accountClients.epic is the Epic Games Launcher's public OAuth client, used for optional Epic sign-in as PlayniteExtensions' EpicLibrary does; remove it to switch Epic sign-in off. accountClients.xbox is the Xbox app's public Microsoft account client ID, used for optional Xbox sign-in; remove it to switch Xbox sign-in off.",
+  "format": 2,
+  "version": 4,
+  "issued": "2026-12-09",
+  "xbox": {
+    "games": [
+      "Microsoft.MinecraftUWP_8wekyb3d8bbwe",
+      "Microsoft.MicrosoftSolitaireCollection_8wekyb3d8bbwe"
+    ],
+    "notGames": [
+      "Microsoft.GamingApp_8wekyb3d8bbwe",
+      "Microsoft.XboxGamingOverlay_8wekyb3d8bbwe",
+      "Microsoft.XboxIdentityProvider_8wekyb3d8bbwe"
+    ]
+  },
+  "rockstar": {
+    "titles": [
+      {
+        "id": "gta5",
+        "name": "Grand Theft Auto V",
+        "exe": "PlayGTAV.exe",
+        "registryKey": "Grand Theft Auto V"
+      },
+      {
+        "id": "gta5_gen9",
+        "name": "Grand Theft Auto V Enhanced",
+        "exe": "GTA5_Enhanced_BE.exe",
+        "registryKey": "GTA V Enhanced"
+      },
+      {
+        "id": "rdr",
+        "name": "Red Dead Redemption",
+        "exe": "RDR.exe"
+      },
+      {
+        "id": "rdr2",
+        "name": "Red Dead Redemption 2",
+        "exe": "RDR2.exe"
+      },
+      {
+        "id": "lanoire",
+        "name": "L.A. Noire",
+        "exe": "LANoire.exe"
+      },
+      {
+        "id": "mp3",
+        "name": "Max Payne 3",
+        "exe": "MaxPayne3.exe"
+      },
+      {
+        "id": "lanoirevr",
+        "name": "L.A. Noire: The VR Case Files",
+        "exe": "LANoireVR.exe"
+      },
+      {
+        "id": "gtasa",
+        "name": "Grand Theft Auto: San Andreas",
+        "exe": "gta_sa.exe"
+      },
+      {
+        "id": "gta3",
+        "name": "Grand Theft Auto III",
+        "exe": "gta3.exe"
+      },
+      {
+        "id": "gtavc",
+        "name": "Grand Theft Auto: Vice City",
+        "exe": "gta-vc.exe"
+      },
+      {
+        "id": "bully",
+        "name": "Bully: Scholarship Edition",
+        "exe": "Bully.exe"
+      },
+      {
+        "id": "gta4",
+        "name": "Grand Theft Auto IV",
+        "exe": "GTAIV.exe"
+      },
+      {
+        "id": "gta3unreal",
+        "name": "Grand Theft Auto III: The Definitive Edition",
+        "exe": "Gameface/Binaries/Win64/LibertyCity.exe"
+      },
+      {
+        "id": "gtavcunreal",
+        "name": "Grand Theft Auto: Vice City – The Definitive Edition",
+        "exe": "Gameface/Binaries/Win64/ViceCity.exe"
+      },
+      {
+        "id": "gtasaunreal",
+        "name": "Grand Theft Auto: San Andreas – The Definitive Edition",
+        "exe": "Gameface/Binaries/Win64/SanAndreas.exe"
+      }
+    ]
+  },
+  "accountClients": {
+    "epic": {
+      "clientId": "34a02cf8f4414e29b15921876da36f9a",
+      "clientSecret": "daafbccc737745039dffe53d94fc76cf"
+    },
+    "xbox": {
+      "clientId": "000000004C12AE6F"
+    }
+  }
+}

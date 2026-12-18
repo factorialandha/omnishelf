@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The signed rules bundle: data only (no code, no launch targets). The bundle built into the app is
+    trusted as part of the signed app; a downloaded one must verify against a pinned key first.
+  -->
+  <PropertyGroup>
+    <RootNamespace>Omnishelf.Rules</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Omnishelf.Core\Omnishelf.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\rules\omnishelf-rules.json" LogicalName="Omnishelf.Rules.omnishelf-rules.json" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Omnishelf.Tests" />
+  </ItemGroup>
+</Project>

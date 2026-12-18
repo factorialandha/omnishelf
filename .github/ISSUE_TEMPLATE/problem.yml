@@ -1,0 +1,52 @@
+name: Report a problem
+description: Something in Omnishelf doesn't work as it should. Settings > Troubleshooting > Report a problem fills in the first three fields.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Issues are public: everyone can read what you submit, including the versions and launcher list below. Edit or remove anything before you submit, and don't paste file paths, account names or anything private.
+        A detection report (Settings > Troubleshooting > Create detection report) helps with missing or wrong games: drag the file into the box below.
+  - type: input
+    id: version
+    attributes:
+      label: Omnishelf version
+      description: Settings > About.
+      placeholder: 0.1.2795 (main)
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 10.0.26100 (X64)
+  - type: textarea
+    id: launchers
+    attributes:
+      label: Launchers
+      description: Each launcher and what Omnishelf found.
+      render: text
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen again
+      placeholder: |
+        1. Open TV mode
+        2. Press Y on a game
+        3. ...
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Where
+      options:
+        - Desktop
+        - TV mode
+        - Both
+        - Installer or update

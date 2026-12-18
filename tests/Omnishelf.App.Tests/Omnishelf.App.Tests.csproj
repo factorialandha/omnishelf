@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- Test names read as sentences; Avalonia needs public types. -->
+    <NoWarn>$(NoWarn);CA1707;CA1515;CA2007</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <!-- Avalonia.Headless: loads the real windows and styles without a screen, so a XAML error fails CI, not the user's PC. -->
+    <PackageReference Include="Avalonia.Headless" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Omnishelf.App\Omnishelf.App.csproj" />
+    <Compile Include="..\Omnishelf.Tests\FakeRawHost.cs" Link="FakeRawHost.cs" />
+  </ItemGroup>
+</Project>
