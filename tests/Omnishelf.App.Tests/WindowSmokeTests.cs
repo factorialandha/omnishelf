@@ -213,6 +213,33 @@ public sealed class WindowSmokeTests
             Settle();
             Capture(window, $"wall-{theme}");
 
+            // Memory: a style is only tried on the controls of the page that uses it. Every style tried on a
+            // control costs it a few hundred bytes, even when it never applies (about 67 per control before
+            // page styles were scoped, about 30 after); a style left global by mistake shows here.
+            var perControl = StylesTriedPerControl(window);
+            Assert.True(perControl < 40, $"{perControl:0.0} styles tried per control");
+
+            // Out of sight for a while: covers are let go (colour and grey), and come back with the window.
+            vm.ReleaseImages();
+            Assert.True(vm.ImagesReleased);
+            // ...except the art the window opens on (TV backdrop and hero, the featured game), so coming back
+            // from a game never shows an empty hero.
+            var openOn = new[] { vm.ShelfFocus, vm.ShelfFeatured }.OfType<GameTileViewModel>().ToList();
+            Assert.NotEmpty(openOn);
+            Assert.All(openOn, t => Assert.NotNull(t.Cover));
+            Assert.All(wall.Where(w => !openOn.Contains(w.Item1)), w => Assert.Null(w.Item1.Cover));
+            Assert.All(wall.Where(w => !openOn.Contains(w.Item1)), w => Assert.Null(w.Item1.GreyCover));
+            // A released tile keeps its cell and shows its placeholder title on its tint.
+            Assert.All(wall.Where(w => !openOn.Contains(w.Item1)), w => Assert.False(string.IsNullOrEmpty(w.Item1.PlaceholderTitle)));
+            vm.RestoreImages();
+            Assert.False(vm.ImagesReleased);
+            foreach (var (t, _, art) in wall)
+            {
+                t.Cover = art; // Test covers don't come from the cache: put them back for the shots below.
+            }
+
+            Settle();
+
             // Store sign-in tip: sign-in stores are on this PC and nothing is imported, so it shows above All games.
             vm.ResetSignInTip(); // Each theme's run shares one library file, and the last run hid it with X.
             Settle();
@@ -2574,6 +2601,26 @@ public sealed class WindowSmokeTests
             Assert.True(at.X + button.Bounds.Width <= window.Bounds.Width + 0.5, $"{name} runs off the right edge");
             Assert.True(at.Y + button.Bounds.Height <= window.Bounds.Height + 0.5, $"{name} runs off the bottom edge");
         }
+    }
+
+    /// <summary>
+    /// The average number of styles each control in the window is matched against (Avalonia keeps one entry
+    /// per style per control). Reads Avalonia's internals: if an Avalonia update renames them, update this.
+    /// </summary>
+    private static double StylesTriedPerControl(Avalonia.Controls.Window window)
+    {
+        var values = typeof(AvaloniaObject).GetField("_values", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        var controls = 0;
+        var tried = 0;
+        foreach (var c in window.GetVisualDescendants().OfType<StyledElement>().Prepend(window))
+        {
+            var store = values.GetValue(c)!;
+            var frames = (System.Collections.ICollection)store.GetType().GetField("_frames", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(store)!;
+            controls++;
+            tried += frames.Count;
+        }
+
+        return (double)tried / controls;
     }
 
     private static void Settle()
