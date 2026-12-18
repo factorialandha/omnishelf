@@ -29,6 +29,10 @@ public sealed record SignerFacts(IReadOnlyList<string> SubjectNames, string? Iss
         {
             // Revocation isn't checked online (see Authenticode); the chain is only for its root.
             chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+            // WinVerifyTrust has already accepted the signature, timestamp included. Microsoft's leaf certificates on
+            // files we ship (WinRT.Runtime, Microsoft.Windows.SDK.NET, HarfBuzzSharp) have expired since they were
+            // timestamped, and a chain built for "now" would then find no root and refuse them.
+            chain.ChainPolicy.VerificationFlags = X509VerificationFlags.IgnoreNotTimeValid;
             if (chain.Build(cert) && chain.ChainElements.Count > 0)
             {
                 root = chain.ChainElements[^1].Certificate.Thumbprint?.ToUpperInvariant();
