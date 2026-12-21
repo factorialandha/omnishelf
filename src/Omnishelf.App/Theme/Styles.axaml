@@ -1,6 +1,14 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:v="using:Omnishelf.App.Views">
+  <!-- Memory: Avalonia tries every style whose last part names a control's type on every control of that type,
+       and keeps an entry per style per control even when the style never applies (a TextBlock in a cover tile
+       used to carry about 200). So a style for one page starts with that page's name, such as
+       "#SettingsArea TextBlock.data-label": it is then only tried inside that page. Pages: #LibraryScroll,
+       #SettingsArea, #HiddenArea, #ExplorePage, #GamePage, #TvSettingsPage, #FilterSheetScrim, #LaunchDialog,
+       #PowerMenu, #DisplayConfirm, #TvSetup, #StartScreen, #ConsoleSplash. A mode prefix stays first
+       ("Window.tv #ExplorePage …"). Styles used across pages, or on controls made in code, stay global.
+       The window test fails if the average climbs back up. -->
   <Style Selector="Window">
     <Setter Property="Background" Value="{DynamicResource ShellBackground}" />
     <Setter Property="FontFamily" Value="{StaticResource BodyFont}" />
@@ -38,7 +46,7 @@
     <Setter Property="Opacity" Value="0.45" />
   </Style>
 
-  <Style Selector="TextBlock.section">
+  <Style Selector="#FilterSheetScrim TextBlock.section, #LaunchDialog TextBlock.section, #LibraryScroll TextBlock.section">
     <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
     <Setter Property="FontSize" Value="{StaticResource SectionFontSize}" />
     <Setter Property="FontWeight" Value="SemiBold" />
@@ -60,7 +68,7 @@
     <Setter Property="HorizontalAlignment" Value="Stretch" />
   </Style>
 
-  <Style Selector="TextBlock.page-title">
+  <Style Selector="#LibraryScroll TextBlock.page-title">
     <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
     <Setter Property="FontSize" Value="{StaticResource PageTitleFontSize}" />
     <Setter Property="FontWeight" Value="SemiBold" />
@@ -208,7 +216,7 @@
     <Setter Property="Grid.Column" Value="2" />
   </Style>
   <!-- Form fields keep the raised surface when focused, as the search box does (never pure black). -->
-  <Style Selector="TextBox.field:focus /template/ Border#PART_BorderElement">
+  <Style Selector="#GamePage TextBox.field:focus /template/ Border#PART_BorderElement">
     <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
   </Style>
   <!-- The usage summary preview: raised surface, not the expander's default black. -->
@@ -231,33 +239,33 @@
     <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
   </Style>
   <!-- Settings > Privacy: Sends / To / Why beside each option. -->
-  <Style Selector="Grid.data-facts">
+  <Style Selector="#SettingsArea Grid.data-facts">
     <Setter Property="ColumnSpacing" Value="12" />
     <Setter Property="RowSpacing" Value="4" />
   </Style>
-  <Style Selector="Grid.data-facts TextBlock.data-label">
+  <Style Selector="#SettingsArea Grid.data-facts TextBlock.data-label">
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="FontSize" Value="13" />
     <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
     <Setter Property="MinWidth" Value="44" />
   </Style>
-  <Style Selector="Grid.data-facts TextBlock.data-value">
+  <Style Selector="#SettingsArea Grid.data-facts TextBlock.data-value">
     <Setter Property="FontSize" Value="13" />
     <Setter Property="TextWrapping" Value="Wrap" />
   </Style>
-  <Style Selector="Expander.stats-preview /template/ Border#ExpanderContent">
+  <Style Selector="#SettingsArea Expander.stats-preview /template/ Border#ExpanderContent">
     <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
   </Style>
-  <Style Selector="Expander.stats-preview /template/ ToggleButton#ExpanderHeader">
+  <Style Selector="#SettingsArea Expander.stats-preview /template/ ToggleButton#ExpanderHeader">
     <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
   </Style>
   <!-- "Technical details": a quiet text toggle, not a panel, with the wording under it when open. -->
-  <Style Selector="Expander.details-link">
+  <Style Selector="#SettingsArea Expander.details-link">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Padding" Value="0" />
   </Style>
-  <Style Selector="Expander.details-link /template/ ToggleButton#ExpanderHeader">
+  <Style Selector="#SettingsArea Expander.details-link /template/ ToggleButton#ExpanderHeader">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="MinHeight" Value="28" />
@@ -265,36 +273,31 @@
     <Setter Property="FontSize" Value="13" />
     <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
   </Style>
-  <Style Selector="Expander.details-link /template/ Border#ExpanderContent">
+  <Style Selector="#SettingsArea Expander.details-link /template/ Border#ExpanderContent">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Padding" Value="0,2,0,4" />
   </Style>
-  <Style Selector="HyperlinkButton.about-link">
+  <Style Selector="#ExplorePage HyperlinkButton.about-link, #SettingsArea HyperlinkButton.about-link">
     <Setter Property="Padding" Value="0" />
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="Foreground" Value="{DynamicResource Accent}" />
   </Style>
   <!-- Settings > Accounts: buttons beside the text, or under it in narrow windows. -->
-  <Style Selector="StackPanel.account-buttons">
+  <Style Selector="#SettingsArea StackPanel.account-buttons">
     <Setter Property="Grid.Column" Value="1" />
     <Setter Property="Margin" Value="16,0,0,0" />
   </Style>
-  <Style Selector="Window.narrow StackPanel.account-buttons">
+  <Style Selector="Window.narrow #SettingsArea StackPanel.account-buttons">
     <Setter Property="Grid.Column" Value="0" />
     <Setter Property="Grid.Row" Value="1" />
     <Setter Property="Margin" Value="0,8,0,0" />
   </Style>
-  <Style Selector="TextBlock.settings-heading">
-    <Setter Property="FontSize" Value="16" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Margin" Value="0,12,0,0" />
-  </Style>
-  <Style Selector="Border.preview-tag">
+  <Style Selector="#GamePage Border.preview-tag">
     <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
     <Setter Property="Padding" Value="6,2" />
   </Style>
-  <Style Selector="Border.preview-tag TextBlock">
+  <Style Selector="#GamePage Border.preview-tag TextBlock">
     <Setter Property="FontSize" Value="{StaticResource CaptionFontSize}" />
     <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
   </Style>
@@ -311,13 +314,13 @@
 
   <!-- Launcher filter (style C): one segmented control. Segments share their edges, the ends have
        4 px corners, the chosen one is a raised fill with a strong edge (the accent stays for Play). -->
-  <Style Selector="ListBox.chips">
+  <Style Selector="#FilterSheetScrim ListBox.chips, #LibraryScroll ListBox.chips">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Padding" Value="0" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="HorizontalAlignment" Value="Left" />
   </Style>
-  <Style Selector="ListBox.chips ListBoxItem">
+  <Style Selector="#FilterSheetScrim ListBox.chips ListBoxItem, #LibraryScroll ListBox.chips ListBoxItem">
     <Setter Property="Padding" Value="12,5" />
     <Setter Property="Margin" Value="0,0,-1,8" />
     <Setter Property="MinHeight" Value="0" />
@@ -326,29 +329,29 @@
     <Setter Property="Background" Value="{DynamicResource Surface}" />
     <Setter Property="CornerRadius" Value="0" />
   </Style>
-  <Style Selector="ListBox.chips ListBoxItem:nth-child(1)">
+  <Style Selector="#FilterSheetScrim ListBox.chips ListBoxItem:nth-child(1), #LibraryScroll ListBox.chips ListBoxItem:nth-child(1)">
     <Setter Property="CornerRadius" Value="4,0,0,4" />
   </Style>
-  <Style Selector="ListBox.chips ListBoxItem:nth-last-child(1)">
+  <Style Selector="#FilterSheetScrim ListBox.chips ListBoxItem:nth-last-child(1), #LibraryScroll ListBox.chips ListBoxItem:nth-last-child(1)">
     <Setter Property="CornerRadius" Value="0,4,4,0" />
   </Style>
-  <Style Selector="ListBox.chips ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="#FilterSheetScrim ListBox.chips ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter, #LibraryScroll ListBox.chips ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
     <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
   </Style>
-  <Style Selector="ListBox.chips ListBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="#FilterSheetScrim ListBox.chips ListBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter, #LibraryScroll ListBox.chips ListBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource ChipOn}" />
   </Style>
-  <Style Selector="ListBox.chips ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.chips ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="#FilterSheetScrim ListBox.chips ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, #LibraryScroll ListBox.chips ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, #FilterSheetScrim ListBox.chips ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter, #LibraryScroll ListBox.chips ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource ChipOn}" />
     <Setter Property="BorderBrush" Value="{DynamicResource TextSecondary}" />
     <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
   </Style>
-  <Style Selector="ListBox.chips ListBoxItem:selected">
+  <Style Selector="#FilterSheetScrim ListBox.chips ListBoxItem:selected, #LibraryScroll ListBox.chips ListBoxItem:selected">
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="ZIndex" Value="1" />
   </Style>
-  <Style Selector="ListBox.chips ListBoxItem:focus-visible">
+  <Style Selector="#FilterSheetScrim ListBox.chips ListBoxItem:focus-visible, #LibraryScroll ListBox.chips ListBoxItem:focus-visible">
     <Setter Property="ZIndex" Value="2" />
   </Style>
 
@@ -381,38 +384,22 @@
     <Setter Property="CornerRadius" Value="0" />
     <Setter Property="ClipToBounds" Value="True" />
   </Style>
-  <Style Selector="Border.page-art">
-    <Setter Property="Width" Value="{StaticResource CoverWidth}" />
-    <Setter Property="Height" Value="{StaticResource CoverHeight}" />
-    <Setter Property="VerticalAlignment" Value="Top" />
-  </Style>
 
   <!-- Placeholder art: the launcher top left, the title in capitals bottom left. -->
-  <Style Selector="TextBlock.ph-source">
-    <Setter Property="Margin" Value="10,8" />
-    <Setter Property="FontSize" Value="{StaticResource CaptionFontSize}" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Opacity" Value="0.8" />
-    <Setter Property="HorizontalAlignment" Value="Left" />
-    <Setter Property="VerticalAlignment" Value="Top" />
-  </Style>
-  <Style Selector="TextBlock.ph-source.below-badge">
-    <Setter Property="Margin" Value="10,44,10,8" />
-  </Style>
-  <Style Selector="Grid.ph-source-row">
+  <Style Selector="#LibraryScroll Grid.ph-source-row">
     <Setter Property="Margin" Value="10,8" />
     <Setter Property="HorizontalAlignment" Value="Left" />
     <Setter Property="VerticalAlignment" Value="Top" />
   </Style>
-  <Style Selector="Grid.ph-source-row.below-badge">
+  <Style Selector="#LibraryScroll Grid.ph-source-row.below-badge">
     <Setter Property="Margin" Value="10,44,10,8" />
   </Style>
-  <Style Selector="Grid.ph-source-row > TextBlock">
+  <Style Selector="#LibraryScroll Grid.ph-source-row > TextBlock">
     <Setter Property="FontSize" Value="{StaticResource CaptionFontSize}" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Opacity" Value="0.8" />
   </Style>
-  <Style Selector="TextBlock.ph-title">
+  <Style Selector="#ExplorePage TextBlock.ph-title, #GamePage TextBlock.ph-title, #LibraryScroll TextBlock.ph-title">
     <Setter Property="Margin" Value="10" />
     <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
     <Setter Property="FontSize" Value="16" />
@@ -424,19 +411,14 @@
     <Setter Property="HorizontalAlignment" Value="Left" />
     <Setter Property="VerticalAlignment" Value="Bottom" />
   </Style>
-  <Style Selector="TextBlock.ph-title.wide">
+  <Style Selector="#ExplorePage TextBlock.ph-title.wide, #GamePage TextBlock.ph-title.wide, #LibraryScroll TextBlock.ph-title.wide">
     <Setter Property="FontSize" Value="18" />
     <Setter Property="LineHeight" Value="20" />
     <Setter Property="MaxLines" Value="2" />
   </Style>
-  <Style Selector="Border.page-art TextBlock.ph-title">
-    <Setter Property="FontSize" Value="26" />
-    <Setter Property="LineHeight" Value="28" />
-    <Setter Property="Margin" Value="16" />
-  </Style>
 
   <!-- Owned but not installed: the grey cover lifts on hover and focus; a neutral download badge. -->
-  <Style Selector="Image.cover-grey">
+  <Style Selector="#LibraryScroll Image.cover-grey">
     <!-- A full-grey copy at 85% over the colour cover: about 85% desaturated. -->
     <Setter Property="Opacity" Value="0.85" />
     <Setter Property="HorizontalAlignment" Value="Center" />
@@ -447,14 +429,14 @@
       </Transitions>
     </Setter>
   </Style>
-  <Style Selector="Button.cover:pointerover Image.cover-grey, Button.cover:focus-visible Image.cover-grey">
+  <Style Selector="#LibraryScroll Button.cover:pointerover Image.cover-grey, #LibraryScroll Button.cover:focus-visible Image.cover-grey">
     <Setter Property="Opacity" Value="0" />
   </Style>
-  <Style Selector="Border.not-installed Path">
+  <Style Selector="#LibraryScroll Border.not-installed Path">
     <Setter Property="Width" Value="12" />
     <Setter Property="Height" Value="12" />
   </Style>
-  <Style Selector="Border.not-installed">
+  <Style Selector="#LibraryScroll Border.not-installed">
     <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
     <Setter Property="BorderThickness" Value="1" />
@@ -464,25 +446,25 @@
     <Setter Property="VerticalAlignment" Value="Top" />
   </Style>
 
-  <Style Selector="Border.marker">
+  <Style Selector="#LibraryScroll Border.marker">
     <Setter Property="Background" Value="{DynamicResource Accent}" />
     <Setter Property="Padding" Value="6,2" />
     <Setter Property="Margin" Value="8" />
     <Setter Property="HorizontalAlignment" Value="Left" />
     <Setter Property="VerticalAlignment" Value="Top" />
   </Style>
-  <Style Selector="Border.marker TextBlock">
+  <Style Selector="#LibraryScroll Border.marker TextBlock">
     <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
     <Setter Property="FontSize" Value="{StaticResource CaptionFontSize}" />
   </Style>
-  <Style Selector="Border.fav">
+  <Style Selector="#GamePage Border.fav, #LibraryScroll Border.fav">
     <Setter Property="Background" Value="{DynamicResource Accent}" />
     <Setter Property="Padding" Value="5,1" />
     <Setter Property="Margin" Value="8" />
     <Setter Property="HorizontalAlignment" Value="Right" />
     <Setter Property="VerticalAlignment" Value="Top" />
   </Style>
-  <Style Selector="Border.fav TextBlock">
+  <Style Selector="#GamePage Border.fav TextBlock, #LibraryScroll Border.fav TextBlock">
     <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
     <Setter Property="FontSize" Value="{StaticResource CaptionFontSize}" />
   </Style>
@@ -512,7 +494,7 @@
     <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
     <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
   </Style>
-  <Style Selector="Button.primary">
+  <Style Selector="#LibraryScroll Button.primary">
     <Setter Property="Padding" Value="24,8" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
@@ -522,7 +504,7 @@
   </Style>
 
   <!-- Covers fill the box (centre-cropped, never stretched) and fade in; the box never changes size. -->
-  <Style Selector="Image.cover-art">
+  <Style Selector="#ExplorePage Image.cover-art, #GamePage Image.cover-art, #LibraryScroll Image.cover-art">
     <Setter Property="Opacity" Value="0" />
     <Setter Property="HorizontalAlignment" Value="Center" />
     <Setter Property="VerticalAlignment" Value="Center" />
@@ -532,16 +514,22 @@
       </Transitions>
     </Setter>
   </Style>
-  <Style Selector="Image.cover-art.loaded">
+  <Style Selector="#ExplorePage Image.cover-art.loaded, #GamePage Image.cover-art.loaded, #LibraryScroll Image.cover-art.loaded">
     <Setter Property="Opacity" Value="1" />
+  </Style>
+  <!-- Reduced motion: covers appear at once, on first load and when they come back after the window was hidden. -->
+  <Style Selector="Window.reduce-motion #ExplorePage Image.cover-art, Window.reduce-motion #GamePage Image.cover-art, Window.reduce-motion #LibraryScroll Image.cover-art">
+    <Setter Property="Transitions">
+      <Transitions />
+    </Setter>
   </Style>
 
   <!-- Scanning placeholders: the same cells as cover tiles, gently pulsing. -->
-  <Style Selector="Border.skeleton">
+  <Style Selector="#ExplorePage Border.skeleton, #GamePage Border.skeleton, #LibraryScroll Border.skeleton">
     <Setter Property="Background" Value="{DynamicResource SkeletonFill}" />
   </Style>
   <!-- With "Animation effects" off in Windows, placeholders and the busy line hold still. -->
-  <Style Selector="Window:not(.reduce-motion) Border.skeleton">
+  <Style Selector="Window:not(.reduce-motion) #ExplorePage Border.skeleton, Window:not(.reduce-motion) #GamePage Border.skeleton, Window:not(.reduce-motion) #LibraryScroll Border.skeleton">
     <Style.Animations>
       <Animation Duration="0:0:1.4" IterationCount="Infinite" PlaybackDirection="Alternate">
         <KeyFrame Cue="0%"><Setter Property="Opacity" Value="1" /></KeyFrame>
@@ -550,49 +538,49 @@
     </Style.Animations>
   </Style>
 
-  <Style Selector="Border.skeleton">
+  <Style Selector="#ExplorePage Border.skeleton, #GamePage Border.skeleton, #LibraryScroll Border.skeleton">
     <Setter Property="CornerRadius" Value="2" />
   </Style>
   <!-- Loading shapes for the shelf (first scan) and the game page's About lines. -->
-  <Style Selector="StackPanel.shelf-skeleton">
+  <Style Selector="#LibraryScroll StackPanel.shelf-skeleton">
     <Setter Property="Margin" Value="0,8,0,24" />
   </Style>
-  <Style Selector="Border.shelf-featured-skeleton">
+  <Style Selector="#LibraryScroll Border.shelf-featured-skeleton">
     <Setter Property="Width" Value="288" />
     <Setter Property="Height" Value="180" />
     <Setter Property="VerticalAlignment" Value="Bottom" />
   </Style>
-  <Style Selector="Border.shelf-cover-skeleton">
+  <Style Selector="#LibraryScroll Border.shelf-cover-skeleton">
     <Setter Property="Width" Value="112" />
     <Setter Property="Height" Value="166" />
     <Setter Property="VerticalAlignment" Value="Bottom" />
   </Style>
-  <Style Selector="Border.shelf-skeleton-ledge">
+  <Style Selector="#LibraryScroll Border.shelf-skeleton-ledge">
     <Setter Property="Height" Value="4" />
     <Setter Property="Margin" Value="0,2,0,0" />
     <Setter Property="Background" Value="{DynamicResource Divider}" />
   </Style>
-  <Style Selector="Window.tv Border.shelf-featured-skeleton">
+  <Style Selector="Window.tv #LibraryScroll Border.shelf-featured-skeleton">
     <Setter Property="Width" Value="554" />
     <Setter Property="Height" Value="346" />
   </Style>
-  <Style Selector="Window.tv Border.shelf-cover-skeleton">
+  <Style Selector="Window.tv #LibraryScroll Border.shelf-cover-skeleton">
     <Setter Property="Width" Value="214" />
     <Setter Property="Height" Value="318" />
   </Style>
-  <Style Selector="Window.narrow Border.shelf-featured-skeleton">
+  <Style Selector="Window.narrow #LibraryScroll Border.shelf-featured-skeleton">
     <Setter Property="Width" Value="200" />
     <Setter Property="Height" Value="120" />
   </Style>
-  <Style Selector="Window.narrow Border.shelf-cover-skeleton">
+  <Style Selector="Window.narrow #LibraryScroll Border.shelf-cover-skeleton">
     <Setter Property="Width" Value="76" />
     <Setter Property="Height" Value="112" />
   </Style>
-  <Style Selector="Border.skeleton.line">
+  <Style Selector="#GamePage Border.skeleton.line">
     <Setter Property="Height" Value="11" />
     <Setter Property="Margin" Value="0,0,0,9" />
   </Style>
-  <Style Selector="StackPanel.about-skeleton">
+  <Style Selector="#GamePage StackPanel.about-skeleton">
     <Setter Property="Spacing" Value="9" />
   </Style>
 
@@ -621,17 +609,17 @@
   <Style Selector="Border.start-backdrop">
     <Setter Property="Background" Value="{DynamicResource ShellBackground}" />
   </Style>
-  <Style Selector="StackPanel.start-screen">
+  <Style Selector="#ConsoleSplash StackPanel.start-screen, #StartScreen StackPanel.start-screen">
     <Setter Property="Spacing" Value="20" />
     <Setter Property="Margin" Value="24" />
     <Setter Property="MaxWidth" Value="680" />
   </Style>
-  <Style Selector="Viewbox.start-mark">
+  <Style Selector="#ConsoleSplash Viewbox.start-mark, #StartScreen Viewbox.start-mark">
     <Setter Property="Width" Value="88" />
     <Setter Property="Height" Value="88" />
     <Setter Property="HorizontalAlignment" Value="Center" />
   </Style>
-  <Style Selector="TextBlock.start-word">
+  <Style Selector="#ConsoleSplash TextBlock.start-word, #StartScreen TextBlock.start-word">
     <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="FontSize" Value="30" />
@@ -639,7 +627,7 @@
     <Setter Property="HorizontalAlignment" Value="Center" />
     <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
   </Style>
-  <Style Selector="ProgressBar.start-line">
+  <Style Selector="#ConsoleSplash ProgressBar.start-line, #StartScreen ProgressBar.start-line">
     <Setter Property="Width" Value="220" />
     <Setter Property="Height" Value="2" />
     <Setter Property="MinHeight" Value="2" />
@@ -649,76 +637,76 @@
     <Setter Property="Foreground" Value="{DynamicResource Accent}" />
     <Setter Property="CornerRadius" Value="0" />
   </Style>
-  <Style Selector="TextBlock.start-caption">
+  <Style Selector="#ConsoleSplash TextBlock.start-caption, #StartScreen TextBlock.start-caption">
     <Setter Property="FontSize" Value="15" />
     <Setter Property="HorizontalAlignment" Value="Center" />
     <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
   </Style>
-  <Style Selector="StackPanel.start-row">
+  <Style Selector="#ConsoleSplash StackPanel.start-row, #StartScreen StackPanel.start-row">
     <Setter Property="Spacing" Value="6" />
     <Setter Property="Margin" Value="9,3" />
   </Style>
-  <Style Selector="Border.start-dot">
+  <Style Selector="#ConsoleSplash Border.start-dot, #StartScreen Border.start-dot">
     <Setter Property="Width" Value="6" />
     <Setter Property="Height" Value="6" />
     <Setter Property="Background" Value="{DynamicResource TextSecondary}" />
   </Style>
-  <Style Selector="StackPanel.start-row.found Border.start-dot">
+  <Style Selector="#ConsoleSplash StackPanel.start-row.found Border.start-dot, #StartScreen StackPanel.start-row.found Border.start-dot">
     <Setter Property="Background" Value="{DynamicResource TextPrimary}" />
   </Style>
-  <Style Selector="StackPanel.start-row.missing">
+  <Style Selector="#ConsoleSplash StackPanel.start-row.missing, #StartScreen StackPanel.start-row.missing">
     <Setter Property="Opacity" Value="0.6" />
   </Style>
-  <Style Selector="TextBlock.start-name, TextBlock.start-detail">
+  <Style Selector="#ConsoleSplash TextBlock.start-name, #StartScreen TextBlock.start-name, #ConsoleSplash TextBlock.start-detail, #StartScreen TextBlock.start-detail">
     <Setter Property="FontSize" Value="13" />
     <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
   </Style>
-  <Style Selector="StackPanel.start-row.found TextBlock.start-name">
+  <Style Selector="#ConsoleSplash StackPanel.start-row.found TextBlock.start-name, #StartScreen StackPanel.start-row.found TextBlock.start-name">
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
   </Style>
-  <Style Selector="Window.tv StackPanel.start-screen">
+  <Style Selector="Window.tv #ConsoleSplash StackPanel.start-screen, Window.tv #StartScreen StackPanel.start-screen">
     <Setter Property="Spacing" Value="30" />
     <Setter Property="MaxWidth" Value="1240" />
   </Style>
-  <Style Selector="Window.tv Viewbox.start-mark">
+  <Style Selector="Window.tv #ConsoleSplash Viewbox.start-mark, Window.tv #StartScreen Viewbox.start-mark">
     <Setter Property="Width" Value="150" />
     <Setter Property="Height" Value="150" />
   </Style>
-  <Style Selector="Window.tv TextBlock.start-word">
+  <Style Selector="Window.tv #ConsoleSplash TextBlock.start-word, Window.tv #StartScreen TextBlock.start-word">
     <Setter Property="FontSize" Value="52" />
     <Setter Property="LetterSpacing" Value="8.3" />
   </Style>
-  <Style Selector="Window.tv ProgressBar.start-line">
+  <Style Selector="Window.tv #ConsoleSplash ProgressBar.start-line, Window.tv #StartScreen ProgressBar.start-line">
     <Setter Property="Width" Value="360" />
     <Setter Property="Height" Value="3" />
     <Setter Property="MinHeight" Value="3" />
   </Style>
-  <Style Selector="Window.tv TextBlock.start-caption">
+  <Style Selector="Window.tv #ConsoleSplash TextBlock.start-caption, Window.tv #StartScreen TextBlock.start-caption">
     <Setter Property="FontSize" Value="26" />
   </Style>
-  <Style Selector="Window.tv TextBlock.start-name, Window.tv TextBlock.start-detail">
+  <Style Selector="Window.tv #ConsoleSplash TextBlock.start-name, Window.tv #StartScreen TextBlock.start-name, Window.tv #ConsoleSplash TextBlock.start-detail, Window.tv #StartScreen TextBlock.start-detail">
     <Setter Property="FontSize" Value="20" />
   </Style>
-  <Style Selector="Window.tv StackPanel.start-row">
+  <Style Selector="Window.tv #ConsoleSplash StackPanel.start-row, Window.tv #StartScreen StackPanel.start-row">
     <Setter Property="Margin" Value="14,4" />
     <Setter Property="Spacing" Value="8" />
   </Style>
-  <Style Selector="Window.narrow Viewbox.start-mark">
+  <Style Selector="Window.narrow #ConsoleSplash Viewbox.start-mark, Window.narrow #StartScreen Viewbox.start-mark">
     <Setter Property="Width" Value="64" />
     <Setter Property="Height" Value="64" />
   </Style>
-  <Style Selector="Window.narrow TextBlock.start-word">
+  <Style Selector="Window.narrow #ConsoleSplash TextBlock.start-word, Window.narrow #StartScreen TextBlock.start-word">
     <Setter Property="FontSize" Value="22" />
     <Setter Property="LetterSpacing" Value="3.5" />
   </Style>
-  <Style Selector="Window.narrow ProgressBar.start-line">
+  <Style Selector="Window.narrow #ConsoleSplash ProgressBar.start-line, Window.narrow #StartScreen ProgressBar.start-line">
     <Setter Property="Width" Value="160" />
   </Style>
-  <Style Selector="Window.narrow TextBlock.start-caption">
+  <Style Selector="Window.narrow #ConsoleSplash TextBlock.start-caption, Window.narrow #StartScreen TextBlock.start-caption">
     <Setter Property="FontSize" Value="14" />
   </Style>
-  <Style Selector="Window.narrow TextBlock.start-name, Window.narrow TextBlock.start-detail">
+  <Style Selector="Window.narrow #ConsoleSplash TextBlock.start-name, Window.narrow #StartScreen TextBlock.start-name, Window.narrow #ConsoleSplash TextBlock.start-detail, Window.narrow #StartScreen TextBlock.start-detail">
     <Setter Property="FontSize" Value="12" />
   </Style>
 
@@ -726,7 +714,7 @@
     <Setter Property="Padding" Value="{StaticResource PagePadding}" />
   </Style>
   <!-- Explore: suggestion cards (cover left, why on the right) and owned picks (a small cover tile). Square, 4px at most. -->
-  <Style Selector="TextBlock.explore-taste">
+  <Style Selector="#ExplorePage TextBlock.explore-taste">
     <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
     <Setter Property="FontSize" Value="16" />
     <Setter Property="FontWeight" Value="SemiBold" />
@@ -739,10 +727,10 @@
     <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
     <Setter Property="Background" Value="{DynamicResource Surface}" />
   </Style>
-  <Style Selector="TextBlock.explore-seed">
+  <Style Selector="#ExplorePage TextBlock.explore-seed">
     <Setter Property="FontSize" Value="13" />
   </Style>
-  <Style Selector="Path.external">
+  <Style Selector="#ExplorePage Path.external">
     <Setter Property="Width" Value="12" />
     <Setter Property="Height" Value="12" />
     <Setter Property="Stretch" Value="Uniform" />
@@ -750,75 +738,75 @@
     <Setter Property="Stroke" Value="{DynamicResource Accent}" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <Style Selector="Border.explore-cover">
+  <Style Selector="#ExplorePage Border.explore-cover">
     <Setter Property="Width" Value="104" />
     <Setter Property="Height" Value="156" />
     <Setter Property="CornerRadius" Value="2" />
     <Setter Property="VerticalAlignment" Value="Top" />
   </Style>
-  <Style Selector="Window.narrow Border.explore-cover">
+  <Style Selector="Window.narrow #ExplorePage Border.explore-cover">
     <Setter Property="Width" Value="80" />
     <Setter Property="Height" Value="120" />
   </Style>
-  <Style Selector="Window.compact Border.explore-cover">
+  <Style Selector="Window.compact #ExplorePage Border.explore-cover">
     <Setter Property="Width" Value="72" />
     <Setter Property="Height" Value="108" />
   </Style>
-  <Style Selector="Border.explore-cover TextBlock.ph-title">
+  <Style Selector="#ExplorePage Border.explore-cover TextBlock.ph-title">
     <Setter Property="FontSize" Value="13" />
     <Setter Property="LineHeight" Value="15" />
   </Style>
   <!-- Under 90 px of cover a placeholder title breaks inside words; the card's own title says it. -->
-  <Style Selector="Window.narrow Border.explore-cover TextBlock.ph-title">
+  <Style Selector="Window.narrow #ExplorePage Border.explore-cover TextBlock.ph-title">
     <Setter Property="IsVisible" Value="False" />
   </Style>
-  <Style Selector="Window.compact Panel.match-tags-slot">
+  <Style Selector="Window.compact #ExplorePage Panel.match-tags-slot">
     <Setter Property="IsVisible" Value="False" />
   </Style>
-  <Style Selector="DockPanel.explore-body">
+  <Style Selector="#ExplorePage DockPanel.explore-body">
     <Setter Property="Margin" Value="14,0,0,0" />
   </Style>
-  <Style Selector="TextBlock.explore-title">
+  <Style Selector="#ExplorePage TextBlock.explore-title">
     <Setter Property="FontSize" Value="16" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="TextWrapping" Value="Wrap" />
     <Setter Property="MaxLines" Value="2" />
     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
   </Style>
-  <Style Selector="TextBlock.explore-reason">
+  <Style Selector="#ExplorePage TextBlock.explore-reason">
     <Setter Property="FontSize" Value="13" />
     <Setter Property="TextWrapping" Value="Wrap" />
     <Setter Property="MaxLines" Value="2" />
     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     <Setter Property="Margin" Value="0,4,0,0" />
   </Style>
-  <Style Selector="WrapPanel.explore-actions">
+  <Style Selector="#ExplorePage WrapPanel.explore-actions">
     <Setter Property="Margin" Value="0,10,0,0" />
   </Style>
-  <Style Selector="Button.explore-pick">
+  <Style Selector="#ExplorePage Button.explore-pick">
     <Setter Property="Width" Value="168" />
     <Setter Property="Margin" Value="0,0,16,16" />
     <Setter Property="VerticalAlignment" Value="Top" />
     <Setter Property="HorizontalContentAlignment" Value="Left" />
     <Setter Property="VerticalContentAlignment" Value="Top" />
   </Style>
-  <Style Selector="Border.explore-pick-cover">
+  <Style Selector="#ExplorePage Border.explore-pick-cover">
     <Setter Property="Height" Value="240" />
     <Setter Property="CornerRadius" Value="2" />
   </Style>
-  <Style Selector="TextBlock.explore-pick-title">
+  <Style Selector="#ExplorePage TextBlock.explore-pick-title">
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     <Setter Property="Margin" Value="0,8,0,2" />
   </Style>
-  <Style Selector="TextBlock.explore-pick-reason">
+  <Style Selector="#ExplorePage TextBlock.explore-pick-reason">
     <Setter Property="TextWrapping" Value="Wrap" />
     <Setter Property="MaxLines" Value="3" />
     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     <Setter Property="Margin" Value="0,2,0,0" />
   </Style>
   <!-- TV mode: read from the sofa. Bigger cards, covers and text (after the base styles, so these win). -->
-  <Style Selector="Window.tv v|FillWrap.explore">
+  <Style Selector="Window.tv #ExplorePage v|FillWrap.explore">
     <Setter Property="MinItemWidth" Value="560" />
     <Setter Property="MaxItemWidth" Value="720" />
     <Setter Property="Gap" Value="24" />
@@ -827,18 +815,18 @@
     <Setter Property="MinHeight" Value="244" />
     <Setter Property="Padding" Value="16" />
   </Style>
-  <Style Selector="Window.tv Border.explore-cover">
+  <Style Selector="Window.tv #ExplorePage Border.explore-cover">
     <Setter Property="Width" Value="140" />
     <Setter Property="Height" Value="210" />
   </Style>
-  <Style Selector="Window.tv TextBlock.explore-title, Window.tv TextBlock.explore-taste">
+  <Style Selector="Window.tv #ExplorePage TextBlock.explore-title, Window.tv #ExplorePage TextBlock.explore-taste">
     <Setter Property="FontSize" Value="24" />
   </Style>
-  <Style Selector="Window.tv TextBlock.explore-reason, Window.tv TextBlock.explore-seed, Window.tv TextBlock.explore-pick-title">
+  <Style Selector="Window.tv #ExplorePage TextBlock.explore-reason, Window.tv #ExplorePage TextBlock.explore-seed, Window.tv #ExplorePage TextBlock.explore-pick-title">
     <Setter Property="FontSize" Value="18" />
   </Style>
   <!-- The card shows the title beside the cover, so the placeholder needn't (it can't be read from the sofa). -->
-  <Style Selector="Window.tv Border.explore-cover TextBlock.ph-title">
+  <Style Selector="Window.tv #ExplorePage Border.explore-cover TextBlock.ph-title">
     <Setter Property="IsVisible" Value="False" />
   </Style>
   <!-- On TV a card is one focus stop with the shelf's ring: X hides it (or undoes), and the browser link is gone
@@ -857,7 +845,7 @@
 
   <!-- Explore match: 5 squares and a worded level in the level's colour (Strong green, Good blue, Some amber,
        Outside text2). The one sanctioned exception to one accent. Not focusable, no hover. -->
-  <Style Selector="Border.match-step">
+  <Style Selector="#ExplorePage Border.match-step">
     <Setter Property="Width" Value="10" />
     <Setter Property="Height" Value="10" />
     <Setter Property="CornerRadius" Value="1" />
@@ -866,52 +854,52 @@
     <Setter Property="Background" Value="Transparent" />
   </Style>
   <!-- Empty steps: a quiet outline that still shows on dark (EdgeStrong was almost invisible there). -->
-  <Style Selector="Border.match-step:not(.f)">
+  <Style Selector="#ExplorePage Border.match-step:not(.f)">
     <Setter Property="Opacity" Value="0.55" />
   </Style>
-  <Style Selector="TextBlock.match-label">
+  <Style Selector="#ExplorePage TextBlock.match-label">
     <Setter Property="FontSize" Value="13" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
-  <Style Selector="StackPanel.match-meter.strong Border.match-step.f">
+  <Style Selector="#ExplorePage StackPanel.match-meter.strong Border.match-step.f">
     <Setter Property="Background" Value="{DynamicResource MatchStrong}" />
     <Setter Property="BorderBrush" Value="{DynamicResource MatchStrong}" />
   </Style>
-  <Style Selector="StackPanel.match-meter.strong TextBlock.match-label">
+  <Style Selector="#ExplorePage StackPanel.match-meter.strong TextBlock.match-label">
     <Setter Property="Foreground" Value="{DynamicResource MatchStrong}" />
   </Style>
-  <Style Selector="StackPanel.match-meter.good Border.match-step.f">
+  <Style Selector="#ExplorePage StackPanel.match-meter.good Border.match-step.f">
     <Setter Property="Background" Value="{DynamicResource MatchGood}" />
     <Setter Property="BorderBrush" Value="{DynamicResource MatchGood}" />
   </Style>
-  <Style Selector="StackPanel.match-meter.good TextBlock.match-label">
+  <Style Selector="#ExplorePage StackPanel.match-meter.good TextBlock.match-label">
     <Setter Property="Foreground" Value="{DynamicResource MatchGood}" />
   </Style>
-  <Style Selector="StackPanel.match-meter.some Border.match-step.f">
+  <Style Selector="#ExplorePage StackPanel.match-meter.some Border.match-step.f">
     <Setter Property="Background" Value="{DynamicResource MatchSome}" />
     <Setter Property="BorderBrush" Value="{DynamicResource MatchSome}" />
   </Style>
-  <Style Selector="StackPanel.match-meter.some TextBlock.match-label">
+  <Style Selector="#ExplorePage StackPanel.match-meter.some TextBlock.match-label">
     <Setter Property="Foreground" Value="{DynamicResource MatchSome}" />
   </Style>
-  <Style Selector="StackPanel.match-meter.outside Border.match-step.f">
+  <Style Selector="#ExplorePage StackPanel.match-meter.outside Border.match-step.f">
     <Setter Property="Background" Value="{DynamicResource TextSecondary}" />
     <Setter Property="BorderBrush" Value="{DynamicResource TextSecondary}" />
   </Style>
-  <Style Selector="StackPanel.match-meter.outside TextBlock.match-label">
+  <Style Selector="#ExplorePage StackPanel.match-meter.outside TextBlock.match-label">
     <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
   </Style>
-  <Style Selector="StackPanel.match-meter.compact TextBlock.match-label">
+  <Style Selector="#ExplorePage StackPanel.match-meter.compact TextBlock.match-label">
     <Setter Property="FontSize" Value="12" />
   </Style>
-  <Style Selector="StackPanel.match-meter.compact Border.match-step">
+  <Style Selector="#ExplorePage StackPanel.match-meter.compact Border.match-step">
     <Setter Property="Width" Value="8" />
     <Setter Property="Height" Value="8" />
   </Style>
-  <Style Selector="TextBlock.match-on">
+  <Style Selector="#ExplorePage TextBlock.match-on">
     <Setter Property="Margin" Value="0,0,6,4" />
   </Style>
-  <Style Selector="Border.match-tag">
+  <Style Selector="#ExplorePage Border.match-tag">
     <Setter Property="CornerRadius" Value="2" />
     <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
@@ -919,32 +907,57 @@
     <Setter Property="Padding" Value="6,1" />
     <Setter Property="Margin" Value="0,0,4,4" />
   </Style>
-  <Style Selector="Border.match-tag TextBlock">
+  <Style Selector="#ExplorePage Border.match-tag TextBlock">
     <Setter Property="FontSize" Value="12" />
   </Style>
   <!-- Order switch: at the end of the chip rows; under them in a narrow window. -->
-  <Style Selector="Border.explore-order">
+  <Style Selector="#ExplorePage Border.explore-order">
     <Setter Property="DockPanel.Dock" Value="Right" />
     <Setter Property="VerticalAlignment" Value="Top" />
     <Setter Property="Margin" Value="16,0,0,8" />
   </Style>
-  <Style Selector="Window.narrow Border.explore-order">
+  <Style Selector="Window.narrow #ExplorePage Border.explore-order">
     <Setter Property="DockPanel.Dock" Value="Bottom" />
     <Setter Property="HorizontalAlignment" Value="Left" />
     <Setter Property="Margin" Value="0,4,0,0" />
   </Style>
-  <Style Selector="Window.tv Border.match-step">
+  <Style Selector="Window.tv #ExplorePage Border.match-step">
     <Setter Property="Width" Value="14" />
     <Setter Property="Height" Value="14" />
   </Style>
-  <Style Selector="Window.tv TextBlock.match-label, Window.tv Border.match-tag TextBlock, Window.tv TextBlock.match-on">
+  <Style Selector="Window.tv #ExplorePage TextBlock.match-label, Window.tv #ExplorePage Border.match-tag TextBlock, Window.tv #ExplorePage TextBlock.match-on">
     <Setter Property="FontSize" Value="18" />
   </Style>
-  <Style Selector="Window.tv Border.match-tag">
+  <Style Selector="Window.tv #ExplorePage Border.match-tag">
     <Setter Property="Padding" Value="8,2" />
   </Style>
-  <Style Selector="Window.tv Border.explore-order">
+  <Style Selector="Window.tv #ExplorePage Border.explore-order">
     <Setter Property="Margin" Value="24,0,0,12" />
+  </Style>
+  <!-- On sale: the cut is a flat inverted neutral tag (orange stays for focus, Play and View deal), the price reads
+       first, the old price is struck through. -->
+  <Style Selector="#ExplorePage Border.deal-cut">
+    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="Background" Value="{DynamicResource TextPrimary}" />
+    <Setter Property="Padding" Value="6,1" />
+  </Style>
+  <Style Selector="#ExplorePage Border.deal-cut TextBlock">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource Surface}" />
+  </Style>
+  <Style Selector="#ExplorePage TextBlock.deal-price">
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="#ExplorePage TextBlock.deal-was">
+    <Setter Property="TextDecorations" Value="Strikethrough" />
+  </Style>
+  <Style Selector="Window.tv #ExplorePage Border.deal-cut TextBlock, Window.tv #ExplorePage TextBlock.deal-price">
+    <Setter Property="FontSize" Value="20" />
+  </Style>
+  <Style Selector="Window.tv #ExplorePage Border.deal-cut">
+    <Setter Property="Padding" Value="8,2" />
   </Style>
 
   <Style Selector="TextBlock.hidden-title">
@@ -953,19 +966,16 @@
   <Style Selector="TextBlock.hidden-source">
     <Setter Property="MinWidth" Value="120" />
   </Style>
-  <Style Selector="StackPanel.page-info">
-    <Setter Property="MinWidth" Value="280" />
-  </Style>
 
   <!-- The shelf (desktop): a 400 px dark band across the page, bleeding past its padding. The featured
        tile is 420 x 236, covers 157 x 236, the current one 170 x 256; all sit on a thin ledge. -->
-  <Style Selector="Panel.shelf-band">
+  <Style Selector="#LibraryScroll Panel.shelf-band">
     <Setter Property="Margin" Value="-32,-4,-32,24" />
     <Setter Property="Height" Value="400" />
     <Setter Property="Background" Value="{DynamicResource ShellBackground}" />
     <Setter Property="ClipToBounds" Value="True" />
   </Style>
-  <Style Selector="Window.narrow Panel.shelf-band">
+  <Style Selector="Window.narrow #LibraryScroll Panel.shelf-band">
     <Setter Property="Margin" Value="-16,-4,-16,16" />
   </Style>
   <Style Selector="Border.shelf-fade">
@@ -977,19 +987,19 @@
       </LinearGradientBrush>
     </Setter>
   </Style>
-  <Style Selector="ScrollViewer.shelf-scroll">
+  <Style Selector="#LibraryScroll ScrollViewer.shelf-scroll">
     <Setter Property="Padding" Value="32,56,32,0" />
   </Style>
-  <Style Selector="Window.narrow ScrollViewer.shelf-scroll">
+  <Style Selector="Window.narrow #LibraryScroll ScrollViewer.shelf-scroll">
     <Setter Property="Padding" Value="16,40,16,0" />
   </Style>
-  <Style Selector="Border.shelf-ledge">
+  <Style Selector="#LibraryScroll Border.shelf-ledge">
     <Setter Property="Height" Value="2" />
     <Setter Property="Background" Value="#2E3034" />
     <Setter Property="VerticalAlignment" Value="Top" />
     <Setter Property="Margin" Value="0,262,0,0" />
   </Style>
-  <Style Selector="ContentControl.shelf-featured-slot">
+  <Style Selector="#LibraryScroll ContentControl.shelf-featured-slot">
     <Setter Property="VerticalAlignment" Value="Top" />
     <Setter Property="Margin" Value="0,20,10,0" />
   </Style>
@@ -997,7 +1007,7 @@
     <Setter Property="Width" Value="420" />
     <Setter Property="Height" Value="236" />
   </Style>
-  <Style Selector="Border.shelf-scrim">
+  <Style Selector="#LibraryScroll Border.shelf-scrim">
     <Setter Property="Background">
       <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
         <GradientStop Offset="0.4" Color="#00000000" />
@@ -1005,7 +1015,7 @@
       </LinearGradientBrush>
     </Setter>
   </Style>
-  <Style Selector="TextBlock.shelf-kicker">
+  <Style Selector="#LibraryScroll TextBlock.shelf-kicker">
     <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="FontSize" Value="12" />
@@ -1015,7 +1025,7 @@
     <Setter Property="HorizontalAlignment" Value="Left" />
     <Setter Property="VerticalAlignment" Value="Top" />
   </Style>
-  <Style Selector="TextBlock.shelf-featured-title, TextBlock.shelf-cover-title">
+  <Style Selector="#LibraryScroll TextBlock.shelf-featured-title, #LibraryScroll TextBlock.shelf-cover-title">
     <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Foreground" Value="White" />
@@ -1024,38 +1034,38 @@
     <Setter Property="HorizontalAlignment" Value="Left" />
     <Setter Property="VerticalAlignment" Value="Bottom" />
   </Style>
-  <Style Selector="TextBlock.shelf-featured-title">
+  <Style Selector="#LibraryScroll TextBlock.shelf-featured-title">
     <Setter Property="FontSize" Value="34" />
     <Setter Property="MaxLines" Value="2" />
     <Setter Property="Margin" Value="20,16" />
   </Style>
-  <Style Selector="TextBlock.shelf-cover-title">
+  <Style Selector="#LibraryScroll TextBlock.shelf-cover-title">
     <Setter Property="FontSize" Value="17" />
     <Setter Property="MaxLines" Value="3" />
     <Setter Property="Margin" Value="10,10" />
   </Style>
-  <Style Selector="Border.shelf-marker-right">
+  <Style Selector="#LibraryScroll Border.shelf-marker-right">
     <Setter Property="HorizontalAlignment" Value="Right" />
   </Style>
-  <Style Selector="Panel.shelf-caption-area">
+  <Style Selector="#LibraryScroll Panel.shelf-caption-area">
     <Setter Property="Height" Value="56" />
   </Style>
-  <Style Selector="StackPanel.shelf-caption">
+  <Style Selector="#LibraryScroll StackPanel.shelf-caption">
     <Setter Property="IsVisible" Value="False" />
     <Setter Property="Width" Value="360" />
     <Setter Property="HorizontalAlignment" Value="Left" />
     <Setter Property="Margin" Value="0,18,0,0" />
     <Setter Property="Spacing" Value="2" />
   </Style>
-  <Style Selector="ContentPresenter.current StackPanel.shelf-caption">
+  <Style Selector="#LibraryScroll ContentPresenter.current StackPanel.shelf-caption">
     <Setter Property="IsVisible" Value="True" />
   </Style>
-  <Style Selector="TextBlock.shelf-caption-title">
+  <Style Selector="#LibraryScroll TextBlock.shelf-caption-title">
     <Setter Property="FontSize" Value="16" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Foreground" Value="White" />
   </Style>
-  <Style Selector="TextBlock.shelf-caption-meta">
+  <Style Selector="#LibraryScroll TextBlock.shelf-caption-meta">
     <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="FontSize" Value="12" />
@@ -1064,19 +1074,19 @@
   </Style>
 
   <!-- The launcher filter sits beside "All games · n"; when narrow it moves under it and wraps. -->
-  <Style Selector="Grid.wall-heading">
+  <Style Selector="#LibraryScroll Grid.wall-heading">
     <Setter Property="Margin" Value="0,8,0,12" />
   </Style>
-  <Style Selector="Grid.wall-heading > TextBlock.section">
+  <Style Selector="#LibraryScroll Grid.wall-heading > TextBlock.section">
     <Setter Property="Margin" Value="0,0,24,0" />
   </Style>
-  <Style Selector="ListBox.wall-chips">
+  <Style Selector="#FilterSheetScrim ListBox.wall-chips, #LibraryScroll ListBox.wall-chips">
     <Setter Property="Grid.Column" Value="1" />
     <Setter Property="HorizontalAlignment" Value="Right" />
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="Margin" Value="0,0,0,-8" />
   </Style>
-  <Style Selector="Window.narrow ListBox.wall-chips">
+  <Style Selector="Window.narrow #FilterSheetScrim ListBox.wall-chips, Window.narrow #LibraryScroll ListBox.wall-chips">
     <Setter Property="Grid.Row" Value="1" />
     <Setter Property="Grid.Column" Value="0" />
     <Setter Property="Grid.ColumnSpan" Value="2" />
@@ -1085,36 +1095,36 @@
   </Style>
 
   <!-- Narrow windows: the Filters button beside the heading; on (a filter in use) it takes the selected chip's look. -->
-  <Style Selector="Button.filters-button">
+  <Style Selector="#LibraryScroll Button.filters-button">
     <Setter Property="Height" Value="32" />
     <Setter Property="Padding" Value="12,0" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="CornerRadius" Value="4" />
   </Style>
-  <Style Selector="Button.filters-button.on">
+  <Style Selector="#LibraryScroll Button.filters-button.on">
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="BorderBrush" Value="{DynamicResource EdgeStrong}" />
     <Setter Property="Background" Value="{DynamicResource ChipOn}" />
   </Style>
   <!-- The filter sheet: full width along the bottom, square 4 px top corners. -->
-  <Style Selector="Border.filter-sheet">
+  <Style Selector="#FilterSheetScrim Border.filter-sheet">
     <Setter Property="Background" Value="{DynamicResource Surface}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
     <Setter Property="BorderThickness" Value="0,1,0,0" />
     <Setter Property="CornerRadius" Value="4,4,0,0" />
     <Setter Property="Padding" Value="16,20,16,16" />
   </Style>
-  <Style Selector="Border.filter-sheet ListBox.wall-chips">
+  <Style Selector="#FilterSheetScrim Border.filter-sheet ListBox.wall-chips">
     <Setter Property="Grid.Row" Value="0" />
     <Setter Property="HorizontalAlignment" Value="Left" />
     <Setter Property="Margin" Value="0" />
   </Style>
 
   <!-- Narrow windows: the sign-in tip is one line (the full card shows on wider windows). -->
-  <Style Selector="Window.narrow Panel.signin-tip-full-slot">
+  <Style Selector="Window.narrow #LibraryScroll Panel.signin-tip-full-slot">
     <Setter Property="IsVisible" Value="False" />
   </Style>
-  <Style Selector="Window:not(.narrow) Panel.signin-tip-line-slot">
+  <Style Selector="Window:not(.narrow) #LibraryScroll Panel.signin-tip-line-slot">
     <Setter Property="IsVisible" Value="False" />
   </Style>
 
@@ -1191,9 +1201,6 @@
   <Style Selector="Window.narrow TextBlock.hidden-source">
     <Setter Property="MinWidth" Value="0" />
   </Style>
-  <Style Selector="Window.narrow StackPanel.page-info">
-    <Setter Property="MinWidth" Value="0" />
-  </Style>
   <Style Selector="Window.narrow Border.dialog">
     <Setter Property="MinWidth" Value="0" />
   </Style>
@@ -1209,7 +1216,7 @@
   <Style Selector="Window.tv TextBlock.caption">
     <Setter Property="FontSize" Value="18" />
   </Style>
-  <Style Selector="Window.tv TextBlock.section">
+  <Style Selector="Window.tv #FilterSheetScrim TextBlock.section, Window.tv #LaunchDialog TextBlock.section, Window.tv #LibraryScroll TextBlock.section">
     <Setter Property="FontSize" Value="30" />
   </Style>
   <Style Selector="Window.tv TextBlock.page-heading">
@@ -1340,12 +1347,12 @@
 
   <!-- TV Home (1920 x 1080): the shelf on the screen-wide art, no band of its own. The featured tile
        is 620 x 349, covers 232 x 349, the current one 256 x 384, with a 4 px ring and no scale step. -->
-  <Style Selector="Window.tv Panel.shelf-band">
+  <Style Selector="Window.tv #LibraryScroll Panel.shelf-band">
     <Setter Property="Margin" Value="-96,-8,-96,24" />
     <Setter Property="Height" Value="NaN" />
     <Setter Property="Background" Value="Transparent" />
   </Style>
-  <Style Selector="Window.tv TransitioningContentControl.shelf-backdrop, Window.tv Panel.shelf-band > Border.shelf-fade">
+  <Style Selector="Window.tv #LibraryScroll TransitioningContentControl.shelf-backdrop, Window.tv #LibraryScroll Panel.shelf-band > Border.shelf-fade">
     <Setter Property="IsVisible" Value="False" />
   </Style>
   <!-- TV: darker at the top too, so the tabs and clock stay at 4.5:1 or better over bright art. -->
@@ -1363,10 +1370,10 @@
     <Setter Property="Height" Value="900" />
     <Setter Property="VerticalAlignment" Value="Top" />
   </Style>
-  <Style Selector="Window.tv ScrollViewer.shelf-scroll">
+  <Style Selector="Window.tv #LibraryScroll ScrollViewer.shelf-scroll">
     <Setter Property="Padding" Value="96,72,96,0" />
   </Style>
-  <Style Selector="Window.tv Border.shelf-ledge">
+  <Style Selector="Window.tv #LibraryScroll Border.shelf-ledge">
     <Setter Property="Margin" Value="0,396,0,0" />
   </Style>
   <Style Selector="Window.tv v|ShelfPanel">
@@ -1377,77 +1384,77 @@
     <Setter Property="Gap" Value="14" />
     <Setter Property="CaptionHeight" Value="100" />
   </Style>
-  <Style Selector="Window.tv ContentControl.shelf-featured-slot">
+  <Style Selector="Window.tv #LibraryScroll ContentControl.shelf-featured-slot">
     <Setter Property="Margin" Value="0,35,14,0" />
   </Style>
   <Style Selector="Window.tv Button.shelf-featured">
     <Setter Property="Width" Value="620" />
     <Setter Property="Height" Value="349" />
   </Style>
-  <Style Selector="Window.tv Button.shelf-featured:focus-visible, Window.tv Button.shelf-cover:focus-visible, Window.tv Button.recent-card:focus-visible">
+  <Style Selector="Window.tv Button.shelf-featured:focus-visible, Window.tv Button.shelf-cover:focus-visible, Window.tv #LibraryScroll Button.recent-card:focus-visible">
     <Setter Property="RenderTransform" Value="none" />
   </Style>
-  <Style Selector="Window.tv TextBlock.shelf-kicker">
+  <Style Selector="Window.tv #LibraryScroll TextBlock.shelf-kicker">
     <Setter Property="FontSize" Value="17" />
     <Setter Property="Margin" Value="28,26" />
   </Style>
-  <Style Selector="Window.tv TextBlock.shelf-featured-title">
+  <Style Selector="Window.tv #LibraryScroll TextBlock.shelf-featured-title">
     <Setter Property="FontSize" Value="48" />
     <Setter Property="Margin" Value="28,20" />
   </Style>
-  <Style Selector="Window.tv TextBlock.shelf-cover-title">
+  <Style Selector="Window.tv #LibraryScroll TextBlock.shelf-cover-title">
     <Setter Property="FontSize" Value="26" />
     <Setter Property="Margin" Value="14,12" />
   </Style>
-  <Style Selector="Window.tv Panel.shelf-caption-area">
+  <Style Selector="Window.tv #LibraryScroll Panel.shelf-caption-area">
     <Setter Property="Height" Value="100" />
   </Style>
-  <Style Selector="Window.tv StackPanel.shelf-caption">
+  <Style Selector="Window.tv #LibraryScroll StackPanel.shelf-caption">
     <Setter Property="Width" Value="560" />
     <Setter Property="Margin" Value="0,30,0,0" />
   </Style>
-  <Style Selector="Window.tv TextBlock.shelf-caption-title">
+  <Style Selector="Window.tv #LibraryScroll TextBlock.shelf-caption-title">
     <Setter Property="FontSize" Value="26" />
   </Style>
-  <Style Selector="Window.tv TextBlock.shelf-caption-meta">
+  <Style Selector="Window.tv #LibraryScroll TextBlock.shelf-caption-meta">
     <Setter Property="FontSize" Value="17" />
     <Setter Property="LetterSpacing" Value="1.8" />
   </Style>
 
   <!-- TV Home: Recently added, three landscape cards. -->
-  <Style Selector="StackPanel.recent-strip">
+  <Style Selector="#LibraryScroll StackPanel.recent-strip">
     <Setter Property="Spacing" Value="20" />
     <Setter Property="MaxWidth" Value="1600" />
     <Setter Property="HorizontalAlignment" Value="Left" />
     <Setter Property="Margin" Value="0,8,0,24" />
   </Style>
-  <Style Selector="TextBlock.shelf-section">
+  <Style Selector="#LibraryScroll TextBlock.shelf-section">
     <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="FontSize" Value="26" />
     <Setter Property="LetterSpacing" Value="2" />
     <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
   </Style>
-  <Style Selector="Border.recent-card-body">
+  <Style Selector="#LibraryScroll Border.recent-card-body">
     <Setter Property="Background" Value="{DynamicResource Surface}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="Padding" Value="16" />
   </Style>
-  <Style Selector="Button.recent-card:pointerover Border.recent-card-body">
+  <Style Selector="#LibraryScroll Button.recent-card:pointerover Border.recent-card-body">
     <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
   </Style>
-  <Style Selector="Border.recent-thumb">
+  <Style Selector="#LibraryScroll Border.recent-thumb">
     <Setter Property="Width" Value="120" />
     <Setter Property="Height" Value="68" />
     <Setter Property="CornerRadius" Value="2" />
     <Setter Property="Margin" Value="0,0,16,0" />
   </Style>
-  <Style Selector="TextBlock.recent-title">
+  <Style Selector="#LibraryScroll TextBlock.recent-title">
     <Setter Property="FontSize" Value="24" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
-  <Style Selector="TextBlock.recent-caption">
+  <Style Selector="#LibraryScroll TextBlock.recent-caption">
     <Setter Property="FontSize" Value="19" />
   </Style>
 
@@ -1480,40 +1487,34 @@
     <Setter Property="Width" Value="24" />
     <Setter Property="Height" Value="24" />
   </Style>
-  <Style Selector="Window.tv ListBox.chips ListBoxItem">
+  <Style Selector="Window.tv #FilterSheetScrim ListBox.chips ListBoxItem, Window.tv #LibraryScroll ListBox.chips ListBoxItem">
     <Setter Property="MinHeight" Value="56" />
     <Setter Property="Padding" Value="20,8" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
 
   <!-- TV badges: launch state, favourite and not installed, big enough to read across the room. -->
-  <Style Selector="Window.tv Border.marker TextBlock">
+  <Style Selector="Window.tv #LibraryScroll Border.marker TextBlock">
     <Setter Property="FontSize" Value="18" />
   </Style>
-  <Style Selector="Window.tv Border.fav TextBlock">
+  <Style Selector="Window.tv #GamePage Border.fav TextBlock, Window.tv #LibraryScroll Border.fav TextBlock">
     <Setter Property="FontSize" Value="24" />
   </Style>
-  <Style Selector="Window.tv Border.not-installed">
+  <Style Selector="Window.tv #LibraryScroll Border.not-installed">
     <Setter Property="Padding" Value="8" />
   </Style>
-  <Style Selector="Window.tv Border.not-installed Path">
+  <Style Selector="Window.tv #LibraryScroll Border.not-installed Path">
     <Setter Property="Width" Value="18" />
     <Setter Property="Height" Value="18" />
     <Setter Property="Stretch" Value="Uniform" />
   </Style>
-  <Style Selector="Window.tv Grid.ph-source-row > TextBlock">
+  <Style Selector="Window.tv #LibraryScroll Grid.ph-source-row > TextBlock">
     <Setter Property="FontSize" Value="18" />
   </Style>
-  <Style Selector="Window.tv Grid.ph-source-row.below-badge">
+  <Style Selector="Window.tv #LibraryScroll Grid.ph-source-row.below-badge">
     <Setter Property="Margin" Value="12,56,12,8" />
   </Style>
-  <Style Selector="Window.tv TextBlock.ph-source">
-    <Setter Property="FontSize" Value="18" />
-  </Style>
-  <Style Selector="Window.tv TextBlock.ph-source.below-badge">
-    <Setter Property="Margin" Value="12,56,12,8" />
-  </Style>
-  <Style Selector="Window.tv v|CoverGrid.wall">
+  <Style Selector="Window.tv #LibraryScroll v|CoverGrid.wall">
     <Setter Property="MinItemWidth" Value="220" />
     <Setter Property="Gap" Value="16" />
   </Style>
@@ -1528,15 +1529,15 @@
   </Style>
 
   <!-- ==== Game page (style C): art-backed hero, square corners (4 px at most, 2 px on art). ==== -->
-  <Style Selector="Panel.page-hero">
+  <Style Selector="#GamePage Panel.page-hero">
     <Setter Property="Height" Value="440" />
     <Setter Property="ClipToBounds" Value="True" />
   </Style>
-  <Style Selector="Window.narrow Panel.page-hero">
+  <Style Selector="Window.narrow #GamePage Panel.page-hero">
     <Setter Property="Height" Value="560" />
   </Style>
   <!-- A fixed dark scrim, so the white text reads on any art: dark on the left and at the bottom. -->
-  <Style Selector="Border.page-hero-scrim-side">
+  <Style Selector="#GamePage Border.page-hero-scrim-side">
     <Setter Property="Background">
       <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
         <GradientStop Offset="0" Color="#EB0C0C0D" />
@@ -1545,7 +1546,7 @@
       </LinearGradientBrush>
     </Setter>
   </Style>
-  <Style Selector="Border.page-hero-scrim-bottom">
+  <Style Selector="#GamePage Border.page-hero-scrim-bottom">
     <Setter Property="Background">
       <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
         <GradientStop Offset="0" Color="#8C0C0C0D" />
@@ -1555,7 +1556,7 @@
       </LinearGradientBrush>
     </Setter>
   </Style>
-  <Style Selector="Button.hero-back">
+  <Style Selector="#GamePage Button.hero-back">
     <Setter Property="Margin" Value="32,16,0,0" />
     <Setter Property="Height" Value="32" />
     <Setter Property="Padding" Value="8,0,12,0" />
@@ -1564,19 +1565,19 @@
     <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="FontSize" Value="13" />
   </Style>
-  <Style Selector="Window.narrow Button.hero-back">
+  <Style Selector="Window.narrow #GamePage Button.hero-back">
     <Setter Property="Margin" Value="16,12,0,0" />
   </Style>
-  <Style Selector="v|TwoColumn.page-hero-head">
+  <Style Selector="#GamePage v|TwoColumn.page-hero-head">
     <Setter Property="Margin" Value="32,0,32,28" />
     <Setter Property="VerticalAlignment" Value="Bottom" />
   </Style>
-  <Style Selector="Window.narrow v|TwoColumn.page-hero-head">
+  <Style Selector="Window.narrow #GamePage v|TwoColumn.page-hero-head">
     <Setter Property="Margin" Value="16,0,16,20" />
     <Setter Property="Stacked" Value="True" />
     <Setter Property="Gap" Value="16" />
   </Style>
-  <Style Selector="Border.page-cover">
+  <Style Selector="#GamePage Border.page-cover">
     <Setter Property="Width" Value="176" />
     <Setter Property="Height" Value="264" />
     <Setter Property="CornerRadius" Value="2" />
@@ -1585,16 +1586,16 @@
     <Setter Property="BorderBrush" Value="#14FFFFFF" />
     <Setter Property="BorderThickness" Value="1" />
   </Style>
-  <Style Selector="Window.narrow Border.page-cover">
+  <Style Selector="Window.narrow #GamePage Border.page-cover">
     <Setter Property="Width" Value="120" />
     <Setter Property="Height" Value="180" />
   </Style>
-  <Style Selector="Border.page-cover TextBlock.ph-title">
+  <Style Selector="#GamePage Border.page-cover TextBlock.ph-title">
     <Setter Property="FontSize" Value="24" />
     <Setter Property="LineHeight" Value="26" />
     <Setter Property="Margin" Value="14" />
   </Style>
-  <Style Selector="TextBlock.page-kicker">
+  <Style Selector="#GamePage TextBlock.page-kicker">
     <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="FontSize" Value="12" />
@@ -1604,7 +1605,7 @@
     <Setter Property="Margin" Value="0,0,0,6" />
     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
   </Style>
-  <Style Selector="TextBlock.page-hero-title">
+  <Style Selector="#GamePage TextBlock.page-hero-title">
     <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="FontSize" Value="64" />
@@ -1615,20 +1616,20 @@
     <Setter Property="RenderTransform" Value="none" />
   </Style>
   <!-- The title must read in full: FitTitle steps 64, 48, 40 px before it trims; narrow windows allow a third line. -->
-  <Style Selector="Window.narrow TextBlock.page-hero-title">
+  <Style Selector="Window.narrow #GamePage TextBlock.page-hero-title">
     <Setter Property="MaxLines" Value="3" />
   </Style>
-  <Style Selector="TextBlock.page-hero-sub">
+  <Style Selector="#GamePage TextBlock.page-hero-sub">
     <Setter Property="Foreground" Value="#C9CBCF" />
     <Setter Property="Margin" Value="0,-6,0,18" />
     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
   </Style>
-  <Style Selector="WrapPanel.page-actions > Button">
+  <Style Selector="#GamePage WrapPanel.page-actions > Button">
     <Setter Property="Margin" Value="0,0,10,0" />
   </Style>
 
   <!-- Play: 52 px, a flat accent (no gradient or sheen), the launcher and key under the label. -->
-  <Style Selector="Button.page-play">
+  <Style Selector="#GamePage Button.page-play">
     <Setter Property="Height" Value="52" />
     <Setter Property="Padding" Value="20,0,26,0" />
     <Setter Property="CornerRadius" Value="4" />
@@ -1639,22 +1640,22 @@
       </FocusAdornerTemplate>
     </Setter>
   </Style>
-  <Style Selector="Button.page-play TextBlock.play-label">
+  <Style Selector="#GamePage Button.page-play TextBlock.play-label">
     <Setter Property="FontSize" Value="17" />
     <Setter Property="FontWeight" Value="Bold" />
   </Style>
-  <Style Selector="Button.page-play TextBlock.play-hint">
+  <Style Selector="#GamePage Button.page-play TextBlock.play-hint">
     <Setter Property="FontSize" Value="11" />
     <Setter Property="FontWeight" Value="Medium" />
     <Setter Property="Opacity" Value="0.75" />
   </Style>
-  <Style Selector="Button.page-play Path.play-mark">
+  <Style Selector="#GamePage Button.page-play Path.play-mark">
     <Setter Property="Fill" Value="{Binding $parent[Button].Foreground}" />
     <Setter Property="Width" Value="13" />
     <Setter Property="Height" Value="16" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <Style Selector="Path.ext-mark, Path.icon">
+  <Style Selector="#GamePage Path.ext-mark, Path.icon">
     <Setter Property="Stroke" Value="{Binding $parent[Button].Foreground}" />
     <Setter Property="StrokeThickness" Value="1.6" />
     <Setter Property="StrokeLineCap" Value="Round" />
@@ -1664,14 +1665,14 @@
     <Setter Property="Stretch" Value="None" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <Style Selector="Path.icon.small">
+  <Style Selector="#GamePage Path.icon.small">
     <Setter Property="Width" Value="13" />
     <Setter Property="Height" Value="13" />
     <Setter Property="Stretch" Value="Uniform" />
   </Style>
 
   <!-- Glass buttons on the hero: square 52 px, a light edge, the C states (hover lighter, pressed darker). -->
-  <Style Selector="Button.glass, Button.hero-back">
+  <Style Selector="#GamePage Button.glass, #GamePage Button.hero-back">
     <Setter Property="Background" Value="#1AFFFFFF" />
     <Setter Property="BorderBrush" Value="#29FFFFFF" />
     <Setter Property="BorderThickness" Value="1" />
@@ -1683,22 +1684,22 @@
       </FocusAdornerTemplate>
     </Setter>
   </Style>
-  <Style Selector="Button.glass">
+  <Style Selector="#GamePage Button.glass">
     <Setter Property="Width" Value="52" />
     <Setter Property="Height" Value="52" />
     <Setter Property="Padding" Value="0" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
-  <Style Selector="Button.glass:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.hero-back:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="#GamePage Button.glass:pointerover /template/ ContentPresenter#PART_ContentPresenter, #GamePage Button.hero-back:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="#2EFFFFFF" />
     <Setter Property="BorderBrush" Value="#47FFFFFF" />
     <Setter Property="Foreground" Value="#FFFFFF" />
   </Style>
-  <Style Selector="Button.glass:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.hero-back:pressed /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="#GamePage Button.glass:pressed /template/ ContentPresenter#PART_ContentPresenter, #GamePage Button.hero-back:pressed /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="#0DFFFFFF" />
   </Style>
-  <Style Selector="Button.glass Path.heart">
+  <Style Selector="#GamePage Button.glass Path.heart">
     <Setter Property="Stroke" Value="#EDEDEC" />
     <Setter Property="StrokeThickness" Value="1.6" />
     <Setter Property="StrokeJoin" Value="Round" />
@@ -1706,23 +1707,23 @@
     <Setter Property="Height" Value="18" />
     <Setter Property="Stretch" Value="Uniform" />
   </Style>
-  <Style Selector="Button.glass.on Path.heart">
+  <Style Selector="#GamePage Button.glass.on Path.heart">
     <Setter Property="Stroke" Value="#FB923C" />
     <Setter Property="Fill" Value="#FB923C" />
   </Style>
 
   <!-- Below the hero. -->
-  <Style Selector="StackPanel.page-body">
+  <Style Selector="#GamePage StackPanel.page-body">
     <Setter Property="Margin" Value="32,28,32,40" />
   </Style>
-  <Style Selector="Window.narrow StackPanel.page-body">
+  <Style Selector="Window.narrow #GamePage StackPanel.page-body">
     <Setter Property="Margin" Value="16,20,16,24" />
   </Style>
-  <Style Selector="Window.narrow v|TwoColumn.page-columns">
+  <Style Selector="Window.narrow #GamePage v|TwoColumn.page-columns">
     <Setter Property="Stacked" Value="True" />
     <Setter Property="Gap" Value="8" />
   </Style>
-  <Style Selector="TextBlock.eyebrow">
+  <Style Selector="#ExplorePage TextBlock.eyebrow, #FilterSheetScrim TextBlock.eyebrow, #GamePage TextBlock.eyebrow, #TvSetup TextBlock.eyebrow">
     <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="FontSize" Value="12" />
@@ -1731,10 +1732,10 @@
     <Setter Property="Margin" Value="0,0,0,12" />
   </Style>
   <!-- TV Explore's section labels at sofa size (after .eyebrow, so this wins). -->
-  <Style Selector="Window.tv TextBlock.explore-kicker">
+  <Style Selector="Window.tv #ExplorePage TextBlock.explore-kicker">
     <Setter Property="FontSize" Value="18" />
   </Style>
-  <Style Selector="Border.stat-box">
+  <Style Selector="#GamePage Border.stat-box">
     <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="4" />
@@ -1742,15 +1743,15 @@
     <Setter Property="ClipToBounds" Value="True" />
     <Setter Property="Margin" Value="0,0,0,24" />
   </Style>
-  <Style Selector="StackPanel.stat">
+  <Style Selector="#GamePage StackPanel.stat">
     <Setter Property="MinWidth" Value="149" />
     <Setter Property="Margin" Value="14,12" />
     <Setter Property="Spacing" Value="0" />
   </Style>
-  <Style Selector="Window.narrow StackPanel.stat">
+  <Style Selector="Window.narrow #GamePage StackPanel.stat">
     <Setter Property="MinWidth" Value="130" />
   </Style>
-  <Style Selector="TextBlock.stat-value">
+  <Style Selector="#GamePage TextBlock.stat-value">
     <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="FontSize" Value="22" />
@@ -1758,30 +1759,30 @@
   </Style>
   <!-- A long label ("Time played, from Ubisoft Connect") widens its stat up to the card's inner width
        and only wraps past that; launcher names carry no-break spaces so they never split. -->
-  <Style Selector="TextBlock.stat-label">
+  <Style Selector="#GamePage TextBlock.stat-label">
     <Setter Property="FontSize" Value="12" />
     <Setter Property="TextWrapping" Value="Wrap" />
     <Setter Property="MaxWidth" Value="272" />
     <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
   </Style>
-  <Style Selector="Grid.facts">
+  <Style Selector="#GamePage Grid.facts">
     <Setter Property="Margin" Value="0,0,0,24" />
   </Style>
-  <Style Selector="Grid.facts > TextBlock.fact-name">
+  <Style Selector="#GamePage Grid.facts > TextBlock.fact-name">
     <Setter Property="FontSize" Value="13" />
     <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
     <Setter Property="Margin" Value="0,0,12,10" />
   </Style>
-  <Style Selector="Grid.facts > TextBlock.fact">
+  <Style Selector="#GamePage Grid.facts > TextBlock.fact">
     <Setter Property="FontSize" Value="13" />
     <Setter Property="TextWrapping" Value="Wrap" />
     <Setter Property="Margin" Value="0,0,0,10" />
   </Style>
-  <Style Selector="Grid.facts > ItemsControl.fact, Grid.facts > Button.fact">
+  <Style Selector="#GamePage Grid.facts > ItemsControl.fact, #GamePage Grid.facts > Button.fact">
     <Setter Property="Margin" Value="0,0,0,10" />
   </Style>
   <!-- Genre tags: square (2 px), a quiet edge, never a pill. -->
-  <Style Selector="Border.tag">
+  <Style Selector="#GamePage Border.tag, #SettingsArea Border.tag">
     <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="Background" Value="{DynamicResource Surface}" />
@@ -1789,11 +1790,11 @@
     <Setter Property="Padding" Value="8,2" />
     <Setter Property="Margin" Value="0,0,6,6" />
   </Style>
-  <Style Selector="Border.tag TextBlock">
+  <Style Selector="#GamePage Border.tag TextBlock, #SettingsArea Border.tag TextBlock">
     <Setter Property="FontSize" Value="12" />
   </Style>
   <!-- A link-looking button: underlined text, a focus ring, no box. -->
-  <Style Selector="Button.link">
+  <Style Selector="#ConsoleSplash Button.link, #GamePage Button.link, #LibraryScroll Button.link, #SettingsArea Button.link, #StartScreen Button.link">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Padding" Value="0" />
@@ -1803,13 +1804,13 @@
     <Setter Property="Cursor" Value="Hand" />
   </Style>
   <!-- "Use for Play" / "Let Play choose" under a Your copies row's status. -->
-  <Style Selector="Button.copy-pick">
+  <Style Selector="#GamePage Button.copy-pick">
     <Setter Property="Margin" Value="0,4,0,0" />
   </Style>
-  <Style Selector="Button.link TextBlock">
+  <Style Selector="#ConsoleSplash Button.link TextBlock, #GamePage Button.link TextBlock, #LibraryScroll Button.link TextBlock, #SettingsArea Button.link TextBlock, #StartScreen Button.link TextBlock">
     <Setter Property="TextDecorations" Value="Underline" />
   </Style>
-  <Style Selector="Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.link:pressed /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="#ConsoleSplash Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter, #GamePage Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter, #LibraryScroll Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter, #SettingsArea Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter, #StartScreen Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter, #ConsoleSplash Button.link:pressed /template/ ContentPresenter#PART_ContentPresenter, #GamePage Button.link:pressed /template/ ContentPresenter#PART_ContentPresenter, #LibraryScroll Button.link:pressed /template/ ContentPresenter#PART_ContentPresenter, #SettingsArea Button.link:pressed /template/ ContentPresenter#PART_ContentPresenter, #StartScreen Button.link:pressed /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
   </Style>
@@ -1821,7 +1822,7 @@
     <Setter Property="Padding" Value="10,8" />
     <Setter Property="Margin" Value="0,0,0,8" />
   </Style>
-  <Style Selector="Border.badge">
+  <Style Selector="#GamePage Border.badge">
     <Setter Property="Width" Value="32" />
     <Setter Property="Height" Value="28" />
     <Setter Property="CornerRadius" Value="2" />
@@ -1829,46 +1830,46 @@
     <Setter Property="Margin" Value="0,0,10,0" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <Style Selector="Border.badge TextBlock">
+  <Style Selector="#GamePage Border.badge TextBlock">
     <Setter Property="FontSize" Value="9" />
     <Setter Property="FontWeight" Value="Bold" />
     <Setter Property="HorizontalAlignment" Value="Center" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <Style Selector="TextBlock.copy-status">
+  <Style Selector="#GamePage TextBlock.copy-status">
     <Setter Property="FontSize" Value="12" />
   </Style>
-  <Style Selector="Button.mini">
+  <Style Selector="#GamePage Button.mini">
     <Setter Property="FontSize" Value="12" />
     <Setter Property="Padding" Value="10,4" />
     <Setter Property="CornerRadius" Value="4" />
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="Margin" Value="8,0,0,0" />
   </Style>
-  <Style Selector="Border.shot">
+  <Style Selector="#GamePage Border.shot">
     <Setter Property="CornerRadius" Value="2" />
     <Setter Property="ClipToBounds" Value="True" />
   </Style>
-  <Style Selector="Border.shot-more">
+  <Style Selector="#GamePage Border.shot-more">
     <Setter Property="Background" Value="#8C000000" />
   </Style>
-  <Style Selector="Border.shot-more TextBlock">
+  <Style Selector="#GamePage Border.shot-more TextBlock">
     <Setter Property="Foreground" Value="White" />
     <Setter Property="FontSize" Value="20" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="HorizontalAlignment" Value="Center" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <Style Selector="SelectableTextBlock.summary">
+  <Style Selector="#GamePage SelectableTextBlock.summary">
     <Setter Property="TextWrapping" Value="Wrap" />
     <Setter Property="LineHeight" Value="23" />
     <Setter Property="MaxWidth" Value="680" />
     <Setter Property="HorizontalAlignment" Value="Left" />
   </Style>
-  <Style Selector="Button.link.more">
+  <Style Selector="#ConsoleSplash Button.link.more, #GamePage Button.link.more, #LibraryScroll Button.link.more, #SettingsArea Button.link.more, #StartScreen Button.link.more">
     <Setter Property="Margin" Value="0,8,0,0" />
   </Style>
-  <Style Selector="TextBlock.attribution">
+  <Style Selector="#GamePage TextBlock.attribution">
     <Setter Property="FontSize" Value="12" />
     <Setter Property="Margin" Value="0,14,0,0" />
   </Style>
@@ -1879,7 +1880,7 @@
     <Setter Property="Stretch" Value="Uniform" />
   </Style>
   <!-- Settings › About: the version and update status in a quiet panel, Check for updates on its right. -->
-  <Style Selector="Border.update-row">
+  <Style Selector="#SettingsArea Border.update-row">
     <Setter Property="Background" Value="{DynamicResource Surface}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
     <Setter Property="BorderThickness" Value="1" />
@@ -1889,7 +1890,7 @@
     <!-- Stretches to the column (up to 640), so the card keeps its width whatever the status says. -->
     <Setter Property="HorizontalAlignment" Value="Stretch" />
   </Style>
-  <Style Selector="Button.check-updates">
+  <Style Selector="#SettingsArea Button.check-updates">
     <Setter Property="Height" Value="36" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
@@ -1900,17 +1901,17 @@
     <Setter Property="CornerRadius" Value="4" />
     <Setter Property="Padding" Value="24" />
   </Style>
-  <Style Selector="TextBlock.tv-panel-heading">
+  <Style Selector="#DisplayConfirm TextBlock.tv-panel-heading, #PowerMenu TextBlock.tv-panel-heading, #TvSetup TextBlock.tv-panel-heading">
     <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="FontSize" Value="30" />
     <Setter Property="Margin" Value="12,0,12,8" />
   </Style>
   <!-- "Step 2 of 4" above the TV setup heading: readable from the sofa. -->
-  <Style Selector="TextBlock.tv-setup-count">
+  <Style Selector="#TvSetup TextBlock.tv-setup-count">
     <Setter Property="FontSize" Value="20" />
   </Style>
-  <Style Selector="Button.tv-menu-item">
+  <Style Selector="#PowerMenu Button.tv-menu-item">
     <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="HorizontalContentAlignment" Value="Left" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -1920,7 +1921,7 @@
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
   </Style>
-  <Style Selector="Button.tv-menu-item:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="#PowerMenu Button.tv-menu-item:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource ChipOn}" />
   </Style>
   <!-- One width for the checklist's Settings links, so their left edges line up. -->
@@ -1928,31 +1929,31 @@
     <Setter Property="Width" Value="240" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
   </Style>
-  <Style Selector="Border.tv-menu-divider">
+  <Style Selector="#PowerMenu Border.tv-menu-divider">
     <Setter Property="Height" Value="1" />
     <Setter Property="Background" Value="{DynamicResource Divider}" />
     <Setter Property="Margin" Value="0,8" />
   </Style>
-  <Style Selector="Viewbox.tv-menu-icon">
+  <Style Selector="#PowerMenu Viewbox.tv-menu-icon, #TvSettingsPage Viewbox.tv-menu-icon">
     <Setter Property="Width" Value="24" />
     <Setter Property="Height" Value="24" />
   </Style>
   <!-- TV body size in the console-start sheet: long text needs air. -->
-  <Style Selector="TextBlock.tv-setup-body">
+  <Style Selector="#TvSetup TextBlock.tv-setup-body">
     <Setter Property="FontSize" Value="20" />
     <Setter Property="LineHeight" Value="30" />
   </Style>
   <!-- A TV panel's own button hints, at its foot; the page's hint bar hides while a panel is open. -->
-  <Style Selector="StackPanel.tv-panel-hints">
+  <Style Selector="#DisplayConfirm StackPanel.tv-panel-hints, #PowerMenu StackPanel.tv-panel-hints, #TvSetup StackPanel.tv-panel-hints">
     <Setter Property="Margin" Value="0,24,0,0" />
   </Style>
   <Style Selector="Border.hints DockPanel.covered">
     <Setter Property="Opacity" Value="0" />
   </Style>
-  <Style Selector="TextBlock.tv-setup-title">
+  <Style Selector="#TvSetup TextBlock.tv-setup-title">
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
-  <Style Selector="Button.tv-setup-link, Button.tv-setup-done">
+  <Style Selector="#DisplayConfirm Button.tv-setup-link, #PowerMenu Button.tv-setup-link, #TvSetup Button.tv-setup-link, #TvSetup Button.tv-setup-done">
     <Setter Property="MinHeight" Value="56" />
     <Setter Property="Padding" Value="20,0" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -1962,18 +1963,18 @@
        Rows are 92 px tall on the Surface colour with square 4 px corners; focus is the 4 px accent ring.
        A row with a value has it on the right: ‹ value › for the ones the D-pad changes, a switch, or
        "Windows Settings ↗" for a link. Errors and limits are text2, never red. -->
-  <Style Selector="TextBlock.tv-settings-h1">
+  <Style Selector="#TvSettingsPage TextBlock.tv-settings-h1">
     <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="FontSize" Value="44" />
     <Setter Property="Margin" Value="16,0,0,20" />
   </Style>
-  <Style Selector="TextBlock.tv-settings-h2">
+  <Style Selector="#TvSettingsPage TextBlock.tv-settings-h2">
     <Setter Property="FontFamily" Value="{StaticResource CondensedFont}" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="FontSize" Value="34" />
   </Style>
-  <Style Selector="TextBlock.tv-settings-lead">
+  <Style Selector="#TvSettingsPage TextBlock.tv-settings-lead">
     <Setter Property="FontSize" Value="20" />
     <Setter Property="Margin" Value="0,4,0,18" />
     <Setter Property="TextWrapping" Value="Wrap" />
@@ -2001,7 +2002,7 @@
     <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
     <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
   </Style>
-  <Style Selector="Button.tv-cat Viewbox.tv-menu-icon">
+  <Style Selector="#PowerMenu Button.tv-cat Viewbox.tv-menu-icon, #TvSettingsPage Button.tv-cat Viewbox.tv-menu-icon">
     <Setter Property="Width" Value="30" />
     <Setter Property="Height" Value="30" />
   </Style>
@@ -2042,28 +2043,28 @@
   <Style Selector="Border.tv-row.step:focus-visible">
     <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
   </Style>
-  <Style Selector="TextBlock.tv-row-name">
+  <Style Selector="#TvSettingsPage TextBlock.tv-row-name">
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="FontSize" Value="24" />
   </Style>
-  <Style Selector="TextBlock.tv-row-caption">
+  <Style Selector="#TvSettingsPage TextBlock.tv-row-caption">
     <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
     <Setter Property="FontSize" Value="18" />
     <Setter Property="Margin" Value="0,4,0,0" />
     <Setter Property="TextWrapping" Value="Wrap" />
   </Style>
-  <Style Selector="TextBlock.tv-row-value">
+  <Style Selector="#TvSettingsPage TextBlock.tv-row-value">
     <Setter Property="FontSize" Value="24" />
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="HorizontalAlignment" Value="Center" />
   </Style>
-  <Style Selector="TextBlock.tv-row-link">
+  <Style Selector="#TvSettingsPage TextBlock.tv-row-link">
     <Setter Property="FontSize" Value="22" />
     <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
   <!-- The ‹ and › either side of a value: also buttons for the mouse, never focus stops. -->
-  <Style Selector="Button.tv-chev">
+  <Style Selector="#TvSettingsPage Button.tv-chev">
     <Setter Property="Focusable" Value="False" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
@@ -2072,7 +2073,7 @@
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
   <!-- The step arrows: 24 px chevrons, text2 at rest and text on the focused row (TV minimum). -->
-  <Style Selector="Path.tv-chev-icon">
+  <Style Selector="#TvSettingsPage Path.tv-chev-icon">
     <Setter Property="Width" Value="24" />
     <Setter Property="Height" Value="24" />
     <Setter Property="Stroke" Value="{DynamicResource TextSecondary}" />
@@ -2080,10 +2081,10 @@
     <Setter Property="StrokeLineCap" Value="Square" />
     <Setter Property="StrokeJoin" Value="Miter" />
   </Style>
-  <Style Selector="Border.tv-row.step:focus Path.tv-chev-icon">
+  <Style Selector="#TvSettingsPage Border.tv-row.step:focus Path.tv-chev-icon">
     <Setter Property="Stroke" Value="{DynamicResource TextPrimary}" />
   </Style>
-  <Style Selector="Border.tv-switch">
+  <Style Selector="#TvSettingsPage Border.tv-switch">
     <Setter Property="Width" Value="64" />
     <Setter Property="Height" Value="32" />
     <Setter Property="CornerRadius" Value="4" />
@@ -2092,7 +2093,7 @@
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <Style Selector="Border.tv-switch Border.knob">
+  <Style Selector="#TvSettingsPage Border.tv-switch Border.knob">
     <Setter Property="Width" Value="20" />
     <Setter Property="Height" Value="20" />
     <Setter Property="CornerRadius" Value="2" />
@@ -2100,30 +2101,30 @@
     <Setter Property="HorizontalAlignment" Value="Left" />
     <Setter Property="Background" Value="{DynamicResource TextSecondary}" />
   </Style>
-  <Style Selector="Border.tv-switch.on">
+  <Style Selector="#TvSettingsPage Border.tv-switch.on">
     <Setter Property="Background" Value="{DynamicResource TextPrimary}" />
     <Setter Property="BorderBrush" Value="{DynamicResource TextPrimary}" />
   </Style>
-  <Style Selector="Border.tv-switch.on Border.knob">
+  <Style Selector="#TvSettingsPage Border.tv-switch.on Border.knob">
     <Setter Property="HorizontalAlignment" Value="Right" />
     <Setter Property="Background" Value="{DynamicResource ShellBackground}" />
   </Style>
-  <Style Selector="Border.tv-seg">
+  <Style Selector="#TvSettingsPage Border.tv-seg">
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
     <Setter Property="Padding" Value="24,8" />
   </Style>
-  <Style Selector="Border.tv-seg TextBlock">
+  <Style Selector="#TvSettingsPage Border.tv-seg TextBlock">
     <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
   </Style>
-  <Style Selector="Border.tv-seg.on">
+  <Style Selector="#TvSettingsPage Border.tv-seg.on">
     <Setter Property="Background" Value="{DynamicResource ChipOn}" />
     <Setter Property="BorderBrush" Value="{DynamicResource TextSecondary}" />
   </Style>
-  <Style Selector="Border.tv-seg.on TextBlock">
+  <Style Selector="#TvSettingsPage Border.tv-seg.on TextBlock">
     <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
   </Style>
-  <Style Selector="ProgressBar.tv-level">
+  <Style Selector="#DisplayConfirm ProgressBar.tv-level, #PowerMenu ProgressBar.tv-level, #TvSettingsPage ProgressBar.tv-level">
     <Setter Property="Height" Value="6" />
     <Setter Property="MinHeight" Value="6" />
     <Setter Property="CornerRadius" Value="0" />
@@ -2136,12 +2137,12 @@
     <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
     <Setter Property="Padding" Value="32,56,32,32" />
   </Style>
-  <Style Selector="TextBlock.tv-menu-value">
+  <Style Selector="#PowerMenu TextBlock.tv-menu-value">
     <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="HorizontalAlignment" Value="Right" />
   </Style>
-  <Style Selector="Border.tv-menu-info">
+  <Style Selector="#PowerMenu Border.tv-menu-info">
     <Setter Property="MinHeight" Value="64" />
     <Setter Property="Padding" Value="12,0" />
   </Style>
@@ -2152,13 +2153,13 @@
 
   <!-- After the shelf rules above, so these win. The narrowest windows: a 200 px band, the featured tile and two covers
        in one row, so a full row of the grid shows in the first screen. -->
-  <Style Selector="Window.compact Panel.shelf-band">
+  <Style Selector="Window.compact #LibraryScroll Panel.shelf-band">
     <Setter Property="Height" Value="200" />
   </Style>
-  <Style Selector="Window.compact ScrollViewer.shelf-scroll">
+  <Style Selector="Window.compact #LibraryScroll ScrollViewer.shelf-scroll">
     <Setter Property="Padding" Value="16,12,16,0" />
   </Style>
-  <Style Selector="Window.compact Border.shelf-ledge">
+  <Style Selector="Window.compact #LibraryScroll Border.shelf-ledge">
     <Setter Property="Margin" Value="0,120,0,0" />
   </Style>
   <Style Selector="Window.compact v|ShelfPanel">
@@ -2168,110 +2169,110 @@
     <Setter Property="FocusHeight" Value="114" />
     <Setter Property="Gap" Value="6" />
   </Style>
-  <Style Selector="Window.compact ContentControl.shelf-featured-slot">
+  <Style Selector="Window.compact #LibraryScroll ContentControl.shelf-featured-slot">
     <Setter Property="Margin" Value="0,24,6,0" />
   </Style>
   <Style Selector="Window.compact Button.shelf-featured">
     <Setter Property="Width" Value="160" />
     <Setter Property="Height" Value="90" />
   </Style>
-  <Style Selector="Window.compact TextBlock.shelf-featured-title">
+  <Style Selector="Window.compact #LibraryScroll TextBlock.shelf-featured-title">
     <Setter Property="FontSize" Value="16" />
     <Setter Property="Margin" Value="10,8" />
   </Style>
-  <Style Selector="Window.compact TextBlock.shelf-kicker">
+  <Style Selector="Window.compact #LibraryScroll TextBlock.shelf-kicker">
     <Setter Property="Margin" Value="10,8" />
   </Style>
   <!-- 70 px covers: the art carries the title, so none is set on it (it would break mid-word). -->
-  <Style Selector="Window.compact TextBlock.shelf-cover-title">
+  <Style Selector="Window.compact #LibraryScroll TextBlock.shelf-cover-title">
     <Setter Property="IsVisible" Value="False" />
   </Style>
-  <Style Selector="Window.compact StackPanel.shelf-caption">
+  <Style Selector="Window.compact #LibraryScroll StackPanel.shelf-caption">
     <Setter Property="Width" Value="300" />
   </Style>
   <!-- Settings: the group list (220 px, a 1 px rule on its right) and the open group (up to 660 px). -->
   <!-- Dock set here, not on the control: below 720 px the list moves to the top and fills the width. -->
-  <Style Selector="Border.settings-list">
+  <Style Selector="#SettingsArea Border.settings-list">
     <Setter Property="DockPanel.Dock" Value="Left" />
     <Setter Property="Width" Value="252" />
     <Setter Property="Padding" Value="32,4,0,24" />
   </Style>
-  <Style Selector="Border.settings-list > StackPanel">
+  <Style Selector="#SettingsArea Border.settings-list > StackPanel">
     <Setter Property="Width" Value="220" />
     <Setter Property="HorizontalAlignment" Value="Left" />
   </Style>
-  <Style Selector="Border.settings-list">
+  <Style Selector="#SettingsArea Border.settings-list">
     <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
     <Setter Property="BorderThickness" Value="0,0,1,0" />
     <Setter Property="VerticalAlignment" Value="Top" />
   </Style>
   <!-- "8 games from 7 launchers", under the page title. -->
-  <Style Selector="TextBlock.settings-count">
+  <Style Selector="#SettingsArea TextBlock.settings-count">
     <Setter Property="Margin" Value="32,0,32,16" />
   </Style>
   <!-- Explanations run the group's full width (they'd centre at the global 640 px cap). -->
-  <Style Selector="StackPanel.settings-pane TextBlock.explain, StackPanel.settings-pane Border.update-row">
+  <Style Selector="#SettingsArea StackPanel.settings-pane TextBlock.explain, #SettingsArea StackPanel.settings-pane Border.update-row">
     <Setter Property="MaxWidth" Value="660" />
   </Style>
   <!-- A launcher's problem dot hangs in the gutter, so names line up with the kicker. -->
-  <Style Selector="StackPanel.settings-pane ItemsControl.sources-full">
+  <Style Selector="#SettingsArea StackPanel.settings-pane ItemsControl.sources-full">
     <Setter Property="Margin" Value="-16,0,0,0" />
   </Style>
-  <Style Selector="Button.settings-row">
+  <Style Selector="#SettingsArea Button.settings-row">
     <Setter Property="Padding" Value="14,9,12,9" />
   </Style>
-  <Style Selector="Button.settings-row.selected /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="#SettingsArea Button.settings-row.selected /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource ChipOn}" />
   </Style>
-  <Style Selector="TextBlock.settings-row-name">
+  <Style Selector="#SettingsArea TextBlock.settings-row-name">
     <Setter Property="FontSize" Value="14" />
   </Style>
-  <Style Selector="Button.settings-row.selected TextBlock.settings-row-name">
+  <Style Selector="#SettingsArea Button.settings-row.selected TextBlock.settings-row-name">
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
-  <Style Selector="TextBlock.settings-row-summary">
+  <Style Selector="#SettingsArea TextBlock.settings-row-summary">
     <Setter Property="FontSize" Value="12" />
     <Setter Property="FontWeight" Value="Normal" />
     <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
   </Style>
-  <Style Selector="Path.settings-chevron">
+  <Style Selector="#SettingsArea Path.settings-chevron">
     <Setter Property="IsVisible" Value="False" />
     <Setter Property="Margin" Value="12,0,0,0" />
   </Style>
-  <Style Selector="ScrollViewer.settings-pane">
+  <Style Selector="#SettingsArea ScrollViewer.settings-pane">
     <Setter Property="Padding" Value="40,4,32,24" />
   </Style>
-  <Style Selector="TextBlock.settings-h2">
+  <Style Selector="#SettingsArea TextBlock.settings-h2">
     <Setter Property="FontSize" Value="18" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
-  <Style Selector="TextBlock.settings-lead">
+  <Style Selector="#SettingsArea TextBlock.settings-lead">
     <Setter Property="FontSize" Value="14" />
     <Setter Property="TextWrapping" Value="Wrap" />
   </Style>
   <!-- Caps kickers over each part of a group, with a 1 px rule under them. -->
-  <Style Selector="Border.settings-kicker">
+  <Style Selector="#SettingsArea Border.settings-kicker">
     <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
     <Setter Property="BorderThickness" Value="0,0,0,1" />
     <Setter Property="Padding" Value="0,0,0,6" />
     <Setter Property="Margin" Value="0,8,0,0" />
   </Style>
-  <Style Selector="Border.settings-kicker TextBlock">
+  <Style Selector="#SettingsArea Border.settings-kicker TextBlock">
     <Setter Property="FontSize" Value="11" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="LetterSpacing" Value="1.2" />
     <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
   </Style>
   <!-- An explanation sits one indent (the checkbox's box and gap) under its checkbox. -->
-  <Style Selector="TextBlock.under-check">
+  <Style Selector="#SettingsArea TextBlock.under-check">
     <Setter Property="Margin" Value="32,0,0,0" />
   </Style>
   <!-- Theme: a square segmented control. -->
   <!-- A small label over a control that isn't a checkbox (Size in Accessibility). -->
-  <Style Selector="TextBlock.settings-field-label">
+  <Style Selector="#SettingsArea TextBlock.settings-field-label">
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
-  <Style Selector="Border.segmented">
+  <Style Selector="#ExplorePage Border.segmented, #SettingsArea Border.segmented">
     <Setter Property="BorderBrush" Value="{DynamicResource EdgeStrong}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="4" />
@@ -2324,7 +2325,7 @@
   <Style Selector="Button.genre-chip.selected">
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
-  <Style Selector="Button.genre-chip.empty /template/ ContentPresenter#PART_ContentPresenter, Button.genre-chip.empty.selected /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="#ExplorePage Button.genre-chip.empty /template/ ContentPresenter#PART_ContentPresenter, #ExplorePage Button.genre-chip.empty.selected /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
   </Style>
   <Style Selector="Button.genre-chip.more">
@@ -2341,78 +2342,78 @@
     <Setter Property="Margin" Value="0,0,12,12" />
   </Style>
   <!-- Library genre row: under the heading, the count in text2 after the name. -->
-  <Style Selector="StackPanel.library-genres">
+  <Style Selector="#LibraryScroll StackPanel.library-genres">
     <Setter Property="Spacing" Value="4" />
     <Setter Property="Margin" Value="0,0,0,16" />
   </Style>
-  <Style Selector="Grid.library-genres-off">
+  <Style Selector="#LibraryScroll Grid.library-genres-off">
     <Setter Property="Margin" Value="0,0,0,16" />
   </Style>
   <Style Selector="Button.genre-chip.selected TextBlock.muted">
     <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
   </Style>
   <!-- Loading: placeholder cards; the blocks use the shared skeleton fill (which holds still with reduced motion). -->
-  <Style Selector="Border.skeleton-line">
+  <Style Selector="#ExplorePage Border.skeleton-line">
     <Setter Property="Height" Value="12" />
     <Setter Property="HorizontalAlignment" Value="Left" />
   </Style>
-  <Style Selector="Button.settings-back">
+  <Style Selector="#SettingsArea Button.settings-back">
     <Setter Property="Padding" Value="8,4,10,4" />
     <Setter Property="HorizontalAlignment" Value="Left" />
   </Style>
 
   <!-- Below 720 px: the list fills the width, rows get a chevron and a rule, no selection mark. -->
-  <Style Selector="Window.narrow Border.settings-list">
+  <Style Selector="Window.narrow #SettingsArea Border.settings-list">
     <Setter Property="DockPanel.Dock" Value="Top" />
     <Setter Property="Width" Value="NaN" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Padding" Value="16,4,16,16" />
   </Style>
-  <Style Selector="Window.narrow Border.settings-list > StackPanel">
+  <Style Selector="Window.narrow #SettingsArea Border.settings-list > StackPanel">
     <Setter Property="Width" Value="NaN" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
   </Style>
-  <Style Selector="Window.narrow TextBlock.settings-count">
+  <Style Selector="Window.narrow #SettingsArea TextBlock.settings-count">
     <Setter Property="Margin" Value="16,0,16,8" />
   </Style>
   <!-- Below 720 px the group scrolls under the pinned header: a 1 px rule once it has moved, so rows don't look clipped. -->
-  <Style Selector="Border.settings-head">
+  <Style Selector="#SettingsArea Border.settings-head">
     <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
   </Style>
-  <Style Selector="Window.narrow Border.settings-head.scrolled">
+  <Style Selector="Window.narrow #SettingsArea Border.settings-head.scrolled">
     <Setter Property="BorderThickness" Value="0,0,0,1" />
   </Style>
-  <Style Selector="Window.narrow Button.settings-row">
+  <Style Selector="Window.narrow #SettingsArea Button.settings-row">
     <Setter Property="Padding" Value="0,12" />
     <Setter Property="BorderThickness" Value="0,0,0,1" />
     <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
   </Style>
-  <Style Selector="Window.narrow Button.settings-row.selected /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="Window.narrow #SettingsArea Button.settings-row.selected /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
   </Style>
-  <Style Selector="Window.narrow Button.settings-row.selected TextBlock.settings-row-name">
+  <Style Selector="Window.narrow #SettingsArea Button.settings-row.selected TextBlock.settings-row-name">
     <Setter Property="FontWeight" Value="Normal" />
   </Style>
-  <Style Selector="Window.narrow Button.settings-row TextBlock.settings-row-name">
+  <Style Selector="Window.narrow #SettingsArea Button.settings-row TextBlock.settings-row-name">
     <Setter Property="FontSize" Value="16" />
   </Style>
-  <Style Selector="Window.narrow Button.settings-row TextBlock.settings-row-summary">
+  <Style Selector="Window.narrow #SettingsArea Button.settings-row TextBlock.settings-row-summary">
     <Setter Property="FontSize" Value="14" />
   </Style>
-  <Style Selector="Window.narrow Path.settings-chevron">
+  <Style Selector="Window.narrow #SettingsArea Path.settings-chevron">
     <Setter Property="IsVisible" Value="True" />
   </Style>
-  <Style Selector="Window.narrow ScrollViewer.settings-pane">
+  <Style Selector="Window.narrow #SettingsArea ScrollViewer.settings-pane">
     <Setter Property="Padding" Value="{StaticResource NarrowPagePadding}" />
   </Style>
   <!-- A switch the build fixes on (preview: test art server): looks greyed, stays focusable. -->
-  <Style Selector="CheckBox.fixed">
+  <Style Selector="#SettingsArea CheckBox.fixed">
     <Setter Property="Opacity" Value="0.55" />
   </Style>
 
   <!-- Store sign-in tip: Raised, square corners, a 3px accent rule on the left; no accent fill. -->
-  <Style Selector="Border.signin-tip">
+  <Style Selector="#LibraryScroll Border.signin-tip">
     <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
     <Setter Property="BorderThickness" Value="3,0,0,0" />
@@ -2420,37 +2421,37 @@
     <Setter Property="Padding" Value="16,14" />
     <Setter Property="Margin" Value="0,0,0,24" />
   </Style>
-  <Style Selector="StackPanel.signin-tip-text">
+  <Style Selector="#LibraryScroll StackPanel.signin-tip-text">
     <Setter Property="Grid.Column" Value="1" />
     <Setter Property="Margin" Value="16,0" />
   </Style>
-  <Style Selector="StackPanel.signin-tip-buttons">
+  <Style Selector="#LibraryScroll StackPanel.signin-tip-buttons">
     <Setter Property="Grid.Column" Value="2" />
   </Style>
-  <Style Selector="Border.store-mark">
+  <Style Selector="#LibraryScroll Border.store-mark">
     <Setter Property="Background" Value="{DynamicResource ChipOn}" />
     <Setter Property="CornerRadius" Value="2" />
     <Setter Property="Padding" Value="6,4" />
   </Style>
-  <Style Selector="Border.store-mark TextBlock">
+  <Style Selector="#LibraryScroll Border.store-mark TextBlock">
     <Setter Property="FontSize" Value="10" />
     <Setter Property="FontWeight" Value="Bold" />
   </Style>
-  <Style Selector="Path.close-mark">
+  <Style Selector="#LibraryScroll Path.close-mark">
     <Setter Property="Width" Value="14" />
     <Setter Property="Height" Value="14" />
     <Setter Property="StrokeThickness" Value="1.5" />
   </Style>
   <!-- Narrowest window: no store marks, and the buttons wrap under the text. -->
-  <Style Selector="Window.compact ItemsControl.signin-badges">
+  <Style Selector="Window.compact #LibraryScroll ItemsControl.signin-badges">
     <Setter Property="IsVisible" Value="False" />
   </Style>
-  <Style Selector="Window.compact StackPanel.signin-tip-text">
+  <Style Selector="Window.compact #LibraryScroll StackPanel.signin-tip-text">
     <Setter Property="Grid.Column" Value="0" />
     <Setter Property="Grid.ColumnSpan" Value="3" />
     <Setter Property="Margin" Value="0" />
   </Style>
-  <Style Selector="Window.compact StackPanel.signin-tip-buttons">
+  <Style Selector="Window.compact #LibraryScroll StackPanel.signin-tip-buttons">
     <Setter Property="Grid.Column" Value="0" />
     <Setter Property="Grid.ColumnSpan" Value="3" />
     <Setter Property="Grid.Row" Value="1" />
@@ -2458,20 +2459,20 @@
     <Setter Property="HorizontalAlignment" Value="Left" />
   </Style>
   <!-- Not installed: one text2 line between rules. -->
-  <Style Selector="Border.signin-line">
+  <Style Selector="#LibraryScroll Border.signin-line">
     <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
     <Setter Property="BorderThickness" Value="0,1" />
     <Setter Property="Padding" Value="0,10" />
     <Setter Property="Margin" Value="0,0,0,16" />
   </Style>
-  <Style Selector="Button.signin-link">
+  <Style Selector="#GamePage Button.signin-link, #LibraryScroll Button.signin-link">
     <Setter Property="Margin" Value="16,0,0,0" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <Style Selector="StackPanel.playtime-signin">
+  <Style Selector="#GamePage StackPanel.playtime-signin">
     <Setter Property="Margin" Value="0,0,0,16" />
   </Style>
-  <Style Selector="StackPanel.playtime-signin Button.signin-link">
+  <Style Selector="#GamePage StackPanel.playtime-signin Button.signin-link">
     <Setter Property="Margin" Value="0" />
   </Style>
   <!-- TV: the tip as a focusable card under the shelf; the ring is the usual focus ring. -->
@@ -2488,10 +2489,10 @@
       </FocusAdornerTemplate>
     </Setter>
   </Style>
-  <Style Selector="TextBlock.tv-tip-title">
+  <Style Selector="#LibraryScroll TextBlock.tv-tip-title">
     <Setter Property="FontSize" Value="26" />
   </Style>
-  <Style Selector="TextBlock.tv-tip-text">
+  <Style Selector="#LibraryScroll TextBlock.tv-tip-text">
     <Setter Property="FontSize" Value="20" />
   </Style>
 
@@ -2527,55 +2528,55 @@
   </Style>
 
   <!-- High contrast: text over game art is full white, and the glass buttons on the hero get a solid backing and edge. -->
-  <Style Selector="Window.high-contrast TextBlock.shelf-caption-meta, Window.high-contrast TextBlock.page-hero-sub, Window.high-contrast TextBlock.page-hero-title">
+  <Style Selector="Window.high-contrast #LibraryScroll TextBlock.shelf-caption-meta, Window.high-contrast #GamePage TextBlock.page-hero-sub, Window.high-contrast #GamePage TextBlock.page-hero-title">
     <Setter Property="Foreground" Value="#FFFFFF" />
   </Style>
-  <Style Selector="Window.high-contrast TextBlock.shelf-kicker">
+  <Style Selector="Window.high-contrast #LibraryScroll TextBlock.shelf-kicker">
     <Setter Property="Foreground" Value="#FFB066" />
   </Style>
-  <Style Selector="Window.high-contrast TextBlock.page-kicker">
+  <Style Selector="Window.high-contrast #GamePage TextBlock.page-kicker">
     <Setter Property="Foreground" Value="#FFFFFF" />
   </Style>
-  <Style Selector="Window.high-contrast Button.glass, Window.high-contrast Button.hero-back">
+  <Style Selector="Window.high-contrast #GamePage Button.glass, Window.high-contrast #GamePage Button.hero-back">
     <Setter Property="Background" Value="#E6000000" />
     <Setter Property="BorderBrush" Value="#FFFFFF" />
   </Style>
-  <Style Selector="Window.high-contrast Border.store-mark">
+  <Style Selector="Window.high-contrast #LibraryScroll Border.store-mark">
     <Setter Property="BorderBrush" Value="{DynamicResource TextPrimary}" />
     <Setter Property="BorderThickness" Value="1" />
   </Style>
-  <Style Selector="Window.high-contrast Border.shelf-ledge">
+  <Style Selector="Window.high-contrast #LibraryScroll Border.shelf-ledge">
     <Setter Property="Background" Value="#FFFFFF" />
   </Style>
 
   <!-- VR (Steam's own flags): a small dark tag on covers, an outlined chip on the game page, square corners. -->
-  <Style Selector="StackPanel.tile-tags">
+  <Style Selector="#LibraryScroll StackPanel.tile-tags">
     <Setter Property="Orientation" Value="Horizontal" />
     <Setter Property="Spacing" Value="4" />
     <Setter Property="Margin" Value="8" />
     <Setter Property="HorizontalAlignment" Value="Right" />
     <Setter Property="VerticalAlignment" Value="Top" />
   </Style>
-  <Style Selector="StackPanel.tile-tags > Border.fav">
+  <Style Selector="#LibraryScroll StackPanel.tile-tags > Border.fav">
     <Setter Property="Margin" Value="0" />
   </Style>
-  <Style Selector="Border.vr-tag">
+  <Style Selector="#LibraryScroll Border.vr-tag">
     <Setter Property="Background" Value="#D1111213" />
     <Setter Property="CornerRadius" Value="2" />
     <Setter Property="Padding" Value="5,2" />
     <Setter Property="VerticalAlignment" Value="Top" />
   </Style>
-  <Style Selector="Border.vr-tag.shelf-marker-right">
+  <Style Selector="#LibraryScroll Border.vr-tag.shelf-marker-right">
     <Setter Property="Margin" Value="8" />
   </Style>
-  <Style Selector="Border.vr-tag TextBlock">
+  <Style Selector="#LibraryScroll Border.vr-tag TextBlock">
     <Setter Property="Foreground" Value="#EDEDEC" />
     <Setter Property="FontSize" Value="{StaticResource CaptionFontSize}" />
     <Setter Property="FontWeight" Value="Bold" />
     <Setter Property="LetterSpacing" Value="0.4" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <Style Selector="Path.vr-mark">
+  <Style Selector="#GamePage Path.vr-mark, #LibraryScroll Path.vr-mark">
     <Setter Property="Stroke" Value="#EDEDEC" />
     <Setter Property="StrokeThickness" Value="1.4" />
     <Setter Property="StrokeJoin" Value="Round" />
@@ -2584,76 +2585,76 @@
     <Setter Property="Stretch" Value="Uniform" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <Style Selector="Path.vr-mark.big">
+  <Style Selector="#GamePage Path.vr-mark.big">
     <Setter Property="Width" Value="20" />
     <Setter Property="Height" Value="20" />
   </Style>
-  <Style Selector="Border.vr-chip">
+  <Style Selector="#GamePage Border.vr-chip">
     <Setter Property="BorderBrush" Value="#6B6E73" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="2" />
     <Setter Property="Padding" Value="6,1" />
     <Setter Property="Margin" Value="0,-6,0,18" />
   </Style>
-  <Style Selector="Border.vr-chip TextBlock">
+  <Style Selector="#GamePage Border.vr-chip TextBlock">
     <Setter Property="Foreground" Value="#EDEDEC" />
     <Setter Property="FontSize" Value="12" />
     <Setter Property="FontWeight" Value="Bold" />
     <Setter Property="LetterSpacing" Value="0.5" />
   </Style>
   <!-- Play in VR: a glass button as tall as Play, with its label and "Starts SteamVR" under it. -->
-  <Style Selector="Button.glass.page-vr">
+  <Style Selector="#GamePage Button.glass.page-vr">
     <Setter Property="Width" Value="NaN" />
     <Setter Property="Padding" Value="16,0,20,0" />
   </Style>
-  <Style Selector="Panel.page-vr-slot > Button">
+  <Style Selector="#GamePage Panel.page-vr-slot > Button">
     <Setter Property="Margin" Value="0,0,10,0" />
   </Style>
   <!-- Narrow windows: Play, favourite and More stay on one row; Play in VR takes the row under them. -->
-  <Style Selector="Window.narrow Panel.page-vr-slot">
+  <Style Selector="Window.narrow #GamePage Panel.page-vr-slot">
     <Setter Property="IsVisible" Value="False" />
   </Style>
-  <Style Selector="Window:not(.narrow) Panel.page-vr-row-slot">
+  <Style Selector="Window:not(.narrow) #GamePage Panel.page-vr-row-slot">
     <Setter Property="IsVisible" Value="False" />
   </Style>
-  <Style Selector="Button.glass.page-vr.page-vr-row">
+  <Style Selector="#GamePage Button.glass.page-vr.page-vr-row">
     <Setter Property="HorizontalAlignment" Value="Left" />
     <Setter Property="Margin" Value="0,10,0,0" />
   </Style>
-  <Style Selector="Button.page-vr TextBlock.play-label">
+  <Style Selector="#GamePage Button.page-vr TextBlock.play-label">
     <Setter Property="FontSize" Value="15" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
-  <Style Selector="Button.page-vr TextBlock.play-hint">
+  <Style Selector="#GamePage Button.page-vr TextBlock.play-hint">
     <Setter Property="FontSize" Value="11" />
     <Setter Property="Foreground" Value="#A3A6AB" />
   </Style>
-  <Style Selector="Grid.vr-header">
+  <Style Selector="#LibraryScroll Grid.vr-header">
     <Setter Property="Margin" Value="0,0,0,16" />
   </Style>
-  <Style Selector="Grid.vr-header > TextBlock">
+  <Style Selector="#LibraryScroll Grid.vr-header > TextBlock">
     <Setter Property="Margin" Value="0,0,16,0" />
   </Style>
-  <Style Selector="Grid.vr-header > Button.start-steamvr">
+  <Style Selector="#LibraryScroll Grid.vr-header > Button.start-steamvr">
     <Setter Property="Grid.Column" Value="1" />
   </Style>
-  <Style Selector="Button.start-steamvr Path.vr-mark">
+  <Style Selector="#GamePage Button.start-steamvr Path.vr-mark, #LibraryScroll Button.start-steamvr Path.vr-mark">
     <Setter Property="Stroke" Value="{Binding $parent[Button].Foreground}" />
     <Setter Property="Width" Value="16" />
     <Setter Property="Height" Value="16" />
   </Style>
-  <Style Selector="Window.tv Border.vr-tag TextBlock">
+  <Style Selector="Window.tv #LibraryScroll Border.vr-tag TextBlock">
     <Setter Property="FontSize" Value="16" />
   </Style>
-  <Style Selector="Window.tv Path.vr-mark">
+  <Style Selector="Window.tv #GamePage Path.vr-mark, Window.tv #LibraryScroll Path.vr-mark">
     <Setter Property="Width" Value="17" />
     <Setter Property="Height" Value="17" />
     <Setter Property="Margin" Value="0,0,2,0" />
   </Style>
-  <Style Selector="Window.tv Border.vr-tag">
+  <Style Selector="Window.tv #LibraryScroll Border.vr-tag">
     <Setter Property="Padding" Value="7,3" />
   </Style>
-  <Style Selector="Window.tv Grid.vr-header > TextBlock">
+  <Style Selector="Window.tv #LibraryScroll Grid.vr-header > TextBlock">
     <Setter Property="FontSize" Value="18" />
   </Style>
   <!-- TV focus targets: Start SteamVR at least 56 px tall with a 24 px icon. -->
@@ -2662,24 +2663,24 @@
     <Setter Property="Padding" Value="20,8" />
     <Setter Property="FontSize" Value="22" />
   </Style>
-  <Style Selector="Window.tv Button.start-steamvr Path.vr-mark">
+  <Style Selector="Window.tv #GamePage Button.start-steamvr Path.vr-mark, Window.tv #LibraryScroll Button.start-steamvr Path.vr-mark">
     <Setter Property="Width" Value="24" />
     <Setter Property="Height" Value="24" />
   </Style>
   <!-- Narrow: Start SteamVR on its own line under the description, left-aligned. -->
-  <Style Selector="Window.narrow Grid.vr-header > Button.start-steamvr">
+  <Style Selector="Window.narrow #LibraryScroll Grid.vr-header > Button.start-steamvr">
     <Setter Property="Grid.Row" Value="1" />
     <Setter Property="Grid.Column" Value="0" />
     <Setter Property="HorizontalAlignment" Value="Left" />
     <Setter Property="Margin" Value="0,10,0,0" />
   </Style>
-  <Style Selector="Window.narrow Grid.vr-header > TextBlock">
+  <Style Selector="Window.narrow #LibraryScroll Grid.vr-header > TextBlock">
     <Setter Property="Grid.ColumnSpan" Value="2" />
     <Setter Property="Margin" Value="0" />
   </Style>
 
   <!-- TV Home: Apps (Steam Big Picture, SteamVR), cards like Recently added's with an icon square. -->
-  <Style Selector="StackPanel.apps-strip">
+  <Style Selector="#LibraryScroll StackPanel.apps-strip">
     <Setter Property="Spacing" Value="20" />
     <Setter Property="HorizontalAlignment" Value="Left" />
     <Setter Property="Margin" Value="0,8,0,24" />
@@ -2687,20 +2688,20 @@
   <Style Selector="Button.app-card">
     <Setter Property="Width" Value="420" />
   </Style>
-  <Style Selector="Button.app-card:pointerover Border.recent-card-body">
+  <Style Selector="#LibraryScroll Button.app-card:pointerover Border.recent-card-body">
     <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
   </Style>
   <Style Selector="Window.tv Button.app-card:focus-visible">
     <Setter Property="RenderTransform" Value="none" />
   </Style>
-  <Style Selector="Border.app-icon">
+  <Style Selector="#LibraryScroll Border.app-icon">
     <Setter Property="Width" Value="68" />
     <Setter Property="Height" Value="68" />
     <Setter Property="CornerRadius" Value="2" />
     <Setter Property="Background" Value="{DynamicResource SurfaceRaised}" />
     <Setter Property="Margin" Value="0,0,16,0" />
   </Style>
-  <Style Selector="Path.app-mark">
+  <Style Selector="#LibraryScroll Path.app-mark">
     <Setter Property="Stroke" Value="{DynamicResource TextPrimary}" />
     <Setter Property="StrokeThickness" Value="1.4" />
     <Setter Property="StrokeJoin" Value="Round" />
@@ -2803,7 +2804,7 @@
     <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
   </Style>
   <!-- The Preview tag beside a store's name: a genre-style tag without the bottom margin, so it centres on the name. -->
-  <Style Selector="Border.tag.signin-preview">
+  <Style Selector="#SettingsArea Border.tag.signin-preview">
     <Setter Property="Margin" Value="0" />
   </Style>
 </Styles>

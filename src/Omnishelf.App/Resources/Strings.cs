@@ -2332,4 +2332,73 @@ public static class Strings
 
     /// <summary>During a game Omnishelf started, hold View + Menu for 1.5 seconds. Omnishelf comes back with the game still running; A or B goes back to it.</summary>
     public static string HoldViewMenuForASecondAndAHalf => Get(nameof(HoldViewMenuForASecondAndAHalf));
+
+    /// <summary>On sale</summary>
+    public static string ExploreOnSale => Get(nameof(ExploreOnSale));
+
+    /// <summary>ON SALE NOW</summary>
+    public static string OnSaleNowCaps => Get(nameof(OnSaleNowCaps));
+
+    /// <summary>Games picked for you that are discounted right now, best match first. Prices come from IsThereAnyDeal, for your region.</summary>
+    public static string PickedForYouOnSale => Get(nameof(PickedForYouOnSale));
+
+    /// <summary>To check prices, only the suggested games' IGDB IDs and your Windows region are sent; play time never leaves your PC.</summary>
+    public static string SalePrivacyNote => Get(nameof(SalePrivacyNote));
+
+    /// <summary>Nothing to check yet. Once For you has suggestions, the ones on sale show here.</summary>
+    public static string SaleNeedsSuggestions => Get(nameof(SaleNeedsSuggestions));
+
+    /// <summary>None of your suggested games are on sale right now. Prices are checked again every hour.</summary>
+    public static string NoneOnSaleRightNow => Get(nameof(NoneOnSaleRightNow));
+
+    /// <summary>No {0} games on sale right now.</summary>
+    public static string NoXGamesOnSaleRightNow => Get(nameof(NoXGamesOnSaleRightNow));
+
+    /// <summary>Sale prices aren't available from Omnishelf's art server yet.</summary>
+    public static string SalePricesNotAvailable => Get(nameof(SalePricesNotAvailable));
+
+    /// <summary>Couldn't get sale prices from Omnishelf's art server. It tries again next time you open On sale.</summary>
+    public static string CouldntGetSalePrices => Get(nameof(CouldntGetSalePrices));
+
+    /// <summary>Turn on art downloads in Settings to see sale prices. They come through the same server as covers.</summary>
+    public static string TurnOnArtDownloadsForSales => Get(nameof(TurnOnArtDownloadsForSales));
+
+    /// <summary>−{0}%</summary>
+    public static string SaleCutX => Get(nameof(SaleCutX));
+
+    /// <summary>{0} at {1}</summary>
+    public static string SalePriceAtX => Get(nameof(SalePriceAtX));
+
+    /// <summary>was {0}</summary>
+    public static string WasX => Get(nameof(WasX));
+
+    /// <summary>Ends {0}</summary>
+    public static string EndsX => Get(nameof(EndsX));
+
+    /// <summary>Ends today</summary>
+    public static string EndsToday => Get(nameof(EndsToday));
+
+    /// <summary>Lowest price ever</summary>
+    public static string LowestPriceEver => Get(nameof(LowestPriceEver));
+
+    /// <summary>View deal</summary>
+    public static string ViewDeal => Get(nameof(ViewDeal));
+
+    /// <summary>View the {0} deal at {1} (opens browser)</summary>
+    public static string ViewDealForXAtX => Get(nameof(ViewDealForXAtX));
+
+    /// <summary>{0}% off</summary>
+    public static string XPercentOff => Get(nameof(XPercentOff));
+
+    /// <summary>lowest price ever</summary>
+    public static string LowestPriceEverSpoken => Get(nameof(LowestPriceEverSpoken));
+
+    /// <summary>ends {0}</summary>
+    public static string EndsXSpoken => Get(nameof(EndsXSpoken));
+
+    /// <summary>ends today</summary>
+    public static string EndsTodaySpoken => Get(nameof(EndsTodaySpoken));
+
+    /// <summary>Open Omnishelf on the desktop to buy</summary>
+    public static string OpenOnTheDesktopToBuy => Get(nameof(OpenOnTheDesktopToBuy));
 }
