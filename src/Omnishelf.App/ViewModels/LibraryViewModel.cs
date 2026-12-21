@@ -1271,6 +1271,14 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
             return;
         }
 
+        if (ImagesReleased && bitmap is not null)
+        {
+            // Let go while it loaded (the window went out of sight again): not kept; it loads again when the window
+            // is back. The GC frees it.
+            coversLoading.Remove(tile.Key);
+            return;
+        }
+
         coverBitmaps[tile.Key] = bitmap;
         coversLoading.Remove(tile.Key);
         foreach (var t in Continue.Concat(visibleTiles).Concat(HiddenGames).Where(t => t.Key == tile.Key))

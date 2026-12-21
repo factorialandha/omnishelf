@@ -106,7 +106,7 @@ public sealed partial class LibraryViewModel
         exploreRun?.Dispose();
         var run = exploreRun = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         var ct = run.Token;
-        if (!IsForYouView)
+        if (IsListView)
         {
             _ = LoadDiscoverAsync();
         }
@@ -277,6 +277,7 @@ public sealed partial class LibraryViewModel
 
         tasteGenres = [.. result.TasteGenres];
         UpdateExploreCards();
+        RefreshSalesIfShown();
         _ = LoadSuggestionCoversAsync([.. Suggestions]);
         _ = LoadCoversAsync([.. BacklogPicks.Select(b => b.Tile)]);
     }
@@ -317,6 +318,12 @@ public sealed partial class LibraryViewModel
                 var bitmap = await Task.Run(
                     async () => await cache.GetImageAsync(IgdbImage.Cover, id, fetch, download).ConfigureAwait(false) is { } file ? DecodeCover(file) : null,
                     token).ConfigureAwait(true);
+                if (ImagesReleased && bitmap is not null)
+                {
+                    // The window went out of sight while it loaded: it loads again when the window is back.
+                    continue;
+                }
+
                 suggestionCovers[s.IgdbId] = bitmap;
                 s.Cover = bitmap;
             }
