@@ -247,6 +247,86 @@ public sealed class OwnedGamesTests
         Assert.Throws<Omnishelf.Formats.FormatException>(() => SteamAppInfo.Read(AppInfoV29Nested(400, depth: 40), wanted));
     }
 
+    // Steam's own shard numbers for these IDs, read from a real cache.
+    [Theory]
+    [InlineData(5u, 205)]
+    [InlineData(7u, 196)]
+    [InlineData(10u, 144)]
+    [InlineData(815370u, 0xab)]
+    public void AppInfo_shard_of_an_app(uint appId, int shard) => Assert.Equal(shard, SteamAppInfo.ShardOf(appId));
+
+    [Fact]
+    public async Task Steam_reads_the_sharded_app_info_cache_beside_an_empty_old_file()
+    {
+        var m = SteamMachine();
+        m.File(AppInfoPath, []);
+        m.File(PackageInfoPath, PackageInfo(28, (5000, [815370, 1001])));
+        AddShards(m, (570, "Dota 2", "Game"), (400, "Portal", "Game"), (815370, "Green Hell", "Game"), (1001, "Some DLC", "DLC"));
+        var r = await Run(new SteamSource(), m);
+
+        Assert.Null(r.OwnedError);
+        Assert.Equal(["Dota 2", "Green Hell", "Portal", "Portal 2"], r.Games.Select(g => g.Title));
+        Assert.False(r.Games.Single(g => g.ExternalId == "815370").IsInstalled);
+        Assert.Empty(r.DeniedLog);
+    }
+
+    [Fact]
+    public async Task A_broken_shard_costs_only_its_own_games()
+    {
+        var m = SteamMachine();
+        m.File(AppInfoPath, []);
+        AddShards(m, (400, "Portal", "Game"), (730, "Counter-Strike 2", "game"));
+        m.File(ShardPath(400), [0x2A, 0x44, 0x56, 0x07, 1]);
+        var r = await Run(new SteamSource(), m);
+
+        Assert.Null(r.OwnedError);
+        Assert.Equal(["Counter-Strike 2", "Dota 2", "Portal 2"], r.Games.Select(g => g.Title));
+        Assert.EndsWith("; 1 app info files unreadable", r.OwnedNote, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task When_every_shard_is_broken_the_owned_read_says_so()
+    {
+        var m = SteamMachine();
+        m.File(AppInfoPath, []);
+        m.File(ShardPath(400), [1, 2, 3, 4, 5]);
+        var r = await Run(new SteamSource(), m);
+
+        Assert.Equal(["Dota 2", "Portal 2"], r.Games.Select(g => g.Title));
+        Assert.Equal(nameof(Omnishelf.Formats.FormatException), r.OwnedError);
+    }
+
+    [Fact]
+    public void AppInfo_shard_rejects_truncated_and_garbage_input()
+    {
+        var good = AppInfoShard((400, "Portal", "Game"), (620, "Portal 2", "Game"));
+        var wanted = new HashSet<uint> { 400 };
+        Assert.Equal("Portal", Assert.Single(SteamAppInfo.ReadShard(good, wanted)).Value.Name);
+        for (var cut = 0; cut < good.Length; cut++)
+        {
+            Assert.Throws<Omnishelf.Formats.FormatException>(() => SteamAppInfo.ReadShard(good.AsSpan(0, cut), wanted));
+        }
+
+        var random = new Random(7);
+        for (var i = 0; i < 5000; i++)
+        {
+            var junk = (byte[])good.Clone();
+            for (var n = 0; n < 3; n++)
+            {
+                junk[random.Next(4, junk.Length)] = (byte)random.Next(256);
+            }
+
+            try
+            {
+                SteamAppInfo.ReadShard(junk, wanted);
+            }
+            catch (Omnishelf.Formats.FormatException)
+            {
+                // Expected: anything else (index, overflow, stack) would fail the test.
+            }
+        }
+    }
+
     // ---- Epic -----------------------------------------------------------------------------------
 
     private static string EpicCatalog() => Convert.ToBase64String(Encoding.UTF8.GetBytes("""
@@ -623,6 +703,65 @@ public sealed class OwnedGamesTests
     }
 
     private static byte[] AppInfoV29(params (uint Id, string Name, string Type)[] apps) => AppInfo(29, apps, nestedDepth: 0);
+
+    internal static string ShardPath(uint appId) =>
+        Fixtures.SteamRoot + $@"\appcache\appinfo\appinfo_{SteamAppInfo.ShardOf(appId):x2}.vdf";
+
+    /// <summary>The sharded cache: each app in the file its ID belongs in.</summary>
+    private static void AddShards(FakeRawHost m, params (uint Id, string Name, string Type)[] apps) => AddShards(m, null, apps);
+
+    internal static void AddShards(FakeRawHost m, Dictionary<uint, string>? vr, params (uint Id, string Name, string Type)[] apps)
+    {
+        foreach (var shard in apps.GroupBy(a => ShardPath(a.Id)))
+        {
+            m.File(shard.Key, AppInfoShard(vr, [.. shard]));
+        }
+    }
+
+    private static byte[] AppInfoShard(params (uint Id, string Name, string Type)[] apps) => AppInfoShard(null, apps);
+
+    /// <summary>One appinfo_xx.vdf: the version 29 entries, laid out as header, index, string table and data.</summary>
+    private static byte[] AppInfoShard(Dictionary<uint, string>? vr, (uint Id, string Name, string Type)[] apps)
+    {
+        const int summary = 64;
+        var v29 = AppInfo(29, apps, nestedDepth: 0, vr);
+        var table = (int)BinaryPrimitives.ReadInt64LittleEndian(v29.AsSpan(8));
+        var strings = v29.AsSpan(table + 4);
+        var index = new MemoryStream();
+        var data = new MemoryStream();
+        static void U32(Stream s, uint v)
+        {
+            Span<byte> b = stackalloc byte[4];
+            BinaryPrimitives.WriteUInt32LittleEndian(b, v);
+            s.Write(b);
+        }
+
+        var at = 16;
+        foreach (var (id, _, _) in apps)
+        {
+            var kv = v29.AsSpan(at + 8 + 60, BinaryPrimitives.ReadInt32LittleEndian(v29.AsSpan(at + 4)) - 60);
+            at += 8 + 60 + kv.Length;
+            U32(index, id);
+            U32(index, (uint)data.Length);
+            U32(index, (uint)(20 + kv.Length));
+            U32(index, summary);
+            index.Write(new byte[summary]);
+            data.Write(new byte[20]);
+            data.Write(kv);
+        }
+
+        var file = new MemoryStream();
+        foreach (var v in new[] { 0x0756442Au, 1u, (uint)SteamAppInfo.ShardOf(apps[0].Id), 256u, (uint)apps.Length, (uint)index.Length,
+            BinaryPrimitives.ReadUInt32LittleEndian(v29.AsSpan(table)), (uint)strings.Length, (uint)data.Length, 0u, 0u })
+        {
+            U32(file, v);
+        }
+
+        file.Write(index.ToArray());
+        file.Write(strings);
+        file.Write(data.ToArray());
+        return file.ToArray();
+    }
 
     private static byte[] AppInfoV28(params (uint Id, string Name, string Type)[] apps) => AppInfo(28, apps, nestedDepth: 0);
 

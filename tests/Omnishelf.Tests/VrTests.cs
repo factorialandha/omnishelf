@@ -83,6 +83,29 @@ public sealed class VrTests
     }
 
     [Fact]
+    public async Task Vr_flags_come_from_the_sharded_cache_and_are_reused_until_a_shard_changes()
+    {
+        var m = Fixtures.FullMachine();
+        m.File(AppInfoPath, []);
+        OwnedGamesTests.AddShards(m, new() { [570] = "onlyvr" }, (570, "Dota 2", "Game"), (620, "Portal 2", "Game"));
+        var source = new SteamSource();
+        var runner = new DetectionRunner(m, includeOwned: false);
+        int Reads() => m.FilesRead.Count(f => f.Contains(@"\appinfo_", StringComparison.OrdinalIgnoreCase));
+        var ct = TestContext.Current.CancellationToken;
+
+        await runner.RunAsync(source, ct);
+        var reads = Reads();
+        var second = await runner.RunAsync(source, ct);
+        Assert.Equal(reads, Reads());
+        Assert.Equal(VrSupport.Only, second.Games.Single(g => g.ExternalId == "570").Vr);
+        Assert.Empty(second.DeniedLog);
+
+        OwnedGamesTests.AddShards(m, new() { [620] = "openvr" }, (620, "Portal 2", "Game"));
+        var third = await runner.RunAsync(source, ct);
+        Assert.Equal(VrSupport.Optional, third.Games.Single(g => g.ExternalId == "620").Vr);
+    }
+
+    [Fact]
     public async Task No_app_info_means_no_vr_and_the_games_still_list()
     {
         var source = new SteamSource();
