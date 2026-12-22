@@ -37,7 +37,10 @@ public abstract class SourceBase : ISource
 
     public virtual LaunchPlan? PlanOpenInLauncher(DetectedGame game, SourceProbe probe) => null;
 
-    /// <summary>Runs a per-item parse and skips the item if its file is malformed, too large or denied.</summary>
+    /// <summary>
+    /// Runs a per-item parse and skips the item if its file is malformed, too large or denied, by our read policy
+    /// (<see cref="ReadDeniedException"/>) or by Windows.
+    /// </summary>
     protected static T? TryRead<T>(Func<T?> read)
         where T : class
     {
@@ -45,7 +48,7 @@ public abstract class SourceBase : ISource
         {
             return read();
         }
-        catch (Exception ex) when (ex is Omnishelf.Formats.FormatException or IOException or ReadDeniedException or FileTooLargeException)
+        catch (Exception ex) when (ex is Omnishelf.Formats.FormatException or IOException or UnauthorizedAccessException or FileTooLargeException)
         {
             return null;
         }

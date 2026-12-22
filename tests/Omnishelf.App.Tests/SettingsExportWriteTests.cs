@@ -54,7 +54,7 @@ public sealed class SettingsExportWriteTests : IDisposable
             }
         };
 
-        await vm.ExportSettingsAsync(new FailingFlush(), [1, 2, 3]);
+        await vm.ExportSettingsAsync(() => Task.FromResult<Stream>(new FailingFlush()), [1, 2, 3]);
 
         Assert.DoesNotContain(Strings.SettingsExported, notes);
         Assert.Equal(Strings.CouldntWriteTheFileTryAnotherFolder, vm.BackupNote);
