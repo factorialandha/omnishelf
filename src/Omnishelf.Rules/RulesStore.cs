@@ -38,7 +38,7 @@ public enum RulesAcceptResult
 /// file, flushed, then moved over the old one. That move is the commit: an interruption before it leaves the old
 /// generation whole, after it the new one. <c>accepted-version</c> is also written after each commit as a second floor,
 /// so rollback protection survives losing <c>rules.bin</c>. Builds before this one saved <c>rules.json</c> and
-/// <c>rules.json.sig</c>: those are still read (and their floor kept) until a newer generation is accepted.
+/// <c>rules.json.sig</c>: those are still read (and their floor kept) until the first generation is saved.
 /// </summary>
 public sealed class RulesStore : IDisposable
 {
@@ -262,7 +262,9 @@ public sealed class RulesStore : IDisposable
             return;
         }
 
-        var saved = LoadGeneration() ?? LoadLegacyPair();
+        // The older build's pair only while no generation was ever saved: a damaged rules.bin falls back to the
+        // built-in rules, never to an older pair left beside it.
+        var saved = File.Exists(Path.Combine(folder, GenerationFile)) ? LoadGeneration() : LoadLegacyPair();
 
         // No older than the last one accepted: a validly signed but older file dropped into the folder must not
         // win where a download of it would have been refused.
