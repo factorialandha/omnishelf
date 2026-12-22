@@ -205,11 +205,12 @@ jobs:
           if ($big) { exit 1 }
     outputs: [releases/*]
 
-  # main only: builds the rules tool with no secret in reach, so no build or restore step ever sees the key.
+  # main and beta: builds the rules tool with no secret in reach, so no build or restore step ever sees a key.
+  # It signs the rules bundle (main) and the release manifests (main and beta).
   build-rules-tool:
     needs: [test-core]
     runs-on: linux
-    when: { branch: main }
+    when: { branch: [main, beta] }
     timeout: 15m
     steps:
       - uses: setup-dotnet
@@ -239,15 +240,35 @@ jobs:
           dotnet rules-tool/omnishelf-rules.dll verify-pinned rules-out/omnishelf-rules.json rules-out/omnishelf-rules.json.sig
     outputs: [rules-out/*]
 
+  # main and beta, after final packaging: a signed manifest per full update package (file name, size, SHA-256,
+  # version, architecture, channel) with the OMNISHELF_RELEASE_KEY secret, checked against the key this build pins
+  # (ReleaseKeys) and against the packages themselves, so a key or package that doesn't match stops the release here.
+  # Only the prebuilt tool runs while the secret is set. A missing secret fails the job (and the release).
+  sign-release:
+    needs: [pack-windows, build-rules-tool]
+    inputs: [pack-windows, build-rules-tool]
+    runs-on: linux
+    when: { branch: [main, beta] }
+    secrets: [OMNISHELF_RELEASE_KEY]
+    timeout: 10m
+    steps:
+      - uses: setup-dotnet
+        with: { dotnet-version: 10.0.x }
+      - run: |
+          set -eu
+          dotnet rules-tool/omnishelf-rules.dll sign-release releases release-manifests
+          dotnet rules-tool/omnishelf-rules.dll verify-release-pinned releases release-manifests
+    outputs: [release-manifests/*]
+
   # main only: the release is the update feed (GitHub Releases of the public repo, tech design).
   release:
-    needs: [pack-windows, sign-rules]
+    needs: [pack-windows, sign-rules, sign-release]
     runs-on: controller
     when: { branch: main }
     uses: github-release
     # Notes come from ci/release-notes.md: update it in the promotion PR for each release.
     # The same number the app and the packages carry (the Outpost run ID), so the tag matches the update feed.
-    with: { tag: "v${needs.pack-windows.version}", title: "Omnishelf ${needs.pack-windows.version}", notes: ci/release-notes.md, assets: [pack-windows, sign-rules] }
+    with: { tag: "v${needs.pack-windows.version}", title: "Omnishelf ${needs.pack-windows.version}", notes: ci/release-notes.md, assets: [pack-windows, sign-rules, sign-release] }
 
   # main only, after the release: what a signed-out PC downloads (rules, signature, both update feeds, the privacy
   # policy) must answer from the public repository in src/Omnishelf.Core/PublicRepo.cs. Warns, not fails, while
@@ -261,8 +282,8 @@ jobs:
 
   # beta only: the same, as a prerelease, so regular updates (and GitHub's "latest") never pick it up.
   release-beta:
-    needs: [pack-windows]
+    needs: [pack-windows, sign-release]
     runs-on: controller
     when: { branch: beta }
     uses: github-release
-    with: { tag: "v${needs.pack-windows.version}-beta", title: "Omnishelf ${needs.pack-windows.version} beta", prerelease: true, assets: [pack-windows] }
+    with: { tag: "v${needs.pack-windows.version}-beta", title: "Omnishelf ${needs.pack-windows.version} beta", prerelease: true, assets: [pack-windows, sign-release] }

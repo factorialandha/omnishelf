@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Omnishelf.Platform.Windows;
+using Omnishelf.Rules;
 using Velopack;
 using Velopack.Sources;
 
@@ -26,6 +27,7 @@ public sealed class AppUpdater
     private IUpdateFeed? beta;
     private readonly Func<IUpdateFeed> createBeta = () => Create(beta: true);
     private readonly Func<string, string, bool> verify = Verify;
+    private readonly ReleaseCheck releaseCheck = ReleaseCheck.Default;
 
     // Everything below is read and changed under gate, so the Beta switch, a download finishing and the app
     // closing can't interleave: a beta the user has opted out of is never made ready or applied.
@@ -40,6 +42,9 @@ public sealed class AppUpdater
     private VelopackAsset? ready;
     private bool readyIsBeta;
     private string? readyPackage;
+
+    /// <summary>The ready package's SHA-256 as checked against its manifest: the bytes handed over at exit must still match.</summary>
+    private string? readyHash;
 
     public AppUpdater()
     {
@@ -68,11 +73,12 @@ public sealed class AppUpdater
     }
 
     /// <summary>Tests: an installed updater over fake feeds and a fake package check.</summary>
-    internal AppUpdater(IUpdateFeed stable, Func<IUpdateFeed> createBeta, Func<string, string, bool> verify)
+    internal AppUpdater(IUpdateFeed stable, Func<IUpdateFeed> createBeta, Func<string, string, bool> verify, ReleaseCheck? releaseCheck = null)
     {
         this.stable = stable;
         this.createBeta = createBeta;
         this.verify = verify;
+        this.releaseCheck = releaseCheck ?? new ReleaseCheck([], requireManifest: false, (_, _, _) => Task.FromResult<byte[]?>(null));
         installed = true;
         State = UpdateState.Idle;
     }
@@ -131,6 +137,7 @@ public sealed class AppUpdater
                         readyFrom = null;
                         readyIsBeta = false;
                         readyPackage = null;
+                        readyHash = null;
                     }
                 }
             }
@@ -393,7 +400,9 @@ public sealed class AppUpdater
             }
 
             var package = Path.Combine(from.PackagesDir ?? throw new InvalidOperationException("No packages folder"), info.TargetFullRelease.FileName);
-            if (!verify(package, info.TargetFullRelease.Version.ToString()))
+            // The signed release manifest first (the whole package, every field), then the per-file package check.
+            var hash = await releaseCheck.CheckAsync(info.TargetFullRelease, Channel(isBeta), isBeta, package, ct).ConfigureAwait(false);
+            if (hash is null || !verify(package, info.TargetFullRelease.Version.ToString()))
             {
                 // Refused: delete it so it is never applied, and try again at the next check.
                 TryDelete(package);
@@ -411,6 +420,7 @@ public sealed class AppUpdater
                     readyFrom = from;
                     readyIsBeta = isBeta;
                     readyPackage = package;
+                    readyHash = hash;
                 }
             }
 
@@ -463,6 +473,8 @@ public sealed class AppUpdater
     {
         IUpdateFeed from;
         VelopackAsset asset;
+        string? package;
+        string? hash;
         lock (gate)
         {
             // Checked again here: a beta is never handed over once Beta is off, whatever raced before.
@@ -473,6 +485,26 @@ public sealed class AppUpdater
 
             from = readyFrom;
             asset = ready;
+            package = readyPackage;
+            hash = readyHash;
+        }
+
+        // The bytes handed to the installer must still be the ones checked: a package replaced since is never applied.
+        try
+        {
+            if (package is null || hash is null || ReleaseManifest.HashOf(package) != hash)
+            {
+                if (package is not null)
+                {
+                    TryDelete(package);
+                }
+
+                return;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return;
         }
 
         try
