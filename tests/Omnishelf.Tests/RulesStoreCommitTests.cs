@@ -131,6 +131,26 @@ public sealed class RulesStoreCommitTests : IDisposable
     }
 
     [Fact]
+    public void A_damaged_generation_never_falls_back_to_an_older_build_s_pair()
+    {
+        Directory.CreateDirectory(folder);
+        var v5 = Bundle(5, "Old.Game_8wekyb3d8bbwe");
+        File.WriteAllBytes(Path.Combine(folder, "rules.json"), v5);
+        File.WriteAllBytes(Path.Combine(folder, "rules.json.sig"), RulesSignature.Sign(v5, signer));
+        using (var store = Store())
+        {
+            Assert.Equal(RulesAcceptResult.Accepted, Accept(store, 6, "New.Game_8wekyb3d8bbwe"));
+        }
+
+        var path = Path.Combine(folder, "rules.bin");
+        File.WriteAllBytes(path, File.ReadAllBytes(path)[..20]);
+        File.Delete(Path.Combine(folder, "accepted-version"));
+
+        using var reopened = Store();
+        Assert.Equal(1, reopened.Current.Version);
+    }
+
+    [Fact]
     public void An_older_build_s_floor_alone_still_refuses_rollback()
     {
         Directory.CreateDirectory(folder);
