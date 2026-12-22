@@ -8,7 +8,8 @@ namespace Omnishelf.Rules;
 /// </summary>
 public static class ReleaseFeeds
 {
-    public static IEnumerable<ReleaseManifest> FullPackages(string releasesDir)
+    /// <param name="version">When given, the version this run built: a package of any other version is an error, never signed.</param>
+    public static IEnumerable<ReleaseManifest> FullPackages(string releasesDir, string? version = null)
     {
         foreach (var feed in Directory.GetFiles(releasesDir, "releases.*.json").Order(StringComparer.Ordinal))
         {
@@ -35,10 +36,16 @@ public static class ReleaseFeeds
                     continue;
                 }
 
+                var assetVersion = asset.GetProperty("Version").GetString() ?? "";
+                if (version is not null && assetVersion != version)
+                {
+                    throw new RulesFormatException($"{fileName} is version {assetVersion}, not this run's {version}.");
+                }
+
                 found++;
                 yield return new ReleaseManifest(
                     asset.GetProperty("PackageId").GetString() ?? "",
-                    asset.GetProperty("Version").GetString() ?? "",
+                    assetVersion,
                     channel, architecture, fileName, new FileInfo(path).Length, ReleaseManifest.HashOf(path));
             }
 

@@ -256,8 +256,10 @@ jobs:
         with: { dotnet-version: 10.0.x }
       - run: |
           set -eu
-          dotnet rules-tool/omnishelf-rules.dll sign-release releases release-manifests
-          dotnet rules-tool/omnishelf-rules.dll verify-release-pinned releases release-manifests
+          # Only this run's packages (the same version pack-windows gave them) are ever signed.
+          version="0.1.$((10#$OUTPOST_RUN_ID))"
+          dotnet rules-tool/omnishelf-rules.dll sign-release releases release-manifests "$version"
+          dotnet rules-tool/omnishelf-rules.dll verify-release-pinned releases release-manifests "$version"
     outputs: [release-manifests/*]
 
   # main only: the release is the update feed (GitHub Releases of the public repo, tech design).
