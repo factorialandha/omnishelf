@@ -1213,9 +1213,15 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     private readonly SemaphoreSlim coverDecodes = new(4);
 
     /// <summary>
+    /// At most this many covers are downloaded at once. Separate from <see cref="coverDecodes"/>: a busy art server
+    /// can hold these for minutes, and covers already saved must not wait behind them.
+    /// </summary>
+    private readonly SemaphoreSlim coverDownloads = new(4);
+
+    /// <summary>
     /// Finding, downloading, reading and decoding happen on a worker thread (a cached cover used to be
     /// decoded on the UI thread, hundreds in one burst, which froze the window); tiles are only touched
-    /// back on the UI thread.
+    /// back on the UI thread. A cover already on this PC never waits for a download.
     /// </summary>
     private async Task LoadCoverAsync(GameTileViewModel tile)
     {
@@ -1226,28 +1232,16 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
         {
             // Read once: the worker never touches the source, which is disposed when the app closes.
             var token = lifetime.Token;
-            while (true)
+            (bitmap, var found) = await DecodeSavedAsync(own, game, token).ConfigureAwait(true);
+            while (!found && DownloadCovers)
             {
-                await coverDecodes.WaitAsync(token).ConfigureAwait(true);
-                bool stopped;
-                try
-                {
-                    // Read after the wait, not before: downloads may have been turned off while this cover
-                    // waited for a slot, and then only a saved cover may be used.
-                    var cache = covers;
-                    var download = DownloadCovers;
-                    var fetch = download ? ArtDownloadsToken : token;
-                    (bitmap, stopped) = await Task.Run(() => FindAndDecodeAsync(own, cache, game, download, fetch, token), token).ConfigureAwait(true);
-                }
-                finally
-                {
-                    coverDecodes.Release();
-                }
+                var stopped = await DownloadCoverAsync(game, token).ConfigureAwait(true);
+                (bitmap, found) = await DecodeSavedAsync(own, game, token).ConfigureAwait(true);
 
                 // Stopped by downloads being turned off. Turned back on already: this tile is still marked
                 // as loading, so the reload skipped it and it's asked for here, once. Still off: no cover yet,
                 // and turning downloads on asks again.
-                if (!stopped || !DownloadCovers)
+                if (!stopped)
                 {
                     break;
                 }
@@ -1293,31 +1287,61 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// The decoded cover, and whether a download was stopped because downloads were turned off (then there's
-    /// no cover yet, and it's asked for again when they're back on). <paramref name="fetch"/> is cancelled
-    /// when downloads are turned off; <paramref name="ct"/> only when the app closes.
+    /// Downloads this game's cover into the cache, if there is one. True when it was stopped because downloads
+    /// were turned off (then it's asked for again when they're back on). <paramref name="ct"/> is cancelled only
+    /// when the app closes.
     /// </summary>
-    private static async Task<(Bitmap? Bitmap, bool Stopped)> FindAndDecodeAsync(string? own, CoverCache? cache, DetectedGame game, bool download,
-        CancellationToken fetch, CancellationToken ct)
+    private async Task<bool> DownloadCoverAsync(DetectedGame game, CancellationToken ct)
     {
-        string? file = null;
-        if (own is not null && File.Exists(own))
+        await coverDownloads.WaitAsync(ct).ConfigureAwait(true);
+        try
         {
-            file = own;
-        }
-        else if (cache is not null)
-        {
-            try
+            // Read after the wait, not before: downloads may have been turned off, or the art server changed,
+            // while this cover waited for a slot.
+            if (covers is not { } cache)
             {
-                file = await cache.GetAsync(game, fetch, download).ConfigureAwait(false);
+                return false;
             }
-            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-            {
-                // Turned off while waiting or downloading. A cover saved meanwhile still shows.
-                return (await cache.GetAsync(game, ct, download: false).ConfigureAwait(false) is { } saved ? Decode(saved) : null, true);
-            }
-        }
 
+            if (!DownloadCovers)
+            {
+                return true;
+            }
+
+            var fetch = ArtDownloadsToken;
+            await Task.Run(() => cache.GetAsync(game, fetch), fetch).ConfigureAwait(true);
+            return false;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return true;
+        }
+        finally
+        {
+            coverDownloads.Release();
+        }
+    }
+
+    /// <summary>The user's own or the saved cover, decoded, and whether there is one (it may not decode). Never goes online.</summary>
+    private async Task<(Bitmap? Bitmap, bool Found)> DecodeSavedAsync(string? own, DetectedGame game, CancellationToken ct)
+    {
+        await coverDecodes.WaitAsync(ct).ConfigureAwait(true);
+        try
+        {
+            var cache = covers;
+            return await Task.Run(() => FindAndDecodeAsync(own, cache, game, ct), ct).ConfigureAwait(true);
+        }
+        finally
+        {
+            coverDecodes.Release();
+        }
+    }
+
+    private static async Task<(Bitmap? Bitmap, bool Found)> FindAndDecodeAsync(string? own, CoverCache? cache, DetectedGame game, CancellationToken ct)
+    {
+        var file = own is not null && File.Exists(own) ? own
+            : cache is not null ? await cache.GetAsync(game, ct, download: false).ConfigureAwait(false)
+            : null;
         if (file is null)
         {
             return (null, false);
@@ -1325,7 +1349,7 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
 
         // No new decodes start while the app closes.
         ct.ThrowIfCancellationRequested();
-        return (Decode(file), false);
+        return (Decode(file), true);
 
         static Bitmap? Decode(string file)
         {
@@ -1360,12 +1384,19 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Watch launched games until the app closes, saving each finished session.</summary>
+    /// <summary>Watch launched games until the app closes, saving each session as it goes and when it ends.</summary>
     public async Task TrackAsync()
     {
         try
         {
-            await tracker.RunAsync(s => Dispatcher.UIThread.Post(() => OnSessionChanged(s)), lifetime.Token);
+            await tracker.RunAsync(
+                s =>
+                {
+                    NoteUnsaved(s);
+                    Dispatcher.UIThread.Post(() => OnSessionChanged(s));
+                },
+                lifetime.Token,
+                SaveRunning);
         }
         catch (OperationCanceledException)
         {
@@ -1375,6 +1406,13 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        if (disposed)
+        {
+            return;
+        }
+
+        disposed = true;
+
         // Posted wall batches stop adding tiles to a closing window.
         wallFill++;
         watcher?.Dispose();
@@ -1386,6 +1424,8 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
         // Waits for a store call already running (they are short), and stops any still queued.
         lock (storeLock)
         {
+            // The game may well be running still: its playtime so far is kept.
+            SaveUnsaved();
             storeClosed = true;
             store?.Dispose();
         }
@@ -1493,6 +1533,7 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     {
         if (await UseStoreAsync(st => st.AddSession(key, first, last), Strings.Format(Strings.CouldntSavePlaytimeForXTheLibrary, title)))
         {
+            unsaved.TryRemove(new((key, first), last));
             BuildRows();
         }
     }
@@ -2587,12 +2628,13 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     /// Writes a settings file made by <see cref="PrepareSettingsExport"/> to a place that isn't a local file
     /// (the picker gave only a stream). "Exported" shows only once every byte is written.
     /// </summary>
-    public async Task ExportSettingsAsync(Stream file, byte[] data)
+    public async Task ExportSettingsAsync(Func<Task<Stream>> open, byte[] data)
     {
-        ArgumentNullException.ThrowIfNull(file);
+        ArgumentNullException.ThrowIfNull(open);
         ArgumentNullException.ThrowIfNull(data);
         try
         {
+            await using var file = await open().ConfigureAwait(true);
             await file.WriteAsync(data).ConfigureAwait(true);
             await file.FlushAsync().ConfigureAwait(true);
             BackupNote = Strings.SettingsExported;
@@ -2636,16 +2678,18 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
 
     /// <summary>
     /// Scans every launcher that is turned on (owned games only when "Show games I own" is on) and writes the same plain-text report
-    /// as <c>Omnishelf.exe --report</c> (titles and IDs, no paths, user names or account IDs) to <paramref name="file"/>.
+    /// as <c>Omnishelf.exe --report</c> (titles and IDs, no paths, user names or account IDs) to the file <paramref name="open"/> opens.
     /// </summary>
     /// <param name="localPath">Where the file is, when it's on a local drive: "Show in folder" opens its folder.</param>
-    public async Task WriteReportAsync(Stream file, string? localPath = null)
+    public async Task WriteReportAsync(Func<Task<Stream>> open, string? localPath = null)
     {
+        ArgumentNullException.ThrowIfNull(open);
         IsWritingReport = true;
         ReportFolder = null;
         ReportNote = Strings.CreatingTheReport;
         try
         {
+            await using var file = await open().ConfigureAwait(true);
             var off = disabledSources.ToHashSet(StringComparer.Ordinal);
             var all = AllSources.Create(rules?.Current);
             var owned = ShowOwnedGames;
@@ -2671,11 +2715,13 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     /// Applies a settings file. Choices for games that aren't on this PC are left out; the rest replace
     /// what's here. Nothing in the file can add a game or point Omnishelf at a program.
     /// </summary>
-    public async Task ImportSettingsAsync(Stream file)
+    public async Task ImportSettingsAsync(Func<Task<Stream>> open)
     {
+        ArgumentNullException.ThrowIfNull(open);
         SettingsBackupData? data;
         try
         {
+            await using var file = await open().ConfigureAwait(true);
             data = await Task.Run(() => SettingsBackup.Read(file)).ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
