@@ -43,6 +43,8 @@ public sealed class WindowSmokeTests
         LibraryViewModel.CrashFile = Path.Combine(Path.GetTempPath(), $"omnishelf-smoke-crash-{Guid.NewGuid():N}.txt");
         var accountsFolder = Path.Combine(Path.GetTempPath(), $"omnishelf-smoke-accounts-{Guid.NewGuid():N}");
         LibraryViewModel.CreateAccountImports = () => new Omnishelf.Core.Accounts.AccountImportStore(accountsFolder);
+        var ownedFolder = accountsFolder + "-owned";
+        LibraryViewModel.CreateOwnedLists = () => new Omnishelf.Core.Accounts.OwnedListKeeper(new Omnishelf.Core.Accounts.AccountImportStore(ownedFolder));
         LibraryViewModel.RevertFile = new DisplayRevertFile(Path.Combine(Path.GetTempPath(), $"omnishelf-smoke-revert-{Guid.NewGuid():N}"));
         LibraryViewModel.CreateTvSystem = () => new FakeTvSystem();
 
@@ -732,6 +734,25 @@ public sealed class WindowSmokeTests
                 Assert.Single(rows, r => r.Classes.Contains("selected"));
                 Capture(window, $"settings-{shot}-{theme}");
             }
+
+            // A launcher whose games that aren't installed couldn't be read: a plain note on its row.
+            var steamRow = vm.Sources.IndexOf(vm.Sources.First(s => s.Id == "steam"));
+            var steamBefore = vm.Sources[steamRow];
+            vm.Sources[steamRow] = new SourceStatusViewModel(new SourceResult(AllSources.Create().First(s => s.Id == SourceId.Steam), SourceStatus.Ok, SourceProbe.NotInstalled,
+                [.. Enumerable.Range(1, 545).Select(i => new DetectedGame(SourceId.Steam, $"{i}", $"Game {i}", null) { IsInstalled = false })], null, TimeSpan.Zero, [])
+            {
+                OwnedLoss = Omnishelf.Core.Accounts.OwnedLoss.Failed,
+                OwnedListFrom = new DateTimeOffset(new DateTime(2026, 12, 21, 12, 0, 0, DateTimeKind.Local)),
+            });
+            ShowGroup(SettingsGroup.Launchers);
+            Assert.Single(window.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text == vm.Sources[steamRow].OwnedNotice);
+            Capture(window, $"settings-launchers-lost-list-{theme}");
+            window.Width = 360;
+            Settle();
+            Capture(window, $"w360-settings-launchers-lost-list-{theme}");
+            window.Width = 1280;
+            vm.Sources[steamRow] = steamBefore;
+            Settle();
 
             // Up and Down move through the list; on desktop the group opens with the focus.
             ShowGroup(SettingsGroup.Library);

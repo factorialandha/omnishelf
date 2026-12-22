@@ -41,6 +41,8 @@
   <data name="Close" xml:space="preserve"><value>Close</value></data>
   <data name="Continue" xml:space="preserve"><value>Continue</value></data>
   <data name="ContinueX" xml:space="preserve"><value>Continue · {0}</value></data>
+  <data name="CantReadNotInstalled" xml:space="preserve"><value>Can't read your games that aren't installed.</value></data>
+  <data name="CantReadNotInstalledShowingListFromX" xml:space="preserve"><value>Can't read your games that aren't installed. Showing the list from {0:d MMMM yyyy}.</value></data>
   <data name="CouldNotRead" xml:space="preserve"><value>Could not read</value></data>
   <data name="CouldntAddXTheLibraryFileIs" xml:space="preserve"><value>Couldn't add {0}: the library file is busy or read-only. Try again in a moment.</value></data>
   <data name="CouldntCheckForUpdatesTriedX" xml:space="preserve"><value>Couldn't check for updates. Tried {0}.</value></data>
