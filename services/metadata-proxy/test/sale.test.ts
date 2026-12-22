@@ -8,7 +8,7 @@ class FakeR2 {
 
   async get(key: string) {
     const o = this.objects.get(key);
-    return o ? { body: new TextEncoder().encode(o.data).buffer, uploaded: o.uploaded } : null;
+    return o ? { body: new TextEncoder().encode(o.data).buffer, uploaded: o.uploaded, json: async () => JSON.parse(o.data) } : null;
   }
 
   async head(key: string) {
@@ -175,6 +175,29 @@ describe("sale route", () => {
     expect(res.status).toBe(503);
     expect(t.r2.objects.has("sale/v1/itad/100")).toBe(false);
     expect(t.r2.objects.has("sale/v1/itad/200")).toBe(false);
+  });
+
+  it("remembers nothing about a game when ITAD refuses the lookup, and finds it once ITAD answers", async () => {
+    for (const status of [400, 404, 422]) {
+      const t = setup();
+      const inner = t.fetcher;
+      const refused: Fetch = async (url, init) => (url.includes("/lookup/id/") ? new Response("", { status }) : inner(url, init));
+      expect((await handle(post({ country: "GB", games: [100, 200] }), t.env, refused)).status).toBe(503);
+      expect([...t.r2.objects.keys()].filter((k) => k.startsWith("sale/"))).toEqual([]);
+
+      const after = (await (await handle(post({ country: "GB", games: [100, 200] }), t.env, t.fetcher)).json()) as any;
+      expect(after.games[0].shop).toBe("GOG");
+      expect(after.games[1]).toEqual({ none: true });
+    }
+  });
+
+  it("says nothing is on sale, for an hour, in a country ITAD doesn't price in", async () => {
+    const t = setup();
+    const inner = t.fetcher;
+    const refused: Fetch = async (url, init) => (url.includes("/games/prices/") ? new Response("", { status: 400 }) : inner(url, init));
+    const res = await handle(post({ country: "ZZ", games: [100] }), t.env, refused);
+    expect(((await res.json()) as any).games).toEqual([{ none: true }]);
+    expect(t.r2.objects.get(`sale/v1/price/ZZ/${A}`)!.data).toBe(JSON.stringify({ none: true }));
   });
 
   it("treats an ITAD outage as 'later' and keeps nothing", async () => {
