@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { handle, sniff, type EdgeCache } from "../src/index";
 import { igdbSearches, searchNames } from "../src/upstream";
 import type { Env, Fetch, RateLimiter } from "../src/upstream";
+import { fixedBudget } from "./budget-fake";
 
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
 
@@ -814,24 +815,24 @@ describe("explore batch", () => {
     expect(t.calls.filter((c) => c.url.includes("multiquery"))).toHaveLength(2);
   });
 
-  it("charges a token per IGDB call, per client and app-wide, and none when everything is saved", async () => {
+  it("charges a token per IGDB call, per client and from the shared budget, and none when everything is saved", async () => {
     const t = setup();
     igdbRoutes(t);
     multiquery(t, {}, { "10": game(1, "Doom") });
     const upstream = limiter(100);
-    const igdb = limiter(100);
+    const igdb = fixedBudget(100);
     t.env.UPSTREAM_LIMIT = upstream;
-    t.env.IGDB_LIMIT = igdb;
+    t.env.IGDB_BUDGET = igdb.ns;
     await handle(post([{ source: "steam", id: "10" }, { source: "steam", id: "11" }]), t.env, t.fetcher);
     expect(upstream.keys).toHaveLength(1);
-    expect(igdb.keys).toEqual(["igdb"]);
+    expect(igdb.state.takes).toBe(1);
     await handle(post([{ source: "steam", id: "10" }]), t.env, t.fetcher);
     expect(upstream.keys).toHaveLength(1);
 
     // Two calls (the ID lookup misses, then the title search): two tokens.
     await handle(post([{ source: "steam", id: "12", title: "Twelve" }]), t.env, t.fetcher);
     expect(upstream.keys).toHaveLength(3);
-    expect(igdb.keys).toHaveLength(3);
+    expect(igdb.state.takes).toBe(3);
 
     t.env.UPSTREAM_LIMIT = limiter(0);
     expect((await handle(post([{ source: "steam", id: "13" }]), t.env, t.fetcher)).status).toBe(429);
@@ -841,7 +842,7 @@ describe("explore batch", () => {
     const t = setup();
     igdbRoutes(t);
     multiquery(t, {}, {});
-    t.env.IGDB_LIMIT = limiter(1);
+    t.env.IGDB_BUDGET = fixedBudget(1).ns;
     const res = await handle(post([{ source: "steam", id: "1", title: "One" }, { source: "epic", id: "e", title: "Two" }]), t.env, t.fetcher);
     expect(res.status).toBe(200);
     const body = (await res.json()) as any;
@@ -851,14 +852,16 @@ describe("explore batch", () => {
     expect([...t.r2.objects.keys()].some((k) => k.startsWith("none/v3/explore/v1/steam/"))).toBe(false);
   });
 
-  it("refuses batches on a deployed Worker without the app-wide IGDB limit", async () => {
+  it("makes no IGDB call on a deployed Worker without the shared IGDB budget", async () => {
     const t = setup();
+    igdbRoutes(t);
     t.env.REQUIRE_LIMITS = "true";
     t.env.ALL_LIMIT = limiter(100);
     t.env.UPSTREAM_LIMIT = limiter(100);
     const res = await handle(post([{ source: "steam", id: "1" }]), t.env, t.fetcher);
     expect(res.status).toBe(503);
-    expect(t.calls).toHaveLength(0);
+    expect(t.calls.filter((c) => c.url.includes("api.igdb.com"))).toHaveLength(0);
+    expect([...t.r2.objects.keys()].some((k) => k.startsWith("none/"))).toBe(false);
   });
 
   it("refuses anything that isn't a small, valid batch", async () => {
@@ -963,19 +966,20 @@ describe("discover", () => {
     expect((await handle(get("/v1/discover/new"), u.env, u.fetcher)).status).toBe(429);
   });
 
-  it("charges the app-wide IGDB limit and fails closed without it on a deployed Worker", async () => {
+  it("charges the shared IGDB budget and fails closed without it on a deployed Worker", async () => {
     const t = setup();
-    routes(t, []);
-    const igdb = limiter(100);
-    t.env.IGDB_LIMIT = igdb;
+    routes(t, [row(1, "Soon")]);
+    const igdb = fixedBudget(100);
+    t.env.IGDB_BUDGET = igdb.ns;
     await handle(get("/v1/discover/upcoming"), t.env, t.fetcher);
-    expect(igdb.keys).toEqual(["igdb"]);
+    expect(igdb.state.takes).toBe(1);
 
     const u = setup();
-    routes(u, []);
+    routes(u, [row(1, "Soon")]);
     u.env.REQUIRE_LIMITS = "true";
     u.env.ALL_LIMIT = limiter(100);
     u.env.UPSTREAM_LIMIT = limiter(100);
-    expect((await handle(get("/v1/discover/upcoming"), u.env, u.fetcher)).status).toBe(503);
+    expect((await handle(get("/v1/discover/upcoming"), u.env, u.fetcher)).status).toBe(429);
+    expect(u.calls.filter((c) => c.url.includes("api.igdb.com"))).toHaveLength(0);
   });
 });

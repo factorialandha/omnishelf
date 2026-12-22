@@ -9,12 +9,16 @@ export interface Env {
   ART: R2Bucket;
   IGDB_CLIENT_ID?: string;
   IGDB_CLIENT_SECRET?: string;
+  /** IsThereAnyDeal API key (Worker secret), for Explore's On sale view. Without it the sale route answers 404. */
+  ITAD_API_KEY?: string;
   /** Every request, per client IP. */
   ALL_LIMIT?: RateLimiter;
   /** Requests that miss R2 and go upstream (IGDB or Steam), per client IP. */
   UPSTREAM_LIMIT?: RateLimiter;
-  /** IGDB calls for the whole app (one shared key), under IGDB's own 4 a second. Explore batches only. */
-  IGDB_LIMIT?: RateLimiter;
+  /** The shared IGDB budget (budget.ts): one Durable Object per credential set, charged for every IGDB call. */
+  IGDB_BUDGET?: BudgetNamespace;
+  /** IsThereAnyDeal calls for the whole app (one shared key), under ITAD's 1,000 per 5 minutes. */
+  ITAD_LIMIT?: RateLimiter;
   /** "true" on deployed Workers (wrangler.toml [vars]): a missing rate-limit binding then fails closed with 503. */
   REQUIRE_LIMITS?: string;
   /** Usage summaries, per client IP (a summary is weekly, so this is tight). */
@@ -23,10 +27,69 @@ export interface Env {
   STATS?: import("./stats").StatsSink;
 }
 
+/** The part of a Durable Object namespace the budget uses. */
+export interface BudgetNamespace {
+  idFromName(name: string): unknown;
+  get(id: any): { fetch(input: string, init?: RequestInit): Promise<Response> };
+}
+
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
 /** Thrown when an upstream fails (timeout, network error, 5xx, bad token): retry later, never remember a miss. */
 export class UpstreamError extends Error {}
+
+/** IGDB's shared budget said no (used up, or the budget couldn't be reached): wait, never remember a miss. */
+export class IgdbBusy extends UpstreamError {}
+
+/** How long one IGDB call may wait for a turn before giving up; replaceable in tests (a fake clock). */
+export const budgetTiming = {
+  maxWaitMs: 1000,
+  sleep: (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms)),
+};
+
+/** The budget's name for a credential set: a hash of the client ID, never the ID itself. */
+async function budgetName(clientId: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`igdb-budget\n${clientId}`));
+  return `igdb-${[...new Uint8Array(digest).slice(0, 12)].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+
+/**
+ * Takes one turn from the shared IGDB budget for the call about to be made, waiting up to budgetTiming.maxWaitMs
+ * once if the budget says a turn frees up soon. Throws IgdbBusy when it says no or can't be reached (fail closed).
+ * Without a budget binding the call goes ahead, except on a deployed Worker (REQUIRE_LIMITS), which refuses.
+ */
+export async function chargeIgdb(env: Env): Promise<void> {
+  const budget = env.IGDB_BUDGET;
+  if (budget === undefined) {
+    if (env.REQUIRE_LIMITS === "true") {
+      throw new IgdbBusy("The IGDB budget is not configured.");
+    }
+
+    return;
+  }
+
+  for (let attempt = 0; ; attempt++) {
+    let answer: { ok?: unknown; waitMs?: unknown };
+    try {
+      const stub = budget.get(budget.idFromName(await budgetName(env.IGDB_CLIENT_ID ?? "")));
+      const response = await stub.fetch("https://igdb-budget/take", { method: "POST" });
+      answer = (await response.json()) as typeof answer;
+    } catch {
+      throw new IgdbBusy("The IGDB budget is unavailable.");
+    }
+
+    if (answer?.ok === true) {
+      return;
+    }
+
+    const wait = typeof answer?.waitMs === "number" && Number.isFinite(answer.waitMs) ? answer.waitMs : Infinity;
+    if (attempt > 0 || wait > budgetTiming.maxWaitMs) {
+      throw new IgdbBusy("The IGDB budget is used up.");
+    }
+
+    await budgetTiming.sleep(Math.max(0, wait));
+  }
+}
 
 /** How long any one upstream call may take. */
 export const UPSTREAM_TIMEOUT_MS = 8000;
@@ -126,7 +189,7 @@ export function igdbSearches(source: Source, id: string, title: string | null): 
  * Null means IGDB answered and has no cover. Throws UpstreamError when IGDB couldn't answer.
  */
 export async function findIgdbCover(env: Env, fetcher: Fetch, source: Source, id: string, title: string | null): Promise<{ url: string; byTitle: boolean } | null> {
-  const token = await igdbToken(env, fetcher);
+  const token = await igdbAuth(env, fetcher);
 
   let imageId: string | null = null;
   let byTitle = false;
@@ -151,21 +214,43 @@ export async function findIgdbCover(env: Env, fetcher: Fetch, source: Source, id
   return imageId !== null && /^[a-z0-9]{1,40}$/.test(imageId) ? { url: `${IGDB_IMAGES}/t_cover_big_2x/${imageId}.jpg`, byTitle } : null;
 }
 
-async function igdbQuery(env: Env, fetcher: Fetch, token: string, endpoint: string, body: string,
+async function igdbQuery(env: Env, fetcher: Fetch, token: IgdbAuth, endpoint: string, body: string,
   pick: (row: any) => unknown): Promise<string | null> {
   const rows = await igdbRows(env, fetcher, token, endpoint, body);
   const value = pick(rows[0]);
   return typeof value === "string" ? value : null;
 }
 
-/** The rows an IGDB query returns (an empty list when it found nothing). Throws UpstreamError when IGDB couldn't answer. */
-export async function igdbRows(env: Env, fetcher: Fetch, token: string, endpoint: string, body: string): Promise<any[]> {
-  const response = await upstream(fetcher, `${IGDB_API}/${endpoint}`, {
-    method: "POST",
-    headers: { "Client-ID": env.IGDB_CLIENT_ID!, Authorization: `Bearer ${token}`, "Content-Type": "text/plain" },
-    body,
-  });
+/** The app token one request uses for its IGDB calls. Shared, so a token renewed after a 401 is used by the calls after it too. */
+export interface IgdbAuth {
+  token: string;
+}
+
+/** The saved app token, ready for one request's IGDB calls. */
+export async function igdbAuth(env: Env, fetcher: Fetch): Promise<IgdbAuth> {
+  return { token: await igdbToken(env, fetcher) };
+}
+
+/**
+ * The rows an IGDB query returns (an empty list when it found nothing). Throws UpstreamError when IGDB couldn't
+ * answer, or answered with anything but a list of objects: an odd answer says nothing about the game, so no
+ * caller may remember it as "not found". A 401 renews the token once (renewIgdbToken) and tries again; a
+ * second 401 is a temporary failure. A 429 never renews. Each call is charged to the shared budget
+ * first (chargeIgdb), so a refused turn makes no IGDB call and throws IgdbBusy.
+ */
+export async function igdbRows(env: Env, fetcher: Fetch, auth: IgdbAuth, endpoint: string, body: string): Promise<any[]> {
+  // Every IGDB call takes a turn from the shared budget, the retry after a 401 included.
+  await chargeIgdb(env);
+  let response = await igdbPost(env, fetcher, auth.token, endpoint, body);
+  if (response.status === 401) {
+    await response.body?.cancel();
+    auth.token = await renewIgdbToken(env, fetcher, auth.token);
+    await chargeIgdb(env);
+    response = await igdbPost(env, fetcher, auth.token, endpoint, body);
+  }
+
   if (!response.ok) {
+    await response.body?.cancel();
     throw new UpstreamError(`IGDB ${endpoint} returned ${response.status}`);
   }
 
@@ -176,8 +261,48 @@ export async function igdbRows(env: Env, fetcher: Fetch, token: string, endpoint
     throw new UpstreamError(`IGDB ${endpoint} returned malformed JSON`);
   }
 
-  return Array.isArray(rows) ? rows : [];
+  if (!Array.isArray(rows) || !rows.every(isRow)) {
+    throw new UpstreamError(`IGDB ${endpoint} returned an unexpected answer`);
+  }
+
+  return rows;
 }
+
+/** A JSON object (not null, not a list): the only thing IGDB lists rows as. */
+export function isRow(value: unknown): value is Record<string, any> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function igdbPost(env: Env, fetcher: Fetch, token: string, endpoint: string, body: string): Promise<Response> {
+  return upstream(fetcher, `${IGDB_API}/${endpoint}`, {
+    method: "POST",
+    headers: { "Client-ID": env.IGDB_CLIENT_ID!, Authorization: `Bearer ${token}`, "Content-Type": "text/plain" },
+    body,
+  });
+}
+
+interface SavedToken {
+  token: string;
+  expires: number;
+  etag: string;
+}
+
+/** The token saved in R2, or null when there is none or it can't be read. */
+async function savedToken(env: Env): Promise<SavedToken | null> {
+  const saved = await env.ART.get(TOKEN_KEY);
+  if (saved === null) {
+    return null;
+  }
+
+  try {
+    const json = (await saved.json()) as { token?: unknown; expires?: unknown };
+    return typeof json.token === "string" && typeof json.expires === "number" ? { token: json.token, expires: json.expires, etag: saved.etag } : null;
+  } catch {
+    return null;
+  }
+}
+
+const usable = (t: SavedToken | null, now = Date.now()): t is SavedToken => t !== null && t.expires > now + 60_000;
 
 /** A Twitch app token for IGDB, kept in R2 until shortly before it expires. */
 export async function igdbToken(env: Env, fetcher: Fetch): Promise<string> {
@@ -185,25 +310,59 @@ export async function igdbToken(env: Env, fetcher: Fetch): Promise<string> {
     throw new UpstreamError("IGDB keys are not set.");
   }
 
-  const cached = await env.ART.get(TOKEN_KEY);
-  if (cached !== null) {
-    const saved = (await cached.json()) as { token: string; expires: number };
-    if (saved.expires > Date.now() + 60_000) {
-      return saved.token;
+  const saved = await savedToken(env);
+  if (usable(saved)) {
+    return saved.token;
+  }
+
+  const fresh = await newToken(env, fetcher);
+  await env.ART.put(TOKEN_KEY, JSON.stringify(fresh));
+  return fresh.token;
+}
+
+/**
+ * A replacement for a token IGDB refused (revoked, or the secret changed). Another request may have renewed
+ * it already: then the saved one is used. Otherwise a new one is saved only if R2 still holds the refused one,
+ * so a newer token saved by another request in the meantime is never overwritten.
+ */
+export async function renewIgdbToken(env: Env, fetcher: Fetch, rejected: string): Promise<string> {
+  const saved = await savedToken(env);
+  if (usable(saved) && saved.token !== rejected) {
+    return saved.token;
+  }
+
+  const fresh = await newToken(env, fetcher);
+  const written = await env.ART.put(TOKEN_KEY, JSON.stringify(fresh), saved === null ? undefined : { onlyIf: { etagMatches: saved.etag } });
+  if (written === null) {
+    // Another request saved a token first: use theirs, so every request settles on one.
+    const theirs = await savedToken(env);
+    if (usable(theirs) && theirs.token !== rejected) {
+      return theirs.token;
     }
   }
 
-  const form = new URLSearchParams({ client_id: env.IGDB_CLIENT_ID, client_secret: env.IGDB_CLIENT_SECRET, grant_type: "client_credentials" });
+  return fresh.token;
+}
+
+/** A new app token from Twitch. Its value is never put in an error message. */
+async function newToken(env: Env, fetcher: Fetch): Promise<{ token: string; expires: number }> {
+  const form = new URLSearchParams({ client_id: env.IGDB_CLIENT_ID!, client_secret: env.IGDB_CLIENT_SECRET!, grant_type: "client_credentials" });
   const response = await upstream(fetcher, TWITCH_TOKEN, { method: "POST", body: form });
   if (!response.ok) {
+    await response.body?.cancel();
     throw new UpstreamError(`Twitch token returned ${response.status}`);
   }
 
-  const json = (await response.json()) as { access_token?: string; expires_in?: number };
-  if (typeof json.access_token !== "string" || typeof json.expires_in !== "number") {
+  let json: { access_token?: unknown; expires_in?: unknown };
+  try {
+    json = (await response.json()) as typeof json;
+  } catch {
     throw new UpstreamError("Twitch token response was malformed.");
   }
 
-  await env.ART.put(TOKEN_KEY, JSON.stringify({ token: json.access_token, expires: Date.now() + json.expires_in * 1000 }));
-  return json.access_token;
+  if (typeof json.access_token !== "string" || json.access_token.length === 0 || typeof json.expires_in !== "number") {
+    throw new UpstreamError("Twitch token response was malformed.");
+  }
+
+  return { token: json.access_token, expires: Date.now() + json.expires_in * 1000 };
 }

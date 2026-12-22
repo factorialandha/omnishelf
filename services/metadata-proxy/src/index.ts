@@ -3,10 +3,13 @@ import { MAX_STATS_BYTES, parseStats, record } from "./stats";
 import { findIgdbDetails, imageUrl, isEmpty, isImageId, isImageKind, type ImageKind } from "./details";
 import { findIgdbExplore, findIgdbExploreBatch, type BatchGame, type BatchResult } from "./explore";
 import { findDiscover, findGenres, type DiscoverKind, type Genre } from "./discover";
-import { findIgdbCover, steamCoverUrl, upstream, UpstreamError, type Env, type Fetch } from "./upstream";
+import { findSales, parseSaleRequest } from "./sale";
+import { findIgdbCover, IgdbBusy, steamCoverUrl, upstream, UpstreamError, type Env, type Fetch } from "./upstream";
+
+export { IgdbBudget } from "./budget";
 
 /**
- * Omnishelf metadata proxy. Eight routes:
+ * Omnishelf metadata proxy. Nine routes:
  *
  *   GET /v1/cover/{source}/{id}[?title=Name]  ->  200 image/jpeg|png|webp, or 404
  *   GET /v1/details/{source}/{id}[?title=Name]  ->  200 JSON (details.ts), or 404
@@ -15,6 +18,7 @@ import { findIgdbCover, steamCoverUrl, upstream, UpstreamError, type Env, type F
  *   GET /v1/discover/{new|upcoming}[?genre=ID]  ->  200 JSON {"v":1,"games":[...]} (discover.ts: the same list for everyone)
  *   GET /v1/genres  ->  200 JSON {"v":1,"genres":[{"id","name"}]}
  *   GET /v1/image/{art|shot|cover}/{igdb image id}  ->  200 image (artwork backdrop or screenshot), or 404
+ *   POST /v1/sale  {"country":"GB","games":[IGDB IDs]} (up to 30)  ->  200 {"v":1,"games":[deal | {"none":true} | {"later":true}]} (sale.ts)
  *   POST /v1/stats  (opt-in anonymous weekly summary, see stats.ts)  ->  204
  *
  * Covers are cached in R2 (and at Cloudflare's edge on a custom domain); a miss is remembered for a week
@@ -58,8 +62,10 @@ export async function handle(request: Request, env: Env, fetcher: Fetch, cache: 
   const url = new URL(request.url);
   const isStats = url.pathname === "/v1/stats";
   const isBatch = url.pathname === "/v1/explore";
-  if (request.method !== (isStats || isBatch ? "POST" : "GET")) {
-    return text(405, isStats || isBatch ? "Only POST is supported." : "Only GET is supported.");
+  const isSale = url.pathname === "/v1/sale";
+  const isPost = isStats || isBatch || isSale;
+  if (request.method !== (isPost ? "POST" : "GET")) {
+    return text(405, isPost ? "Only POST is supported." : "Only GET is supported.");
   }
 
   // A deployed Worker without its limits would be an open relay to IGDB and Steam: refuse instead.
@@ -67,7 +73,7 @@ export async function handle(request: Request, env: Env, fetcher: Fetch, cache: 
     return text(503, "Rate limits are not configured.", 0, { "Retry-After": "300" });
   }
 
-  const client = request.headers.get("CF-Connecting-IP") ?? "unknown";
+  const client = clientKey(request.headers.get("CF-Connecting-IP"));
   if (!(await allowed(env.ALL_LIMIT, client))) {
     return tooMany();
   }
@@ -79,6 +85,11 @@ export async function handle(request: Request, env: Env, fetcher: Fetch, cache: 
   if (isBatch) {
     return exploreBatch(request, env, fetcher, client);
   }
+
+  if (isSale) {
+    return saleRoute(request, env, fetcher, client);
+  }
+
   if (url.pathname === "/v1/genres") {
     return genresRoute(env, fetcher, client);
   }
@@ -177,6 +188,10 @@ export async function handle(request: Request, env: Env, fetcher: Fetch, cache: 
       byTitle = found?.byTitle ?? false;
     }
   } catch (e) {
+    if (e instanceof IgdbBusy) {
+      return tooMany();
+    }
+
     if (e instanceof UpstreamError) {
       // A timeout or outage says nothing about the game, so nothing is remembered; the app tries again later.
       return text(503, "Cover service is busy. Try again later.", 0, { "Retry-After": "300" });
@@ -238,6 +253,10 @@ async function igdbJson(request: Request, env: Env, fetcher: Fetch, cache: EdgeC
   try {
     found = await find();
   } catch (e) {
+    if (e instanceof IgdbBusy) {
+      return tooMany();
+    }
+
     if (e instanceof UpstreamError) {
       return text(503, "Details service is busy. Try again later.", 0, { "Retry-After": "300" });
     }
@@ -261,7 +280,7 @@ const GENRES_TTL_MS = 7 * 24 * 3600 * 1000;
 
 /**
  * A shared list kept in R2 (key), fetched from IGDB when missing or older than ttl. An upstream call costs a
- * client token and an app-wide IGDB token like a batch call; when IGDB or the limits say no, a stale copy is
+ * client token, and each IGDB call a turn from the shared IGDB budget; when IGDB or the limits say no, a stale copy is
  * served rather than nothing.
  */
 async function sharedList(env: Env, client: string, key: string, ttl: number, fetchList: () => Promise<object>): Promise<Response> {
@@ -278,11 +297,7 @@ async function sharedList(env: Env, client: string, key: string, ttl: number, fe
     return staleOr(404, "Not available.", "3600");
   }
 
-  if (env.REQUIRE_LIMITS === "true" && env.IGDB_LIMIT === undefined) {
-    return text(503, "Rate limits are not configured.", 0, { "Retry-After": "300" });
-  }
-
-  if (!(await allowed(env.UPSTREAM_LIMIT, client)) || !(await allowed(env.IGDB_LIMIT, "igdb"))) {
+  if (!(await allowed(env.UPSTREAM_LIMIT, client))) {
     return staleOr(429, "Too many requests. Try again in a minute.", "60");
   }
 
@@ -290,6 +305,10 @@ async function sharedList(env: Env, client: string, key: string, ttl: number, fe
   try {
     body = JSON.stringify({ v: 1, ...(await fetchList()) });
   } catch (e) {
+    if (e instanceof IgdbBusy) {
+      return staleOr(429, "Too many requests. Try again in a minute.", "60");
+    }
+
     if (e instanceof UpstreamError) {
       return staleOr(503, "Service is busy. Try again later.", "300");
     }
@@ -354,7 +373,7 @@ const MAX_BATCH_BYTES = 8 * 1024;
 /**
  * Explore info for many games at once (explore.ts findIgdbExploreBatch): saved answers come from R2 as in
  * the one-game route, with the same keys and miss markers, and the rest share a few IGDB calls. Each IGDB call
- * costs one UPSTREAM_LIMIT token (per client) and one IGDB_LIMIT token (whole app); nothing when everything is saved.
+ * costs one UPSTREAM_LIMIT token (per client) and one turn of the shared IGDB budget; nothing when everything is saved.
  */
 async function exploreBatch(request: Request, env: Env, fetcher: Fetch, client: string,
   sleep?: (ms: number) => Promise<void>): Promise<Response> {
@@ -410,14 +429,10 @@ async function exploreBatch(request: Request, env: Env, fetcher: Fetch, client: 
     if (!env.IGDB_CLIENT_ID || !env.IGDB_CLIENT_SECRET) {
       open.forEach((i) => (results[i] = "later"));
     } else {
-      // Fail closed: a deployed Worker without the app-wide IGDB limit would let batches use up IGDB's 4 a second.
-      if (env.REQUIRE_LIMITS === "true" && env.IGDB_LIMIT === undefined) {
-        return text(503, "Rate limits are not configured.", 0, { "Retry-After": "300" });
-      }
-
-      // One token per IGDB call, per client and for the whole app, so a batch is never cheaper upstream than the
-      // same lookups one game at a time. The first call refused means "wait"; a later one ends the batch early.
-      const mayCall = async () => (await allowed(env.UPSTREAM_LIMIT, client)) && (await allowed(env.IGDB_LIMIT, "igdb"));
+      // One client token per IGDB call, so a batch is never cheaper for a client than the same lookups one game
+      // at a time; each call also takes a turn from the shared IGDB budget (chargeIgdb). The first call refused
+      // means "wait"; a later one ends the batch early.
+      const mayCall = async () => allowed(env.UPSTREAM_LIMIT, client);
       if (!(await mayCall())) {
         return tooMany();
       }
@@ -478,6 +493,67 @@ export function parseBatch(raw: string): BatchGame[] | null {
   }
 
   return games;
+}
+
+const MAX_SALE_BYTES = 1024;
+
+/**
+ * Explore's On sale view (sale.ts): the best current deal for each suggested game. Saved mappings and prices
+ * come from R2; each upstream call (IGDB or IsThereAnyDeal) costs one UPSTREAM_LIMIT token for the client, and
+ * an IGDB call a turn of the shared IGDB budget, an IsThereAnyDeal call an app-wide ITAD_LIMIT token. The answer is per country and changes hourly, so it's never cached at the edge.
+ */
+async function saleRoute(request: Request, env: Env, fetcher: Fetch, client: string): Promise<Response> {
+  if ((request.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase() !== "application/json") {
+    return text(415, "Send JSON.");
+  }
+
+  if (Number(request.headers.get("content-length") ?? "0") > MAX_SALE_BYTES) {
+    return text(413, "Too large.");
+  }
+
+  const raw = await readCapped(request, MAX_SALE_BYTES);
+  if (raw === null) {
+    return text(413, "Too large.");
+  }
+
+  const ask = parseSaleRequest(raw);
+  if (ask === null) {
+    return text(400, "Not a sale request.");
+  }
+
+  if (!env.ITAD_API_KEY || !env.IGDB_CLIENT_ID || !env.IGDB_CLIENT_SECRET) {
+    // Not configured: the app hides prices and asks again later.
+    return text(404, "Sale prices are not available.", 3600);
+  }
+
+  if (env.REQUIRE_LIMITS === "true" && env.ITAD_LIMIT === undefined) {
+    return text(503, "Rate limits are not configured.", 0, { "Retry-After": "300" });
+  }
+
+  let calls = 0;
+  let refused = false;
+  const results = await findSales(env, fetcher, ask.games, ask.country, async (which) => {
+    // IGDB calls also take a turn from the shared IGDB budget, where they are made (chargeIgdb).
+    const ok = !refused && (await allowed(env.UPSTREAM_LIMIT, client))
+      && (which === "igdb" || (await allowed(env.ITAD_LIMIT, which)));
+    refused ||= !ok;
+    calls += ok ? 1 : 0;
+    return ok;
+  });
+
+  // Nothing at all could be answered because a limit said no: "wait", like every other route.
+  if (refused && calls === 0 && results.every((r) => r === "later")) {
+    return tooMany();
+  }
+
+  if (results.every((r) => r === "later")) {
+    return text(503, "Sale service is busy. Try again later.", 0, { "Retry-After": "300" });
+  }
+
+  const body = JSON.stringify({ v: 1, games: results.map((r) => (r === "later" ? { later: true } : r === "none" ? { none: true } : r)) });
+  return new Response(body, {
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
+  });
 }
 
 /** Stores whose ID IGDB knows directly (external games), so no title is needed. */
@@ -552,7 +628,7 @@ async function stats(request: Request, env: Env): Promise<Response> {
     return text(503, "Rate limits are not configured.", 0, { "Retry-After": "300" });
   }
 
-  if (!(await allowed(env.STATS_LIMIT, request.headers.get("CF-Connecting-IP") ?? "unknown"))) {
+  if (!(await allowed(env.STATS_LIMIT, clientKey(request.headers.get("CF-Connecting-IP"))))) {
     return tooMany();
   }
 
@@ -618,6 +694,44 @@ async function readCapped(request: Request, cap: number): Promise<string | null>
   }
 }
 
+/**
+ * Who the per-client limits count: an IPv4 address as it is, an IPv6 address by its /64 network, because one
+ * connection usually holds a whole /64 and could otherwise step through addresses to dodge the limits.
+ */
+export function clientKey(ip: string | null): string {
+  const raw = (ip ?? "").trim().toLowerCase();
+  if (raw === "") {
+    return "unknown";
+  }
+
+  if (!raw.includes(":")) {
+    return raw;
+  }
+
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(raw);
+  if (mapped !== null) {
+    return mapped[1];
+  }
+
+  const halves = raw.split("::");
+  if (halves.length > 2) {
+    return raw;
+  }
+
+  const groups = (part: string) => (part === "" ? [] : part.split(":"));
+  const head = groups(halves[0]);
+  const tail = halves.length === 2 ? groups(halves[1]) : [];
+  // A dotted IPv4 tail (like ::1.2.3.4) fills the last two groups, so it never reaches the first four.
+  const tailLength = tail.reduce((n, g) => n + (g.includes(".") ? 2 : 1), 0);
+  const all = halves.length === 2 ? [...head, ...Array<string>(Math.max(0, 8 - head.length - tailLength)).fill("0"), ...tail] : head;
+  const prefix = all.slice(0, 4);
+  if (prefix.length < 4 || !prefix.every((g) => /^[0-9a-f]{1,4}$/.test(g))) {
+    return raw;
+  }
+
+  return `${prefix.map((g) => parseInt(g, 16).toString(16)).join(":")}::/64`;
+}
+
 async function allowed(limiter: Env["ALL_LIMIT"], client: string): Promise<boolean> {
   return limiter === undefined || (await limiter.limit({ key: client })).success;
 }
@@ -658,14 +772,51 @@ async function download(fetcher: Fetch, url: string, max = MAX_IMAGE_BYTES): Pro
     return null;
   }
 
-  let data: ArrayBuffer;
+  // Counted as it arrives: a missing or understated Content-Length can't make the Worker hold more than max.
+  const data = await readImage(response, max);
+  return data !== null && data.byteLength > 0 && sniff(data) === type ? { data: data.buffer as ArrayBuffer, type } : null;
+}
+
+/**
+ * The body, read in chunks and counted against max; null as soon as it passes max (the download is cancelled
+ * then, and nothing is kept). A stream cut off part way throws UpstreamError, so it is never remembered as a miss.
+ */
+export async function readImage(response: Response, max: number): Promise<Uint8Array | null> {
+  if (response.body === null) {
+    return new Uint8Array(0);
+  }
+
+  const reader = response.body.getReader();
+  const parts: Uint8Array[] = [];
+  let total = 0;
   try {
-    data = await response.arrayBuffer();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+
+      total += value.byteLength;
+      if (total > max) {
+        await reader.cancel().catch(() => undefined);
+        return null;
+      }
+
+      parts.push(value);
+    }
   } catch {
+    await reader.cancel().catch(() => undefined);
     throw new UpstreamError("Image download was cut off.");
   }
 
-  return data.byteLength > 0 && data.byteLength <= max && sniff(new Uint8Array(data)) === type ? { data, type } : null;
+  const bytes = new Uint8Array(total);
+  let at = 0;
+  for (const p of parts) {
+    bytes.set(p, at);
+    at += p.byteLength;
+  }
+
+  return bytes;
 }
 
 /** The type the bytes actually are, so a mislabelled response is never stored or served as an image. */

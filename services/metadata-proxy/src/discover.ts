@@ -1,5 +1,5 @@
 import { GAME_FIELDS, shapeGame, type ExploreGame } from "./explore";
-import { igdbRows, igdbToken, type Env, type Fetch } from "./upstream";
+import { igdbRows, igdbAuth, UpstreamError, type Env, type Fetch } from "./upstream";
 
 /**
  * Explore's "New" and "Upcoming" lists and its genre filters: the same lists for everyone, so nothing about
@@ -31,7 +31,7 @@ const GENRE_NAME = /^[\p{L}\p{N} &'/(),.+-]{1,40}$/u;
 
 /** IGDB's genres, by name; checked and capped. Throws UpstreamError when IGDB can't answer. */
 export async function findGenres(env: Env, fetcher: Fetch): Promise<Genre[]> {
-  const token = await igdbToken(env, fetcher);
+  const token = await igdbAuth(env, fetcher);
   const rows = await igdbRows(env, fetcher, token, "genres", "fields id, name; sort name asc; limit 100;");
   const genres: Genre[] = [];
   for (const row of rows) {
@@ -40,6 +40,11 @@ export async function findGenres(env: Env, fetcher: Fetch): Promise<Genre[]> {
     if (typeof id === "number" && Number.isSafeInteger(id) && id > 0 && GENRE_NAME.test(name) && !genres.some((g) => g.id === id)) {
       genres.push({ id, name });
     }
+  }
+
+  // IGDB always lists genres: none (or none usable) is a bad answer, not a fact worth keeping for a week.
+  if (genres.length === 0) {
+    throw new UpstreamError("IGDB listed no usable genres");
   }
 
   return genres.slice(0, 60);
@@ -53,7 +58,7 @@ export async function findDiscover(env: Env, fetcher: Fetch, kind: DiscoverKind,
     ? `first_release_date >= ${now - NEW_DAYS * day} & first_release_date <= ${now}`
     : `first_release_date > ${now} & first_release_date <= ${now + UPCOMING_DAYS * day}`;
   const byGenre = genre === null ? "" : ` & genres = (${genre})`;
-  const token = await igdbToken(env, fetcher);
+  const token = await igdbAuth(env, fetcher);
   const rows = await igdbRows(env, fetcher, token, "games",
     `fields ${[...GAME_FIELDS, "hypes", "release_dates.platform", "release_dates.date", "release_dates.date_format"].join(", ")}; where platforms = (${PC}) & game_type = (${PLAYABLE_TYPES}) & ${when}${byGenre}; sort hypes desc; limit ${DISCOVER_LIMIT};`);
   const games: DiscoverGame[] = [];
@@ -63,6 +68,12 @@ export async function findDiscover(env: Env, fetcher: Fetch, kind: DiscoverKind,
       const hypes = typeof row.hypes === "number" && Number.isFinite(row.hypes) ? Math.min(10_000_000, Math.max(0, Math.floor(row.hypes))) : 0;
       games.push({ ...g, hypes, precision: precision(row) });
     }
+  }
+
+  // Rows that all fail to shape are a bad answer, and so is an empty list without a genre (there are always new
+  // and upcoming PC games): stored, either would blank the list for everyone for hours.
+  if ((rows.length > 0 && games.length === 0) || (genre === null && rows.length === 0)) {
+    throw new UpstreamError("IGDB returned no usable games");
   }
 
   return games;
