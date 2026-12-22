@@ -10,10 +10,11 @@ its launcher expects, and keeps your library and playtime on your PC.
 - Installs for your Windows account only. It needs no administrator prompt. Omnishelf updates itself
   from the releases on this page.
 
-## This is the first release from this repository
+## What's new
 
-If you installed an earlier test build, install this release once over it. Your library, playtime and
-settings are kept. From then on, updates arrive automatically.
+No app changes in this release. It goes with an update to Omnishelf's art and game info server, which adds
+the On sale view's price lookups and steadier cover and Explore lookups. If you are on an earlier build that
+can't update itself, install this release once over it. Your library, playtime and settings are kept.
 
 ## What you get
 
