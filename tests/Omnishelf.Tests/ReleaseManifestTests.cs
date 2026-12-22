@@ -85,6 +85,17 @@ public sealed class ReleaseFeedsTests : IDisposable
     }
 
     [Fact]
+    public void A_package_of_another_version_is_never_signed()
+    {
+        File.WriteAllText(Path.Combine(dir, "OmnishelfApp-0.1.3500-win-x64-full.nupkg"), "old package");
+        File.WriteAllText(Path.Combine(dir, "releases.win-x64.json"), """
+            {"Assets":[{"PackageId":"OmnishelfApp","Version":"0.1.3500","Type":"Full","FileName":"OmnishelfApp-0.1.3500-win-x64-full.nupkg","SHA256":"x","Size":11}]}
+            """);
+        Assert.Throws<RulesFormatException>(() => ReleaseFeeds.FullPackages(dir, "0.1.3600").ToList());
+        Assert.Single(ReleaseFeeds.FullPackages(dir, "0.1.3500"));
+    }
+
+    [Fact]
     public void A_feed_without_a_package_of_this_build_fails()
     {
         File.WriteAllText(Path.Combine(dir, "releases.win-x64.json"), """{"Assets":[]}""");

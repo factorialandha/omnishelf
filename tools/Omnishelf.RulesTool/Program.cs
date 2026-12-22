@@ -7,9 +7,9 @@ using Omnishelf.Rules;
 // omnishelf-rules sign   <bundle.json> <out.sig>    private key PEM from OMNISHELF_RULES_KEY (CI secret, main only)
 // omnishelf-rules verify <bundle.json> <bundle.sig> <public-key-base64>
 // omnishelf-rules verify-pinned <bundle.json> <bundle.sig>   against the keys this build pins (RulesKeys)
-// omnishelf-rules sign-release <releases-dir> <out-dir>      a signed manifest per full package in vpk's feeds;
+// omnishelf-rules sign-release <releases-dir> <out-dir> <version>   a signed manifest per full package in vpk's feeds;
 //                                                             private key PEM from OMNISHELF_RELEASE_KEY (CI secret, main and beta)
-// omnishelf-rules verify-release-pinned <releases-dir> <out-dir>   every manifest against ReleaseKeys and its package
+// omnishelf-rules verify-release-pinned <releases-dir> <out-dir> <version>   every manifest against ReleaseKeys and its package
 // (keygen makes the release key too: store it as OMNISHELF_RELEASE_KEY and pin its public key in ReleaseKeys.)
 var invariant = CultureInfo.InvariantCulture;
 try
@@ -112,7 +112,7 @@ try
             }
         }
 
-        case ["sign-release", var releasesDir, var outDir]:
+        case ["sign-release", var releasesDir, var outDir, var runVersion]:
         {
             var pem = Environment.GetEnvironmentVariable("OMNISHELF_RELEASE_KEY");
             if (string.IsNullOrWhiteSpace(pem))
@@ -131,7 +131,7 @@ try
 
             Directory.CreateDirectory(outDir);
             var signed = 0;
-            foreach (var manifest in ReleaseFeeds.FullPackages(releasesDir))
+            foreach (var manifest in ReleaseFeeds.FullPackages(releasesDir, runVersion))
             {
                 var bytes = manifest.ToBytes();
                 var name = ReleaseManifest.AssetName(manifest.PackageId, manifest.Version, manifest.Channel);
@@ -150,7 +150,7 @@ try
             return 0;
         }
 
-        case ["verify-release-pinned", var releasesDir, var outDir]:
+        case ["verify-release-pinned", var releasesDir, var outDir, var runVersion]:
         {
             // The release job's check that every package has a manifest signed by a key this build pins, matching it.
             var keys = ReleaseKeys.Pinned.Select(k => RulesSignature.ImportPinnedKey(k)).ToList();
@@ -162,7 +162,7 @@ try
                     return 1;
                 }
 
-                var expected = ReleaseFeeds.FullPackages(releasesDir).ToList();
+                var expected = ReleaseFeeds.FullPackages(releasesDir, runVersion).ToList();
                 foreach (var want in expected)
                 {
                     var path = Path.Combine(outDir, ReleaseManifest.AssetName(want.PackageId, want.Version, want.Channel));
@@ -184,7 +184,7 @@ try
         }
 
         default:
-            Console.Error.WriteLine("Usage: omnishelf-rules check <bundle> | keygen <key.pem> | sign <bundle> <out.sig> | verify <bundle> <sig> <public-key-base64> | verify-pinned <bundle> <sig> | sign-release <releases-dir> <out-dir> | verify-release-pinned <releases-dir> <out-dir>");
+            Console.Error.WriteLine("Usage: omnishelf-rules check <bundle> | keygen <key.pem> | sign <bundle> <out.sig> | verify <bundle> <sig> <public-key-base64> | verify-pinned <bundle> <sig> | sign-release <releases-dir> <out-dir> <version> | verify-release-pinned <releases-dir> <out-dir> <version>");
             return 2;
     }
 }
