@@ -327,6 +327,15 @@ describe("opt-in stats", () => {
     expect(t.calls).toEqual([]);
   });
 
+  it("takes a launcher's lost list of games that aren't installed", async () => {
+    const t = setup(false);
+    const s = sink();
+    t.env.STATS = s;
+    const res = await handle(post({ ...good, failures: { "owned:steam:failed": 1, "owned:gog:empty": 1 } }), t.env, t.fetcher);
+    expect(res.status).toBe(204);
+    expect(s.points[0].blobs?.[5]).toBe("owned:gog:empty=1,owned:steam:failed=1");
+  });
+
   it.each([
     ["an extra key", { ...good, id: "abc" }],
     ["a title in a launcher name", { ...good, launchers: { "Half-Life": "1-9" } }],
