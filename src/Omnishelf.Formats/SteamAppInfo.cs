@@ -131,9 +131,10 @@ public static class SteamAppInfo
     /// <summary>
     /// The wanted apps in one shard file: a header, an index (app ID, data offset, data size, summary size,
     /// summary), the shard's own string table, then each app's KeyValues. The parts must fill the file
-    /// exactly, so a half-written shard is an error.
+    /// exactly, so a half-written shard is an error. So is an app that <see cref="ShardOf"/> puts elsewhere:
+    /// if Steam ever spreads apps differently, the read fails out loud instead of missing games.
     /// </summary>
-    public static IReadOnlyDictionary<uint, SteamAppInfoEntry> ReadShard(ReadOnlySpan<byte> data, IReadOnlySet<uint> wanted)
+    public static IReadOnlyDictionary<uint, SteamAppInfoEntry> ReadShard(ReadOnlySpan<byte> data, int shard, IReadOnlySet<uint> wanted)
     {
         if (data.Length > MaxBytes)
         {
@@ -146,7 +147,12 @@ public static class SteamAppInfo
             throw new FormatException("appinfo shard has an unknown version");
         }
 
-        r.Take(3 * 4); // universe, shard number, shard count
+        r.U32(); // universe
+        if (r.U32() != shard || r.U32() != ShardCount)
+        {
+            throw new FormatException("appinfo shard is not the one its name says");
+        }
+
         var appCount = r.U32();
         var indexSize = r.U32();
         var stringCount = r.U32();
@@ -171,6 +177,11 @@ public static class SteamAppInfo
         for (var n = 0u; n < appCount; n++)
         {
             var appId = index.U32();
+            if (ShardOf(appId) != shard)
+            {
+                throw new FormatException("appinfo shard holds an app of another shard");
+            }
+
             var offset = index.U32();
             var size = index.U32();
             var summarySize = index.U32();

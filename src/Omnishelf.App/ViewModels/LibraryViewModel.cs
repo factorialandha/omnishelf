@@ -4,6 +4,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.Input;
 using Omnishelf.App.Services;
+using Omnishelf.Core.Accounts;
 using Omnishelf.Core.Detection;
 using Omnishelf.Core.Launch;
 using Omnishelf.Core.Sources;
@@ -1722,6 +1723,7 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
             var manual = new ManualSource(manualEntries);
             var toScan = all.Where(s => !off.Contains(s.Id.Value)).Append(manual).ToList();
             var scanned = await ScanWithProgressAsync(new DetectionRunner(CreateHost(), includeOwned: ShowOwnedGames), toScan, quiet);
+            scanned = await KeepOwnedListsAsync(scanned, all.Where(s => off.Contains(s.Id.Value)).Select(s => s.Id).ToList());
             var byId = scanned.ToDictionary(r => r.Source.Id.Value, StringComparer.Ordinal);
             lastResults = ApplyAccounts([.. all.Append(manual).Select(s => byId.GetValueOrDefault(s.Id.Value)
                 ?? new SourceResult(s, SourceStatus.NotInstalled, SourceProbe.NotInstalled, [], null, TimeSpan.Zero, []))]);
@@ -1732,6 +1734,12 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
                 if (r.Status is SourceStatus.Failed or SourceStatus.TimedOut)
                 {
                     CountFailure(r.Status == SourceStatus.Failed ? "scan:failed" : "scan:timeout", r.Source.Id);
+                }
+
+                // Once a run, not once a scan: the same broken file fails every time.
+                if (r.OwnedLoss != OwnedLoss.None && ownedLossCounted.Add(r.Source.Id))
+                {
+                    CountFailure(r.OwnedLoss == OwnedLoss.Failed ? "owned:failed" : "owned:empty", r.Source.Id);
                 }
             }
         }
@@ -1788,6 +1796,30 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(StatsPreview));
         _ = SendStatsIfDueAsync();
         _ = CheckRulesIfDueAsync();
+    }
+
+    // ---- The last good list of games that aren't installed ------------------------------------
+
+    /// <summary>Where the lists are kept; tests point it elsewhere.</summary>
+    internal static Func<OwnedListKeeper> CreateOwnedLists { get; set; } = () => new OwnedListKeeper(new AccountImportStore(Services.AppData.In("owned")));
+
+    /// <summary>Launchers whose lost list was already counted for the usage summary since the app started.</summary>
+    private readonly HashSet<SourceId> ownedLossCounted = [];
+
+    /// <summary>Saves each launcher's good list, or falls back to it, on a worker thread. A turned-off launcher's list is deleted.</summary>
+    private Task<List<SourceResult>> KeepOwnedListsAsync(List<SourceResult> scanned, List<SourceId> turnedOff)
+    {
+        var owned = ShowOwnedGames;
+        var lists = CreateOwnedLists();
+        return Task.Run(() =>
+        {
+            foreach (var source in turnedOff)
+            {
+                lists.Forget(source);
+            }
+
+            return scanned.Select(r => lists.Apply(r, owned, DateTimeOffset.UtcNow)).ToList();
+        });
     }
 
     // ---- Start screen: which launchers have answered during a visible scan ---------------------
