@@ -21,7 +21,7 @@ export const COUNT_BUCKETS = ["0", "1-9", "10-49", "50-199", "200+"] as const;
 export const FEATURES = ["owned", "merge", "tv", "tray", "manual", "covers"] as const;
 
 /** Failure keys are "{area}:{launcher}:{how}". */
-const FAILURE_KINDS = ["scan:failed", "scan:timeout", "launch:error", "launch:blocked", "launch:notstarted", "install:error"];
+const FAILURE_KINDS = ["scan:failed", "scan:timeout", "owned:failed", "owned:empty", "launch:error", "launch:blocked", "launch:notstarted", "install:error"];
 const FAILURE_SOURCES = [...SOURCES, "manual"] as readonly string[];
 const MAX_COUNT = 99;
 const MAX_FAILURE_KINDS = 40;

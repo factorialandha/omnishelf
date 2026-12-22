@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using Omnishelf.Core.Accounts;
 using Omnishelf.Core.Detection;
 
 using Omnishelf.App.Resources;
@@ -28,6 +29,8 @@ public sealed partial class SourceStatusViewModel(SourceResult result, bool enab
             {
                 OnPropertyChanged(nameof(Summary));
                 OnPropertyChanged(nameof(IsProblem));
+                OnPropertyChanged(nameof(OwnedNotice));
+                OnPropertyChanged(nameof(HasOwnedNotice));
                 OnPropertyChanged(nameof(ToggleName));
                 toggled?.Invoke(this, value);
             }
@@ -48,6 +51,13 @@ public sealed partial class SourceStatusViewModel(SourceResult result, bool enab
     public string? Detail => result.Error;
 
     public bool IsProblem => enabled && result.Status is SourceStatus.Failed or SourceStatus.TimedOut;
+
+    /// <summary>The games that aren't installed couldn't be read, and which list shows instead; null when all is well.</summary>
+    public string? OwnedNotice => !enabled || result.OwnedLoss == OwnedLoss.None ? null
+        : result.OwnedListFrom is { } from ? Strings.Format(Strings.CantReadNotInstalledShowingListFromX, from.ToLocalTime())
+        : Strings.CantReadNotInstalled;
+
+    public bool HasOwnedNotice => OwnedNotice is not null;
 
     public bool IsInstalled => enabled && result.Status != SourceStatus.NotInstalled;
 

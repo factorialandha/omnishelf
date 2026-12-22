@@ -299,13 +299,19 @@ public sealed class OwnedGamesTests
     [Fact]
     public void AppInfo_shard_rejects_truncated_and_garbage_input()
     {
-        var good = AppInfoShard((400, "Portal", "Game"), (620, "Portal 2", "Game"));
+        var shard = SteamAppInfo.ShardOf(400);
+        var neighbour = Enumerable.Range(1_000, 100_000).Select(i => (uint)i).First(i => SteamAppInfo.ShardOf(i) == shard);
+        var good = AppInfoShard((400, "Portal", "Game"), (neighbour, "Neighbour", "Game"));
         var wanted = new HashSet<uint> { 400 };
-        Assert.Equal("Portal", Assert.Single(SteamAppInfo.ReadShard(good, wanted)).Value.Name);
+        Assert.Equal("Portal", Assert.Single(SteamAppInfo.ReadShard(good, shard, wanted)).Value.Name);
         for (var cut = 0; cut < good.Length; cut++)
         {
-            Assert.Throws<Omnishelf.Formats.FormatException>(() => SteamAppInfo.ReadShard(good.AsSpan(0, cut), wanted));
+            Assert.Throws<Omnishelf.Formats.FormatException>(() => SteamAppInfo.ReadShard(good.AsSpan(0, cut), shard, wanted));
         }
+
+        // A shard under another's name, and an app in the wrong shard, are errors, not missing games.
+        Assert.Throws<Omnishelf.Formats.FormatException>(() => SteamAppInfo.ReadShard(good, shard ^ 1, wanted));
+        Assert.Throws<Omnishelf.Formats.FormatException>(() => SteamAppInfo.ReadShard(AppInfoShard((400, "Portal", "Game"), (620, "Portal 2", "Game")), shard, wanted));
 
         var random = new Random(7);
         for (var i = 0; i < 5000; i++)
@@ -318,7 +324,7 @@ public sealed class OwnedGamesTests
 
             try
             {
-                SteamAppInfo.ReadShard(junk, wanted);
+                SteamAppInfo.ReadShard(junk, shard, wanted);
             }
             catch (Omnishelf.Formats.FormatException)
             {

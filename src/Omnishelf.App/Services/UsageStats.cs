@@ -41,7 +41,7 @@ public static class UsageStats
     public const int MaxFailureKinds = 40;
 
     /// <summary>What a failure can be: where it happened, for which launcher, and how it failed.</summary>
-    public static readonly IReadOnlyList<string> FailureKinds = ["scan:failed", "scan:timeout", "launch:error", "launch:blocked", "launch:notstarted", "install:error"];
+    public static readonly IReadOnlyList<string> FailureKinds = ["scan:failed", "scan:timeout", "owned:failed", "owned:empty", "launch:error", "launch:blocked", "launch:notstarted", "install:error"];
 
     /// <summary>"scan:steam:timeout": the kind with the launcher in the middle.</summary>
     public static string FailureKey(string kind, string source)

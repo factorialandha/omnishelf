@@ -34,7 +34,7 @@ launcher changes without a new version. It is checked for Omnishelf's signature 
 
 **A weekly summary** (off unless you turn it on). Once a week Omnishelf sends its server the Omnishelf and
 Windows versions, which launchers are installed with a rough game count, which settings are on, and counts
-of failed scans, failed launches and crashes. It carries no ID, game names, paths or account names. Settings
+of failed scans, launchers whose game list couldn't be read, failed launches and crashes. It carries no ID, game names, paths or account names. Settings
 shows you the exact text before it's sent. The server keeps only the counts, and not your IP address.
 
 **Store sign-in** (only if you sign in, in Settings > Launchers and accounts). You sign in on the store's
