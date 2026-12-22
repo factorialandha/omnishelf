@@ -145,7 +145,7 @@ public sealed class RulesBundleTests : IDisposable
             store.TryAccept(v5, RulesSignature.Sign(v5, signer));
         }
 
-        File.Delete(Path.Combine(folder, "rules.json"));
+        File.Delete(Path.Combine(folder, "rules.bin"));
         using var reopened = Store();
         var v4 = Bundle(4);
         Assert.Equal(RulesAcceptResult.NotNewer, reopened.TryAccept(v4, RulesSignature.Sign(v4, signer)));
@@ -235,10 +235,32 @@ public sealed class RulesBundleTests : IDisposable
             store.TryAccept(v5, RulesSignature.Sign(v5, signer));
         }
 
+        // As an older build's pair: the saved generation wins.
         File.WriteAllBytes(Path.Combine(folder, "rules.json"), v3);
         File.WriteAllBytes(Path.Combine(folder, "rules.json.sig"), v3Sig);
-        using var reopened = Store();
-        Assert.Equal(1, reopened.Current.Version);
+        using (var reopened = Store())
+        {
+            Assert.Equal(5, reopened.Current.Version);
+        }
+
+        // As a whole generation: the floor (5, in accepted-version) refuses it.
+        var other = Path.Combine(Path.GetTempPath(), "omnishelf-rules-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using (var v3Store = new RulesStore(other, [PublicKey], Bundle(1)))
+            {
+                Assert.Equal(RulesAcceptResult.Accepted, v3Store.TryAccept(v3, v3Sig));
+            }
+
+            File.Copy(Path.Combine(other, "rules.bin"), Path.Combine(folder, "rules.bin"), overwrite: true);
+        }
+        finally
+        {
+            Directory.Delete(other, recursive: true);
+        }
+
+        using var again = Store();
+        Assert.Equal(1, again.Current.Version);
     }
 
     [Fact]
@@ -250,7 +272,7 @@ public sealed class RulesBundleTests : IDisposable
             store.TryAccept(v5, RulesSignature.Sign(v5, signer));
         }
 
-        var path = Path.Combine(folder, "rules.json");
+        var path = Path.Combine(folder, "rules.bin");
         var bytes = File.ReadAllBytes(path);
         bytes[^3] ^= 0x01;
         File.WriteAllBytes(path, bytes);
