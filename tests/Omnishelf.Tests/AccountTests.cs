@@ -408,4 +408,29 @@ public sealed class AccountTests : IDisposable
         var steamOwned = new DetectedGame(SourceId.Steam, "570", "Dota 2", null) { IsInstalled = false };
         Assert.False(LaunchPlanValidator.Validate(new LaunchPlan.LauncherExe(@"C:\Steam\steam.exe", ["-applaunch", "570"]), steamOwned, probe).Allowed);
     }
+
+    [Fact]
+    public async Task An_answer_cut_off_halfway_is_a_network_failure_like_any_other()
+    {
+        using var content = new StreamContent(new CutStream());
+        await Assert.ThrowsAsync<HttpRequestException>(() => AccountHttp.ReadCappedAsync(content, TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>Some bytes, then what HttpClient throws when the connection drops before the end.</summary>
+    private sealed class CutStream : MemoryStream
+    {
+        private bool started;
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (started)
+            {
+                throw new HttpIOException(HttpRequestError.ResponseEnded);
+            }
+
+            started = true;
+            buffer.Span[0] = (byte)'{';
+            return ValueTask.FromResult(1);
+        }
+    }
 }

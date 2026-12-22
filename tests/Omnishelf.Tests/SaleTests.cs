@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Omnishelf.Core.Sources;
 using Omnishelf.Library;
 using Xunit;
 
@@ -129,5 +130,38 @@ public sealed class SaleTests : IDisposable
         Assert.Empty((await cache.GetSalesAsync([1], "GBR", ct)).Deals);
         Assert.Empty((await cache.GetSalesAsync([], "GB", ct)).Deals);
         Assert.Equal(3, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task A_price_outage_doesnt_hold_up_art()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var handler = new Handler((request, _) =>
+        {
+            if (request.RequestUri!.AbsolutePath != "/v1/sale")
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3]) };
+            }
+
+            asked.TrySetResult();
+            var busy = new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+            busy.Headers.Add("Retry-After", "300");
+            return busy;
+        });
+        using var cache = new CoverCache(new HttpClient(handler), new Uri("https://proxy.test/"), folder);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var sale = cache.GetSalesAsync([1], "GB", stop.Token);
+        await asked.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+
+        // More covers than there are download slots: the waiting price lookup holds none of them.
+        var covers = Enumerable.Range(1, 5).Select(i =>
+            cache.GetAsync(new DetectedGame(SourceId.Steam, $"{570 + i}", $"Game {i}", $@"C:\Steam\g{i}"), ct));
+        Assert.All(await Task.WhenAll(covers).WaitAsync(TimeSpan.FromSeconds(10), ct), Assert.NotNull);
+        Assert.Equal(TimeSpan.Zero, cache.PausedFor);
+        Assert.False(sale.IsCompleted);
+
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => sale);
     }
 }
