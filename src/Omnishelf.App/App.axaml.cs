@@ -68,7 +68,9 @@ public sealed class App : Application
                 updates.Cancel();
                 updater.ApplyOnExit();
             };
+            // Quit from the tray shuts down without asking first (no ShutdownRequested), so Exit closes the library too.
             desktop.ShutdownRequested += (_, _) => vm.Dispose();
+            desktop.Exit += (_, _) => vm.Dispose();
             _ = vm.RefreshAsync();
             _ = vm.TrackAsync();
             if (IdleCheck.File is { } idleFile)

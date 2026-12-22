@@ -876,8 +876,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        await using var stream = await file.OpenWriteAsync();
-        await vm.ExportSettingsAsync(stream, data);
+        await vm.ExportSettingsAsync(file.OpenWriteAsync, data);
     }
 
     private static readonly FilePickerFileType ReportFileType = new("Text file") { Patterns = ["*.txt"] };
@@ -896,8 +895,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        await using var stream = await file.OpenWriteAsync();
-        await vm.WriteReportAsync(stream, file.TryGetLocalPath());
+        await vm.WriteReportAsync(file.OpenWriteAsync, file.TryGetLocalPath());
     }
 
     private async Task ImportSettingsAsync(LibraryViewModel vm)
@@ -913,8 +911,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        await using var stream = await files[0].OpenReadAsync();
-        await vm.ImportSettingsAsync(stream);
+        await vm.ImportSettingsAsync(files[0].OpenReadAsync);
     }
 
     private void ApplyTvMode(bool on)

@@ -1,4 +1,4 @@
-import { igdbRows, igdbToken, upstream, UpstreamError, type Env, type Fetch } from "./upstream";
+import { igdbRows, igdbAuth, upstream, UpstreamError, type Env, type Fetch } from "./upstream";
 
 /**
  * Explore's "On sale" view: the current best price of games Explore suggested, from IsThereAnyDeal (ITAD).
@@ -137,7 +137,7 @@ async function mapToItad(env: Env, fetcher: Fetch, games: number[], mayCall: May
     return result;
   }
 
-  const token = await igdbToken(env, fetcher);
+  const token = await igdbAuth(env, fetcher);
   const list = games.join(",");
   const external = await igdbRows(env, fetcher, token, "external_games",
     `fields game, uid; where game = (${list}) & external_game_source = ${IGDB_STEAM}; limit 500;`);
@@ -204,10 +204,10 @@ async function mapToItad(env: Env, fetcher: Fetch, games: number[], mayCall: May
 
 /** Each game's best current deal in this country (lowest price with a cut), or null when none is on sale. */
 async function itadPrices(env: Env, fetcher: Fetch, ids: string[], country: string): Promise<Map<string, SaleDeal | null>> {
-  const rows = await itadPost(env, fetcher, `/games/prices/v3?country=${country}&deals=true&vouchers=false`, ids);
+  const rows = await itadPost(env, fetcher, `/games/prices/v3?country=${country}&deals=true&vouchers=false`, ids, true);
   const result = new Map<string, SaleDeal | null>(ids.map((id) => [id, null]));
   if (!Array.isArray(rows)) {
-    // A country ITAD doesn't price in, or an odd answer: nothing on sale (kept for an hour, like any price).
+    // A country ITAD doesn't price in (a 400), or an odd answer: nothing on sale (kept for an hour, like any price).
     return result;
   }
 
@@ -287,22 +287,24 @@ export function checkDeal(d: any): SaleDeal | null {
   };
 }
 
-/** POSTs a JSON list to ITAD with the Worker's key. A 4xx answer is null; a 5xx, 429 or outage throws. */
-async function itadPost(env: Env, fetcher: Fetch, path: string, body: string[]): Promise<any> {
+/**
+ * POSTs a JSON list to ITAD with the Worker's key. Anything but a success throws, so nothing is remembered from it:
+ * ITAD says "no such game" with a 200, never an error. With `refusable`, a 400 is null instead.
+ */
+async function itadPost(env: Env, fetcher: Fetch, path: string, body: string[], refusable = false): Promise<any> {
   const response = await upstream(fetcher, `${ITAD_API}${path}`, {
     method: "POST",
     headers: { "ITAD-API-Key": env.ITAD_API_KEY!, "Content-Type": "application/json" },
     body: JSON.stringify(body),
     redirect: "manual",
   });
-  if (response.status >= 500 || response.status === 429 || response.status === 401 || response.status === 403
-    || (response.status >= 300 && response.status < 400)) {
-    // A bad key or an unexpected redirect is an outage on our side, not an answer about the game: nothing is remembered.
-    throw new UpstreamError(`ITAD returned ${response.status}`);
+  if (refusable && response.status === 400) {
+    return null;
   }
 
   if (!response.ok) {
-    return null;
+    // A bad key, a refused request or an unexpected redirect is a fault on our side, not an answer about the game.
+    throw new UpstreamError(`ITAD returned ${response.status}`);
   }
 
   try {

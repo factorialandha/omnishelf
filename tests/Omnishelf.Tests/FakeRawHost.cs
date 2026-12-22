@@ -95,8 +95,16 @@ public sealed class FakeRawHost : IRawHost
     /// <summary>Symlinks: reading the key opens the value, as a link or junction would on Windows.</summary>
     public Dictionary<string, string> Links { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Files that are there but that Windows won't let this user read.</summary>
+    public HashSet<string> Unreadable { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     public byte[] ReadAllBytes(string path, long maxBytes, Func<string, bool> acceptFinalPath)
     {
+        if (Unreadable.Contains(path))
+        {
+            throw new UnauthorizedAccessException($"Access to the path '{path}' is denied.");
+        }
+
         var final = Links.TryGetValue(path, out var target) ? target : path;
         if (!files.TryGetValue(final, out var b))
         {
