@@ -12,8 +12,8 @@ its launcher expects, and keeps your library and playtime on your PC.
 
 ## What's new
 
-No app changes in this release. It goes with an update to Omnishelf's art and game info server, which adds
-the On sale view's price lookups and steadier cover and Explore lookups. If you are on an earlier build that
+No app changes in this release. It goes with an update to Omnishelf's art and game info server: steadier
+cover and Explore lookups, and groundwork for a coming feature. If you are on an earlier build that
 can't update itself, install this release once over it. Your library, playtime and settings are kept.
 
 ## What you get
