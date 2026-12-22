@@ -130,7 +130,7 @@ export function igdbSearches(source: Source, id: string, title: string | null): 
  * Null means IGDB answered and has no cover. Throws UpstreamError when IGDB couldn't answer.
  */
 export async function findIgdbCover(env: Env, fetcher: Fetch, source: Source, id: string, title: string | null): Promise<{ url: string; byTitle: boolean } | null> {
-  const token = await igdbToken(env, fetcher);
+  const token = await igdbAuth(env, fetcher);
 
   let imageId: string | null = null;
   let byTitle = false;
@@ -155,21 +155,39 @@ export async function findIgdbCover(env: Env, fetcher: Fetch, source: Source, id
   return imageId !== null && /^[a-z0-9]{1,40}$/.test(imageId) ? { url: `${IGDB_IMAGES}/t_cover_big_2x/${imageId}.jpg`, byTitle } : null;
 }
 
-async function igdbQuery(env: Env, fetcher: Fetch, token: string, endpoint: string, body: string,
+async function igdbQuery(env: Env, fetcher: Fetch, token: IgdbAuth, endpoint: string, body: string,
   pick: (row: any) => unknown): Promise<string | null> {
   const rows = await igdbRows(env, fetcher, token, endpoint, body);
   const value = pick(rows[0]);
   return typeof value === "string" ? value : null;
 }
 
-/** The rows an IGDB query returns (an empty list when it found nothing). Throws UpstreamError when IGDB couldn't answer. */
-export async function igdbRows(env: Env, fetcher: Fetch, token: string, endpoint: string, body: string): Promise<any[]> {
-  const response = await upstream(fetcher, `${IGDB_API}/${endpoint}`, {
-    method: "POST",
-    headers: { "Client-ID": env.IGDB_CLIENT_ID!, Authorization: `Bearer ${token}`, "Content-Type": "text/plain" },
-    body,
-  });
+/** The app token one request uses for its IGDB calls. Shared, so a token renewed after a 401 is used by the calls after it too. */
+export interface IgdbAuth {
+  token: string;
+}
+
+/** The saved app token, ready for one request's IGDB calls. */
+export async function igdbAuth(env: Env, fetcher: Fetch): Promise<IgdbAuth> {
+  return { token: await igdbToken(env, fetcher) };
+}
+
+/**
+ * The rows an IGDB query returns (an empty list when it found nothing). Throws UpstreamError when IGDB couldn't
+ * answer, or answered with anything but a list of objects: an odd answer says nothing about the game, so no
+ * caller may remember it as "not found". A 401 renews the token once (renewIgdbToken) and tries again; a
+ * second 401 is a temporary failure. A 429 never renews.
+ */
+export async function igdbRows(env: Env, fetcher: Fetch, auth: IgdbAuth, endpoint: string, body: string): Promise<any[]> {
+  let response = await igdbPost(env, fetcher, auth.token, endpoint, body);
+  if (response.status === 401) {
+    await response.body?.cancel();
+    auth.token = await renewIgdbToken(env, fetcher, auth.token);
+    response = await igdbPost(env, fetcher, auth.token, endpoint, body);
+  }
+
   if (!response.ok) {
+    await response.body?.cancel();
     throw new UpstreamError(`IGDB ${endpoint} returned ${response.status}`);
   }
 
@@ -180,8 +198,48 @@ export async function igdbRows(env: Env, fetcher: Fetch, token: string, endpoint
     throw new UpstreamError(`IGDB ${endpoint} returned malformed JSON`);
   }
 
-  return Array.isArray(rows) ? rows : [];
+  if (!Array.isArray(rows) || !rows.every(isRow)) {
+    throw new UpstreamError(`IGDB ${endpoint} returned an unexpected answer`);
+  }
+
+  return rows;
 }
+
+/** A JSON object (not null, not a list): the only thing IGDB lists rows as. */
+export function isRow(value: unknown): value is Record<string, any> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function igdbPost(env: Env, fetcher: Fetch, token: string, endpoint: string, body: string): Promise<Response> {
+  return upstream(fetcher, `${IGDB_API}/${endpoint}`, {
+    method: "POST",
+    headers: { "Client-ID": env.IGDB_CLIENT_ID!, Authorization: `Bearer ${token}`, "Content-Type": "text/plain" },
+    body,
+  });
+}
+
+interface SavedToken {
+  token: string;
+  expires: number;
+  etag: string;
+}
+
+/** The token saved in R2, or null when there is none or it can't be read. */
+async function savedToken(env: Env): Promise<SavedToken | null> {
+  const saved = await env.ART.get(TOKEN_KEY);
+  if (saved === null) {
+    return null;
+  }
+
+  try {
+    const json = (await saved.json()) as { token?: unknown; expires?: unknown };
+    return typeof json.token === "string" && typeof json.expires === "number" ? { token: json.token, expires: json.expires, etag: saved.etag } : null;
+  } catch {
+    return null;
+  }
+}
+
+const usable = (t: SavedToken | null, now = Date.now()): t is SavedToken => t !== null && t.expires > now + 60_000;
 
 /** A Twitch app token for IGDB, kept in R2 until shortly before it expires. */
 export async function igdbToken(env: Env, fetcher: Fetch): Promise<string> {
@@ -189,25 +247,59 @@ export async function igdbToken(env: Env, fetcher: Fetch): Promise<string> {
     throw new UpstreamError("IGDB keys are not set.");
   }
 
-  const cached = await env.ART.get(TOKEN_KEY);
-  if (cached !== null) {
-    const saved = (await cached.json()) as { token: string; expires: number };
-    if (saved.expires > Date.now() + 60_000) {
-      return saved.token;
+  const saved = await savedToken(env);
+  if (usable(saved)) {
+    return saved.token;
+  }
+
+  const fresh = await newToken(env, fetcher);
+  await env.ART.put(TOKEN_KEY, JSON.stringify(fresh));
+  return fresh.token;
+}
+
+/**
+ * A replacement for a token IGDB refused (revoked, or the secret changed). Another request may have renewed
+ * it already: then the saved one is used. Otherwise a new one is saved only if R2 still holds the refused one,
+ * so a newer token saved by another request in the meantime is never overwritten.
+ */
+export async function renewIgdbToken(env: Env, fetcher: Fetch, rejected: string): Promise<string> {
+  const saved = await savedToken(env);
+  if (usable(saved) && saved.token !== rejected) {
+    return saved.token;
+  }
+
+  const fresh = await newToken(env, fetcher);
+  const written = await env.ART.put(TOKEN_KEY, JSON.stringify(fresh), saved === null ? undefined : { onlyIf: { etagMatches: saved.etag } });
+  if (written === null) {
+    // Another request saved a token first: use theirs, so every request settles on one.
+    const theirs = await savedToken(env);
+    if (usable(theirs) && theirs.token !== rejected) {
+      return theirs.token;
     }
   }
 
-  const form = new URLSearchParams({ client_id: env.IGDB_CLIENT_ID, client_secret: env.IGDB_CLIENT_SECRET, grant_type: "client_credentials" });
+  return fresh.token;
+}
+
+/** A new app token from Twitch. Its value is never put in an error message. */
+async function newToken(env: Env, fetcher: Fetch): Promise<{ token: string; expires: number }> {
+  const form = new URLSearchParams({ client_id: env.IGDB_CLIENT_ID!, client_secret: env.IGDB_CLIENT_SECRET!, grant_type: "client_credentials" });
   const response = await upstream(fetcher, TWITCH_TOKEN, { method: "POST", body: form });
   if (!response.ok) {
+    await response.body?.cancel();
     throw new UpstreamError(`Twitch token returned ${response.status}`);
   }
 
-  const json = (await response.json()) as { access_token?: string; expires_in?: number };
-  if (typeof json.access_token !== "string" || typeof json.expires_in !== "number") {
+  let json: { access_token?: unknown; expires_in?: unknown };
+  try {
+    json = (await response.json()) as typeof json;
+  } catch {
     throw new UpstreamError("Twitch token response was malformed.");
   }
 
-  await env.ART.put(TOKEN_KEY, JSON.stringify({ token: json.access_token, expires: Date.now() + json.expires_in * 1000 }));
-  return json.access_token;
+  if (typeof json.access_token !== "string" || json.access_token.length === 0 || typeof json.expires_in !== "number") {
+    throw new UpstreamError("Twitch token response was malformed.");
+  }
+
+  return { token: json.access_token, expires: Date.now() + json.expires_in * 1000 };
 }

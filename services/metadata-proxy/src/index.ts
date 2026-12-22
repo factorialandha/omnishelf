@@ -727,14 +727,51 @@ async function download(fetcher: Fetch, url: string, max = MAX_IMAGE_BYTES): Pro
     return null;
   }
 
-  let data: ArrayBuffer;
+  // Counted as it arrives: a missing or understated Content-Length can't make the Worker hold more than max.
+  const data = await readImage(response, max);
+  return data !== null && data.byteLength > 0 && sniff(data) === type ? { data: data.buffer as ArrayBuffer, type } : null;
+}
+
+/**
+ * The body, read in chunks and counted against max; null as soon as it passes max (the download is cancelled
+ * then, and nothing is kept). A stream cut off part way throws UpstreamError, so it is never remembered as a miss.
+ */
+export async function readImage(response: Response, max: number): Promise<Uint8Array | null> {
+  if (response.body === null) {
+    return new Uint8Array(0);
+  }
+
+  const reader = response.body.getReader();
+  const parts: Uint8Array[] = [];
+  let total = 0;
   try {
-    data = await response.arrayBuffer();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+
+      total += value.byteLength;
+      if (total > max) {
+        await reader.cancel().catch(() => undefined);
+        return null;
+      }
+
+      parts.push(value);
+    }
   } catch {
+    await reader.cancel().catch(() => undefined);
     throw new UpstreamError("Image download was cut off.");
   }
 
-  return data.byteLength > 0 && data.byteLength <= max && sniff(new Uint8Array(data)) === type ? { data, type } : null;
+  const bytes = new Uint8Array(total);
+  let at = 0;
+  for (const p of parts) {
+    bytes.set(p, at);
+    at += p.byteLength;
+  }
+
+  return bytes;
 }
 
 /** The type the bytes actually are, so a mislabelled response is never stored or served as an image. */
