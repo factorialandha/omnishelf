@@ -1360,12 +1360,19 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Watch launched games until the app closes, saving each finished session.</summary>
+    /// <summary>Watch launched games until the app closes, saving each session as it goes and when it ends.</summary>
     public async Task TrackAsync()
     {
         try
         {
-            await tracker.RunAsync(s => Dispatcher.UIThread.Post(() => OnSessionChanged(s)), lifetime.Token);
+            await tracker.RunAsync(
+                s =>
+                {
+                    NoteUnsaved(s);
+                    Dispatcher.UIThread.Post(() => OnSessionChanged(s));
+                },
+                lifetime.Token,
+                SaveRunning);
         }
         catch (OperationCanceledException)
         {
@@ -1375,6 +1382,13 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        if (disposed)
+        {
+            return;
+        }
+
+        disposed = true;
+
         // Posted wall batches stop adding tiles to a closing window.
         wallFill++;
         watcher?.Dispose();
@@ -1386,6 +1400,8 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
         // Waits for a store call already running (they are short), and stops any still queued.
         lock (storeLock)
         {
+            // The game may well be running still: its playtime so far is kept.
+            SaveUnsaved();
             storeClosed = true;
             store?.Dispose();
         }
@@ -1493,6 +1509,7 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     {
         if (await UseStoreAsync(st => st.AddSession(key, first, last), Strings.Format(Strings.CouldntSavePlaytimeForXTheLibrary, title)))
         {
+            unsaved.TryRemove(new((key, first), last));
             BuildRows();
         }
     }
