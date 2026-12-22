@@ -20,8 +20,10 @@ public enum SteamVrSupport
 public sealed record SteamAppInfoEntry(uint AppId, string? Name, string? Type, SteamVrSupport Vr = SteamVrSupport.None);
 
 /// <summary>
-/// Reader for Steam's <c>appcache\appinfo.vdf</c> (binary KeyValues, versions 28 and 29), written for
-/// this project from the file layout. It returns only <c>common/name</c>, <c>common/type</c> and the VR flags for the
+/// Reader for Steam's app info cache (binary KeyValues), written for this project from the file layout:
+/// the single <c>appcache\appinfo.vdf</c> (versions 28 and 29, <see cref="Read"/>) and the
+/// <see cref="ShardCount"/> files <c>appcache\appinfo\appinfo_00.vdf</c> to <c>appinfo_ff.vdf</c> that
+/// replaced it in December 2026 (version 2A, <see cref="ReadShard"/>). It returns only <c>common/name</c>, <c>common/type</c> and the VR flags for the
 /// app IDs asked for and skips every other entry by its length. Bounded: total size, entry count,
 /// string table size, nesting depth and string length are capped, and an unknown value type is an
 /// error rather than a guess (threat T2).
@@ -36,6 +38,17 @@ public static class SteamAppInfo
 
     private const uint Magic28 = 0x07564428;
     private const uint Magic29 = 0x07564429;
+    private const uint Magic2A = 0x0756442A;
+
+    /// <summary>How many files the sharded cache has.</summary>
+    public const int ShardCount = 256;
+
+    // Magic, universe, shard number, shard count, app count, index size, string count, string table size,
+    // data size, then two CRC-32s: all 32-bit.
+    private const int ShardHeader = 11 * 4;
+
+    // Before each app's KeyValues in a shard: their SHA-1.
+    private const int ShardEntryHeader = 20;
 
     // appid is followed by its size; the size counts everything after it: info state, last updated,
     // PICS token, text SHA-1, change number, binary SHA-1, then the KeyValues.
@@ -94,14 +107,102 @@ public static class SteamAppInfo
                 continue;
             }
 
-            var kv = new Cursor(entry[EntryHeader..]);
-            var found = default(Found);
-            ReadObject(ref kv, strings, depth: 0, path: Path.Root, ref found);
-            var vr = found.OnlyVr ? SteamVrSupport.Only : found.OpenVr ? SteamVrSupport.Optional : SteamVrSupport.None;
-            result[appId] = new SteamAppInfoEntry(appId, found.Name, found.Type, vr);
+            result[appId] = ReadEntry(appId, entry[EntryHeader..], strings);
         }
 
         return result;
+    }
+
+    /// <summary>The shard that holds an app: the low byte of its ID after MurmurHash3's 32-bit finalizer.</summary>
+    public static int ShardOf(uint appId)
+    {
+        unchecked
+        {
+            var h = appId;
+            h ^= h >> 16;
+            h *= 0x85EBCA6B;
+            h ^= h >> 13;
+            h *= 0xC2B2AE35;
+            h ^= h >> 16;
+            return (int)(h & 0xFF);
+        }
+    }
+
+    /// <summary>
+    /// The wanted apps in one shard file: a header, an index (app ID, data offset, data size, summary size,
+    /// summary), the shard's own string table, then each app's KeyValues. The parts must fill the file
+    /// exactly, so a half-written shard is an error.
+    /// </summary>
+    public static IReadOnlyDictionary<uint, SteamAppInfoEntry> ReadShard(ReadOnlySpan<byte> data, IReadOnlySet<uint> wanted)
+    {
+        if (data.Length > MaxBytes)
+        {
+            throw new FormatException("appinfo shard is too large");
+        }
+
+        var r = new Cursor(data);
+        if (r.U32() != Magic2A)
+        {
+            throw new FormatException("appinfo shard has an unknown version");
+        }
+
+        r.Take(3 * 4); // universe, shard number, shard count
+        var appCount = r.U32();
+        var indexSize = r.U32();
+        var stringCount = r.U32();
+        var stringsSize = r.U32();
+        var dataSize = r.U32();
+        r.Take(2 * 4); // CRC-32 of the index and strings, and of the header
+        if ((long)ShardHeader + indexSize + stringsSize + dataSize != data.Length)
+        {
+            throw new FormatException("appinfo shard sizes don't add up");
+        }
+
+        if (appCount > MaxEntries)
+        {
+            throw new FormatException("appinfo shard has too many entries");
+        }
+
+        var index = new Cursor(r.Take((int)indexSize));
+        var strings = ReadStrings(r.Take((int)stringsSize), stringCount);
+        var entries = r.Take((int)dataSize);
+
+        var result = new Dictionary<uint, SteamAppInfoEntry>();
+        for (var n = 0u; n < appCount; n++)
+        {
+            var appId = index.U32();
+            var offset = index.U32();
+            var size = index.U32();
+            var summarySize = index.U32();
+            if (summarySize > index.Remaining)
+            {
+                throw new FormatException("appinfo shard index ends early");
+            }
+
+            index.Take((int)summarySize);
+            if (!wanted.Contains(appId))
+            {
+                continue;
+            }
+
+            if (size < ShardEntryHeader || (long)offset + size > entries.Length)
+            {
+                throw new FormatException("appinfo shard entry is out of range");
+            }
+
+            result[appId] = ReadEntry(appId, entries.Slice((int)offset + ShardEntryHeader, (int)size - ShardEntryHeader), strings);
+        }
+
+        return result;
+    }
+
+    private static SteamAppInfoEntry ReadEntry(uint appId, ReadOnlySpan<byte> keyValues, string[]? strings)
+    {
+        var kv = new Cursor(keyValues);
+        var found = default(Found);
+        ReadObject(ref kv, strings, depth: 0, path: Path.Root, ref found);
+        var vr = found.OnlyVr ? SteamVrSupport.Only : found.OpenVr ? SteamVrSupport.Optional : SteamVrSupport.None;
+        return new SteamAppInfoEntry(appId, found.Name, found.Type, vr);
     }
 
     private enum Path
@@ -210,11 +311,18 @@ public static class SteamAppInfo
     {
         var r = new Cursor(data);
         var count = r.U32();
-        if (count > MaxStrings)
+        return ReadStrings(data[r.Position..], count);
+    }
+
+    private static string[] ReadStrings(ReadOnlySpan<byte> data, uint count)
+    {
+        // Every string takes at least its end mark, so a count over the bytes left is false.
+        if (count > MaxStrings || count > data.Length)
         {
             throw new FormatException("appinfo.vdf string table is too large");
         }
 
+        var r = new Cursor(data);
         var strings = new string[count];
         for (var i = 0; i < count; i++)
         {

@@ -69,6 +69,7 @@ public sealed class SteamSource : SourceBase, IOwnedGamesSource
             @"**\userdata\*\config\localconfig.vdf",
             // Only for the installed games' VR flags (common/openvrsupport, onlyvrsupport); bounded reader.
             @"**\appcache\appinfo.vdf",
+            @"**\appcache\appinfo\appinfo_*.vdf",
         ],
         directories:
         [
@@ -93,6 +94,7 @@ public sealed class SteamSource : SourceBase, IOwnedGamesSource
         [
             @"**\userdata\*\config\localconfig.vdf",
             @"**\appcache\appinfo.vdf",
+            @"**\appcache\appinfo\appinfo_*.vdf",
             @"**\appcache\packageinfo.vdf",
         ],
         directories:
@@ -119,15 +121,14 @@ public sealed class SteamSource : SourceBase, IOwnedGamesSource
         var (packages, packageApps, packageNote) = ReadPackageApps(host, root);
         wanted.UnionWith(packageApps);
 
-        var appinfo = WinPath.Combine(root, "appcache", "appinfo.vdf");
-        if (wanted.Count == 0 || !host.FileExists(appinfo))
+        var files = AppInfoFiles(host, root, wanted);
+        if (wanted.Count == 0 || files.Count == 0)
         {
             OwnedNote = packageNote;
             return [];
         }
 
-        ct.ThrowIfCancellationRequested();
-        var info = SteamAppInfo.Read(host.ReadAllBytes(appinfo, SteamAppInfo.MaxBytes), wanted);
+        var (info, unreadable) = ReadAppInfo(host, files, wanted, ct);
         var games = new List<DetectedGame>();
         int notGames = 0;
         foreach (var (id, entry) in info)
@@ -147,8 +148,69 @@ public sealed class SteamSource : SourceBase, IOwnedGamesSource
 
         OwnedNote = string.Create(
             CultureInfo.InvariantCulture,
-            $"{packageNote ?? $"{packages} packages listing {packageApps.Count} apps"}; {fromPlayed} apps played here; {games.Count} games, {notGames} DLC/tools/test clients/other skipped, {wanted.Count - info.Count} not in the app info cache");
+            $"{packageNote ?? $"{packages} packages listing {packageApps.Count} apps"}; {fromPlayed} apps played here; {games.Count} games, {notGames} DLC/tools/test clients/other skipped, {wanted.Count - info.Count} not in the app info cache{(unreadable > 0 ? $"; {unreadable} app info files unreadable" : "")}");
         return games;
+    }
+
+    /// <summary>
+    /// The app info cache files that can name <paramref name="wanted"/>, with their sizes. Steam split
+    /// <c>appinfo.vdf</c> into 256 files in the <c>appinfo</c> folder in December 2026, and can leave the old
+    /// file behind, empty. An old file with something in it comes last, for a Steam that went back to it.
+    /// </summary>
+    private static List<(string Path, long Size, bool IsShard)> AppInfoFiles(IReadOnlyHost host, string root, HashSet<uint> wanted)
+    {
+        var files = new List<(string Path, long Size, bool IsShard)>();
+        foreach (var shard in wanted.Select(SteamAppInfo.ShardOf).Distinct().Order())
+        {
+            Add(WinPath.Combine(root, "appcache", "appinfo", string.Create(CultureInfo.InvariantCulture, $"appinfo_{shard:x2}.vdf")), isShard: true);
+        }
+
+        Add(WinPath.Combine(root, "appcache", "appinfo.vdf"), isShard: false);
+        return files;
+
+        void Add(string path, bool isShard)
+        {
+            if (host.FileExists(path) && host.GetFileSize(path) is { } size and > 0)
+            {
+                files.Add((path, size, isShard));
+            }
+        }
+    }
+
+    /// <summary>
+    /// What the cache says about <paramref name="wanted"/>. An unreadable file costs only the apps in it
+    /// (Steam may be writing it) and is counted; when no file can be read, the last failure is thrown.
+    /// </summary>
+    private static (Dictionary<uint, SteamAppInfoEntry> Info, int Unreadable) ReadAppInfo(
+        IReadOnlyHost host, List<(string Path, long Size, bool IsShard)> files, HashSet<uint> wanted, CancellationToken ct)
+    {
+        var info = new Dictionary<uint, SteamAppInfoEntry>();
+        var unreadable = 0;
+        long total = 0;
+        foreach (var (path, _, isShard) in files)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                // One cap for the whole cache, however many files it is in.
+                var bytes = host.ReadAllBytes(path, SteamAppInfo.MaxBytes - total);
+                total += bytes.Length;
+                foreach (var (id, entry) in isShard ? SteamAppInfo.ReadShard(bytes, wanted) : SteamAppInfo.Read(bytes, wanted))
+                {
+                    info.TryAdd(id, entry);
+                }
+            }
+            catch (Exception ex) when (ex is Omnishelf.Formats.FormatException or IOException or UnauthorizedAccessException)
+            {
+                unreadable++;
+                if (unreadable == files.Count)
+                {
+                    throw;
+                }
+            }
+        }
+
+        return (info, unreadable);
     }
 
     /// <summary>
@@ -254,7 +316,7 @@ public sealed class SteamSource : SourceBase, IOwnedGamesSource
 
         SteamVrInstalled = steamVr;
         ct.ThrowIfCancellationRequested();
-        var vr = ReadVr(host, root, found);
+        var vr = ReadVr(host, root, found, ct);
         foreach (var game in found)
         {
             yield return vr.TryGetValue(game.ExternalId, out var v) ? game with { Extra = VrExtras(v) } : game;
@@ -262,34 +324,38 @@ public sealed class SteamSource : SourceBase, IOwnedGamesSource
     }
 
     /// <summary>
-    /// The last VR read: the cache file, its size, the app IDs asked for and what they said. The file
-    /// can be tens of MB and every rescan asks again, so it is parsed again only when its size changes
-    /// or a newly installed game wasn't asked for yet.
+    /// The last VR read: the cache files and their sizes, and what they said. The cache can be tens of
+    /// MB and every rescan asks again, so it is parsed again only when a file's size changes or other
+    /// games are installed.
     /// </summary>
-    private (string Path, long Size, HashSet<uint> Asked, Dictionary<string, SteamVrSupport> Vr)? vrCache;
+    private (List<(string Path, long Size, bool IsShard)> Files, HashSet<uint> Asked, Dictionary<string, SteamVrSupport> Vr)? vrCache;
 
     /// <summary>
     /// VR support for the installed games, from the app info cache. Not there, or unreadable: no VR
     /// badges, and the games still list and play as before.
     /// </summary>
-    private Dictionary<string, SteamVrSupport> ReadVr(IReadOnlyHost host, string root, List<DetectedGame> games)
+    private Dictionary<string, SteamVrSupport> ReadVr(IReadOnlyHost host, string root, List<DetectedGame> games, CancellationToken ct)
     {
         var result = new Dictionary<string, SteamVrSupport>(StringComparer.Ordinal);
-        var appinfo = WinPath.Combine(root, "appcache", "appinfo.vdf");
         var wanted = games.Select(g => uint.TryParse(g.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : 0u).Where(id => id != 0).ToHashSet();
-        if (wanted.Count == 0 || !host.FileExists(appinfo))
+        var files = AppInfoFiles(host, root, wanted);
+        if (files.Count == 0)
         {
             return result;
         }
 
-        var size = host.GetFileSize(appinfo);
-        if (size is { } known && vrCache is { } c && c.Size == known && string.Equals(c.Path, appinfo, StringComparison.OrdinalIgnoreCase) && wanted.IsSubsetOf(c.Asked))
+        if (vrCache is { } c && wanted.IsSubsetOf(c.Asked) && files.All(c.Files.Contains))
         {
             return c.Vr;
         }
 
-        var info = TryRead(() => SteamAppInfo.Read(host.ReadAllBytes(appinfo, SteamAppInfo.MaxBytes), wanted));
-        foreach (var (id, entry) in info ?? new Dictionary<uint, SteamAppInfoEntry>())
+        var unreadable = 0;
+        var info = TryRead(() =>
+        {
+            (var read, unreadable) = ReadAppInfo(host, files, wanted, ct);
+            return read;
+        });
+        foreach (var (id, entry) in info ?? [])
         {
             if (entry.Vr != SteamVrSupport.None)
             {
@@ -297,7 +363,7 @@ public sealed class SteamSource : SourceBase, IOwnedGamesSource
             }
         }
 
-        vrCache = info is not null && size is { } s ? (appinfo, s, wanted, result) : null;
+        vrCache = info is not null && unreadable == 0 ? (files, wanted, result) : null;
         return result;
     }
 
