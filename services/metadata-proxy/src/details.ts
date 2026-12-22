@@ -1,5 +1,5 @@
 import type { Source } from "./ids";
-import { IGDB_EXTERNAL, igdbExternal, IGDB_IMAGES, igdbRows, igdbToken, igdbSearches, type Env, type Fetch } from "./upstream";
+import { IGDB_EXTERNAL, igdbExternal, IGDB_IMAGES, igdbRows, igdbAuth, igdbSearches, type Env, type Fetch } from "./upstream";
 
 /**
  * What the game page shows about a game, from IGDB. Every field is optional in practice: the app hides a
@@ -57,7 +57,7 @@ const FIELDS = [
  * has no such game. Throws UpstreamError when IGDB couldn't answer.
  */
 export async function findIgdbDetails(env: Env, fetcher: Fetch, source: Source, id: string, title: string | null): Promise<{ details: GameDetails; byTitle: boolean } | null> {
-  const token = await igdbToken(env, fetcher);
+  const token = await igdbAuth(env, fetcher);
 
   const external = igdbExternal(source, id);
   if (external !== undefined) {
