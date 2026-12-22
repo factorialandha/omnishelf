@@ -26,6 +26,25 @@ public sealed class TrackingTests
     private static readonly DetectedGame Minecraft = new(SourceId.Xbox, "Microsoft.MinecraftUWP_8wekyb3d8bbwe", "Minecraft", @"C:\XboxGames\Minecraft\Content");
 
     [Fact]
+    public async Task Running_sessions_are_reported_after_every_poll_so_they_can_be_saved()
+    {
+        var procs = new FakeProcesses();
+        procs.Running.Add(new RunningProcess(42, @"C:\Steam\steamapps\common\dota 2 beta\game\bin\win64\dota2.exe", null));
+        var tracker = new SessionTracker(procs, TimeProvider.System);
+        tracker.Begin(Dota);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        IReadOnlyList<PlaySession>? reported = null;
+
+        await tracker.RunAsync(_ => { }, stop.Token, running =>
+        {
+            reported = running;
+            stop.Cancel();
+        });
+
+        Assert.Equal(SessionState.Running, Assert.Single(reported!).State);
+    }
+
+    [Fact]
     public void Session_runs_then_closes_with_playtime()
     {
         var clock = new ManualClock();

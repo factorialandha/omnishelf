@@ -49,23 +49,15 @@ public sealed class CoverCache(HttpClient http, Uri proxyBase, string folder, Ti
 
     private readonly TimeProvider clock = time ?? TimeProvider.System;
     private readonly SemaphoreSlim gate = new(4);
-    private readonly Lock pauseLock = new();
-    private DateTimeOffset resumeAt = DateTimeOffset.MinValue;
+
+    /// <summary>The wait the proxy asked for on art, details and lists. Prices have their own, so a price outage never stops art.</summary>
+    private readonly Pauser artPause = new(time ?? TimeProvider.System);
+    private readonly Pauser salePause = new(time ?? TimeProvider.System);
 
     public void Dispose() => gate.Dispose();
 
-    /// <summary>How much longer every download waits because the proxy said "wait"; zero when it didn't.</summary>
-    public TimeSpan PausedFor
-    {
-        get
-        {
-            lock (pauseLock)
-            {
-                var left = resumeAt - clock.GetUtcNow();
-                return left > TimeSpan.Zero ? left : TimeSpan.Zero;
-            }
-        }
-    }
+    /// <summary>How much longer every art download waits because the proxy said "wait"; zero when it didn't.</summary>
+    public TimeSpan PausedFor => artPause.Left;
 
     /// <summary>
     /// The local cover file for this game, downloading it first if needed (and <paramref name="download"/>
@@ -266,7 +258,7 @@ public sealed class CoverCache(HttpClient http, Uri proxyBase, string folder, Ti
             byte[]? answer = null;
             for (var attempt = 1; ; attempt++)
             {
-                await WaitOutPauseAsync(ct).ConfigureAwait(false);
+                await artPause.WaitAsync(ct).ConfigureAwait(false);
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 timeout.CancelAfter(TimeSpan.FromSeconds(30));
                 using var content = new ByteArrayContent(body);
@@ -279,7 +271,7 @@ public sealed class CoverCache(HttpClient http, Uri proxyBase, string folder, Ti
 
                 if (response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable)
                 {
-                    Pause(RetryAfter(response, clock.GetUtcNow()));
+                    artPause.Set(RetryAfter(response, clock.GetUtcNow()));
                     if (attempt == ThrottledAttempts)
                     {
                         return result;
@@ -453,12 +445,14 @@ public sealed class CoverCache(HttpClient http, Uri proxyBase, string folder, Ti
         // Shuffled, so the order never tells the proxy which suggestion fits best.
         Random.Shared.Shuffle(ask);
         var body = JsonSerializer.SerializeToUtf8Bytes(new SaleRequest(country, ask), BatchJson.Default.SaleRequest);
-        await gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             for (var attempt = 1; ; attempt++)
             {
-                await WaitOutPauseAsync(ct).ConfigureAwait(false);
+                // Waited out before taking a download slot, so covers keep loading meanwhile.
+                await salePause.WaitAsync(ct).ConfigureAwait(false);
+                using var slot = await TakeSlotAsync(ct).ConfigureAwait(false);
+                await artPause.WaitAsync(ct).ConfigureAwait(false);
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 timeout.CancelAfter(TimeSpan.FromSeconds(30));
                 using var content = new ByteArrayContent(body);
@@ -471,7 +465,7 @@ public sealed class CoverCache(HttpClient http, Uri proxyBase, string folder, Ti
 
                 if (response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable)
                 {
-                    Pause(RetryAfter(response, clock.GetUtcNow()));
+                    salePause.Set(RetryAfter(response, clock.GetUtcNow()));
                     if (attempt == ThrottledAttempts)
                     {
                         return new(SaleStatus.Failed, none);
@@ -496,10 +490,18 @@ public sealed class CoverCache(HttpClient http, Uri proxyBase, string folder, Ti
         {
             return new(SaleStatus.Failed, none);
         }
-        finally
-        {
-            gate.Release();
-        }
+    }
+
+    private async Task<Slot> TakeSlotAsync(CancellationToken ct)
+    {
+        await gate.WaitAsync(ct).ConfigureAwait(false);
+        return new(gate);
+    }
+
+    /// <summary>One of the four download slots, given back when disposed.</summary>
+    private readonly struct Slot(SemaphoreSlim gate) : IDisposable
+    {
+        public void Dispose() => gate.Release();
     }
 
     private async Task<T?> GetListAsync<T>(string relative, string stem, TimeSpan refresh, Func<byte[], T?> parse, bool download, CancellationToken ct)
@@ -587,7 +589,7 @@ public sealed class CoverCache(HttpClient http, Uri proxyBase, string folder, Ti
             for (var attempt = 1; ; attempt++)
             {
                 // When the proxy said "wait" (429 or 503), every download waits, so nothing hammers it.
-                await WaitOutPauseAsync(ct).ConfigureAwait(false);
+                await artPause.WaitAsync(ct).ConfigureAwait(false);
                 var fetched = await DownloadAsync(uri, maxBytes, ct).ConfigureAwait(false);
                 if (fetched.Pause is not { } pause)
                 {
@@ -595,7 +597,7 @@ public sealed class CoverCache(HttpClient http, Uri proxyBase, string folder, Ti
                     break;
                 }
 
-                Pause(pause);
+                artPause.Set(pause);
                 if (attempt == ThrottledAttempts)
                 {
                     // Still busy: nothing this run, and no miss remembered, so it's asked for next time.
@@ -651,40 +653,49 @@ public sealed class CoverCache(HttpClient http, Uri proxyBase, string folder, Ti
     /// <summary>The image bytes (null: the game has no cover), or how long the proxy asked us to wait.</summary>
     private readonly record struct Fetched(byte[]? Data, TimeSpan? Pause);
 
-    private void Pause(TimeSpan pause)
+    /// <summary>When requests of one kind may be sent again after the proxy said "wait".</summary>
+    private sealed class Pauser(TimeProvider clock)
     {
-        var until = clock.GetUtcNow() + (pause > MaxPause ? MaxPause : pause < TimeSpan.Zero ? TimeSpan.Zero : pause);
-        lock (pauseLock)
+        private readonly Lock gate = new();
+        private DateTimeOffset resumeAt = DateTimeOffset.MinValue;
+
+        /// <summary>How much longer to wait; zero when nothing has to.</summary>
+        public TimeSpan Left
         {
-            if (until > resumeAt)
+            get
             {
-                resumeAt = until;
+                lock (gate)
+                {
+                    var left = resumeAt - clock.GetUtcNow();
+                    return left > TimeSpan.Zero ? left : TimeSpan.Zero;
+                }
             }
         }
-    }
 
-    /// <summary>
-    /// Called before every request is sent. It first checks <paramref name="ct"/>: a request cancelled while it
-    /// waited for a slot can still be handed the slot (a slot freed by a cancelled download is given to the
-    /// next waiter before that waiter's own cancellation runs), and must never be sent.
-    /// </summary>
-    private async Task WaitOutPauseAsync(CancellationToken ct)
-    {
-        ct.ThrowIfCancellationRequested();
-        while (true)
+        public void Set(TimeSpan pause)
         {
-            TimeSpan wait;
-            lock (pauseLock)
+            var until = clock.GetUtcNow() + (pause > MaxPause ? MaxPause : pause < TimeSpan.Zero ? TimeSpan.Zero : pause);
+            lock (gate)
             {
-                wait = resumeAt - clock.GetUtcNow();
+                if (until > resumeAt)
+                {
+                    resumeAt = until;
+                }
             }
+        }
 
-            if (wait <= TimeSpan.Zero)
+        /// <summary>
+        /// Called before every request is sent. It first checks <paramref name="ct"/>: a request cancelled while it
+        /// waited for a slot can still be handed the slot (a slot freed by a cancelled download is given to the
+        /// next waiter before that waiter's own cancellation runs), and must never be sent.
+        /// </summary>
+        public async Task WaitAsync(CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            while (Left is var wait && wait > TimeSpan.Zero)
             {
-                return;
+                await Task.Delay(wait, clock, ct).ConfigureAwait(false);
             }
-
-            await Task.Delay(wait, clock, ct).ConfigureAwait(false);
         }
     }
 

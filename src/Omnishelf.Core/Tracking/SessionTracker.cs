@@ -192,8 +192,11 @@ public sealed class SessionTracker(IProcessSnapshot snapshot, TimeProvider time)
         return changed;
     }
 
-    /// <summary>Poll until cancelled, reporting each state change.</summary>
-    public async Task RunAsync(Action<PlaySession> onChange, CancellationToken ct)
+    /// <summary>
+    /// Poll until cancelled, reporting each state change, then (after every poll) the sessions running now,
+    /// so their playtime can be saved before they end. Both are called on the polling thread.
+    /// </summary>
+    public async Task RunAsync(Action<PlaySession> onChange, CancellationToken ct, Action<IReadOnlyList<PlaySession>>? onRunning = null)
     {
         ArgumentNullException.ThrowIfNull(onChange);
         while (!ct.IsCancellationRequested)
@@ -203,6 +206,8 @@ public sealed class SessionTracker(IProcessSnapshot snapshot, TimeProvider time)
             {
                 onChange(s);
             }
+
+            onRunning?.Invoke([.. Active.Where(s => s.State == SessionState.Running)]);
         }
     }
 
