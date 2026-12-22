@@ -2322,6 +2322,8 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
         updater = u;
         u.Beta = BetaUpdates;
         u.StateChanged += (_, _) => onUiThread(UpdateStatusChanged);
+        // Beta turned off dropped a downloaded beta: its "installs when you quit" notice goes with it.
+        u.UpdateCleared += (_, _) => onUiThread(() => UpdateReadyVersion = null);
         GameActiveChanged += (_, active) => u.Paused = active;
         UpdateStatusChanged();
     }
@@ -2350,10 +2352,8 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
         if (!loadingSetting)
         {
             _ = UseStoreAsync(st => st.SetSetting(BetaUpdatesSetting, value ? "1" : "0"), "Couldn't save the setting: the library file is busy or read-only.");
-            if (value)
-            {
-                _ = CheckForUpdatesAsync();
-            }
+            // On: look for a beta now. Off: a stable update can now win (the dropped beta no longer blocks checks).
+            _ = CheckForUpdatesAsync();
         }
     }
 

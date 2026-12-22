@@ -22,10 +22,24 @@ public sealed class AppUpdater
 
     private int checking;
     private readonly bool installed;
-    private Manager? stable;
-    private Manager? beta;
-    private Manager? readyFrom;
+    private IUpdateFeed? stable;
+    private IUpdateFeed? beta;
+    private readonly Func<IUpdateFeed> createBeta = () => Create(beta: true);
+    private readonly Func<string, string, bool> verify = Verify;
+
+    // Everything below is read and changed under gate, so the Beta switch, a download finishing and the app
+    // closing can't interleave: a beta the user has opted out of is never made ready or applied.
+    private readonly Lock gate = new();
+    private bool betaOn;
+
+    /// <summary>Bumped each time Beta is turned off: a beta download started before that is stale when it finishes.</summary>
+    private int betaGeneration;
+    private CancellationTokenSource? download;
+    private bool downloadIsBeta;
+    private IUpdateFeed? readyFrom;
     private VelopackAsset? ready;
+    private bool readyIsBeta;
+    private string? readyPackage;
 
     public AppUpdater()
     {
@@ -53,6 +67,16 @@ public sealed class AppUpdater
         State = installed ? UpdateState.Idle : UpdateState.NotInstalled;
     }
 
+    /// <summary>Tests: an installed updater over fake feeds and a fake package check.</summary>
+    internal AppUpdater(IUpdateFeed stable, Func<IUpdateFeed> createBeta, Func<string, string, bool> verify)
+    {
+        this.stable = stable;
+        this.createBeta = createBeta;
+        this.verify = verify;
+        installed = true;
+        State = UpdateState.Idle;
+    }
+
     /// <summary>
     /// The update channels: stable is "win-x64" (or "win-arm64"), from GitHub releases; beta is "win-x64-beta",
     /// from prereleases built on the beta branch. With beta on, both are checked and the newer wins, so a
@@ -62,11 +86,77 @@ public sealed class AppUpdater
         (RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "win-arm64" : "win-x64") + (beta ? "-beta" : "");
 
     private static Manager Create(bool beta) =>
-        new(new GithubSource(RepoUrl, accessToken: null, prerelease: beta),
+        new Manager(new GithubSource(RepoUrl, accessToken: null, prerelease: beta),
             new UpdateOptions { AllowVersionDowngrade = false, ExplicitChannel = Channel(beta) });
 
-    /// <summary>Beta updates (the Settings switch). Turning it off keeps the beta installed until stable passes it.</summary>
-    public bool Beta { get; set; }
+    /// <summary>
+    /// Beta updates (the Settings switch). Turning it off cancels a beta download in progress, drops a beta that is
+    /// downloaded and waiting (its notice too, through <see cref="UpdateCleared"/>), and lets the next check find a
+    /// stable update. A beta that is already installed stays until a stable release passes it.
+    /// </summary>
+    public bool Beta
+    {
+        get
+        {
+            lock (gate)
+            {
+                return betaOn;
+            }
+        }
+
+        set
+        {
+            CancellationTokenSource? cancel = null;
+            string? dropped = null;
+            lock (gate)
+            {
+                if (betaOn == value)
+                {
+                    return;
+                }
+
+                betaOn = value;
+                if (!value)
+                {
+                    betaGeneration++;
+                    if (downloadIsBeta)
+                    {
+                        cancel = download;
+                    }
+
+                    if (ready is not null && readyIsBeta)
+                    {
+                        dropped = readyPackage ?? "";
+                        ready = null;
+                        readyFrom = null;
+                        readyIsBeta = false;
+                        readyPackage = null;
+                    }
+                }
+            }
+
+            try
+            {
+                cancel?.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+                // That download has already finished; the generation check catches it.
+            }
+
+            if (dropped is not null)
+            {
+                if (dropped.Length > 0)
+                {
+                    TryDelete(dropped);
+                }
+
+                FoundVersion = null;
+                UpdateCleared?.Invoke(this, EventArgs.Empty);
+                SetState(UpdateState.Idle);
+            }
+        }
+    }
 
     public UpdateState State { get; private set; }
 
@@ -77,12 +167,33 @@ public sealed class AppUpdater
     public string? FoundVersion { get; private set; }
 
     /// <summary>A verified update is downloaded and will be applied when the app closes.</summary>
-    public bool IsUpdateReady => ready is not null;
+    public bool IsUpdateReady
+    {
+        get
+        {
+            lock (gate)
+            {
+                return ready is not null;
+            }
+        }
+    }
 
-    public string? ReadyVersion => ready?.Version.ToString();
+    public string? ReadyVersion
+    {
+        get
+        {
+            lock (gate)
+            {
+                return ready?.Version.ToString();
+            }
+        }
+    }
 
     /// <summary>Raised (on a background thread) when an update is downloaded and verified.</summary>
     public event EventHandler? UpdateReady;
+
+    /// <summary>Raised when a ready update is dropped (Beta turned off): its "installs when you quit" notice must go.</summary>
+    public event EventHandler? UpdateCleared;
 
     /// <summary>Raised (on a background thread) whenever <see cref="State"/> changes.</summary>
     public event EventHandler? StateChanged;
@@ -98,7 +209,8 @@ public sealed class AppUpdater
         try
         {
             await Task.Delay(FirstCheckDelay, ct).ConfigureAwait(false);
-            while (!ct.IsCancellationRequested && ready is null)
+            // Keeps going while an update waits (CheckNowAsync skips then), so checks resume if Beta drops it.
+            while (!ct.IsCancellationRequested)
             {
                 await WhileGameRunsAsync(ct).ConfigureAwait(false);
                 await CheckNowAsync(ct).ConfigureAwait(false);
@@ -164,7 +276,7 @@ public sealed class AppUpdater
     /// <summary>One check (the button, or the timer); a second call while one runs returns at once.</summary>
     public async Task CheckNowAsync(CancellationToken ct)
     {
-        if (!installed || ready is not null)
+        if (!installed || IsUpdateReady)
         {
             return;
         }
@@ -213,42 +325,107 @@ public sealed class AppUpdater
 
     private async Task<UpdateState> CheckOnceAsync(CancellationToken ct)
     {
-        var candidates = new List<(Manager From, UpdateInfo Info)>();
-        if (await stable!.CheckForUpdatesAsync().ConfigureAwait(false) is { IsDowngrade: false } s)
+        // A second pass only when Beta was turned off part way: then the stable update (if any) is fetched instead.
+        for (var pass = 0; pass < 2; pass++)
         {
-            candidates.Add((stable, s));
-        }
-
-        if (Beta)
-        {
-            beta ??= Create(beta: true);
-            if (await beta.CheckForUpdatesAsync().ConfigureAwait(false) is { IsDowngrade: false } b)
+            bool wantBeta;
+            int generation;
+            lock (gate)
             {
-                candidates.Add((beta, b));
+                wantBeta = betaOn;
+                generation = betaGeneration;
             }
+
+            var candidates = new List<(IUpdateFeed From, UpdateInfo Info, bool IsBeta)>();
+            if (await stable!.CheckAsync().ConfigureAwait(false) is { IsDowngrade: false } s)
+            {
+                candidates.Add((stable, s, false));
+            }
+
+            if (wantBeta)
+            {
+                beta ??= createBeta();
+                if (await beta.CheckAsync().ConfigureAwait(false) is { IsDowngrade: false } b)
+                {
+                    candidates.Add((beta, b, true));
+                }
+            }
+
+            if (candidates.Count == 0)
+            {
+                return UpdateState.UpToDate;
+            }
+
+            var (from, info, isBeta) = candidates.MaxBy(c => c.Info.TargetFullRelease.Version);
+            using var cancel = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            lock (gate)
+            {
+                if (isBeta && (!betaOn || betaGeneration != generation))
+                {
+                    continue;
+                }
+
+                download = cancel;
+                downloadIsBeta = isBeta;
+            }
+
+            FoundVersion = info.TargetFullRelease.Version.ToString();
+            SetState(UpdateState.Downloading);
+            try
+            {
+                await from.DownloadAsync(info, cancel.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                // Beta turned off mid-download.
+                continue;
+            }
+            finally
+            {
+                lock (gate)
+                {
+                    if (download == cancel)
+                    {
+                        download = null;
+                        downloadIsBeta = false;
+                    }
+                }
+            }
+
+            var package = Path.Combine(from.PackagesDir ?? throw new InvalidOperationException("No packages folder"), info.TargetFullRelease.FileName);
+            if (!verify(package, info.TargetFullRelease.Version.ToString()))
+            {
+                // Refused: delete it so it is never applied, and try again at the next check.
+                TryDelete(package);
+                return UpdateState.Failed;
+            }
+
+            bool stale;
+            lock (gate)
+            {
+                // Beta turned off while it downloaded or was being checked: drop it rather than make it ready.
+                stale = isBeta && (!betaOn || betaGeneration != generation);
+                if (!stale)
+                {
+                    ready = info.TargetFullRelease;
+                    readyFrom = from;
+                    readyIsBeta = isBeta;
+                    readyPackage = package;
+                }
+            }
+
+            if (stale)
+            {
+                TryDelete(package);
+                continue;
+            }
+
+            UpdateReady?.Invoke(this, EventArgs.Empty);
+            return UpdateState.Ready;
         }
 
-        if (candidates.Count == 0)
-        {
-            return UpdateState.UpToDate;
-        }
-
-        var (from, info) = candidates.MaxBy(c => c.Info.TargetFullRelease.Version);
-        FoundVersion = info.TargetFullRelease.Version.ToString();
-        SetState(UpdateState.Downloading);
-        await from.DownloadUpdatesAsync(info, null, ct).ConfigureAwait(false);
-        var package = Path.Combine(from.PackagesDir ?? throw new InvalidOperationException("No packages folder"), info.TargetFullRelease.FileName);
-        if (!Verify(package, info.TargetFullRelease.Version.ToString()))
-        {
-            // Refused: delete it so it is never applied, and try again at the next check.
-            TryDelete(package);
-            return UpdateState.Failed;
-        }
-
-        ready = info.TargetFullRelease;
-        readyFrom = from;
-        UpdateReady?.Invoke(this, EventArgs.Empty);
-        return UpdateState.Ready;
+        FoundVersion = null;
+        return UpdateState.Idle;
     }
 
     private static bool Verify(string package, string version)
@@ -284,14 +461,23 @@ public sealed class AppUpdater
     /// <summary>Called as the app closes: hands a verified update to Velopack, which applies it after exit (no restart).</summary>
     public void ApplyOnExit()
     {
-        if (readyFrom is null || ready is null)
+        IUpdateFeed from;
+        VelopackAsset asset;
+        lock (gate)
         {
-            return;
+            // Checked again here: a beta is never handed over once Beta is off, whatever raced before.
+            if (readyFrom is null || ready is null || (readyIsBeta && !betaOn))
+            {
+                return;
+            }
+
+            from = readyFrom;
+            asset = ready;
         }
 
         try
         {
-            readyFrom.WaitExitThenApplyUpdates(ready, silent: true, restart: false);
+            from.ApplyAfterExit(asset);
         }
 #pragma warning disable CA1031 // The update is retried next time; closing must not fail.
         catch (Exception)
@@ -300,10 +486,16 @@ public sealed class AppUpdater
         }
     }
 
-    /// <summary>Exposes where Velopack keeps downloaded packages, so the package can be checked before it is applied.</summary>
-    private sealed class Manager(GithubSource source, UpdateOptions options) : UpdateManager(source, options)
+    /// <summary>A Velopack channel, and where it keeps downloaded packages, so the package can be checked before it is applied.</summary>
+    private sealed class Manager(GithubSource source, UpdateOptions options) : UpdateManager(source, options), IUpdateFeed
     {
         public string? PackagesDir => Locator.PackagesDir;
+
+        public Task<UpdateInfo?> CheckAsync() => CheckForUpdatesAsync();
+
+        public Task DownloadAsync(UpdateInfo info, CancellationToken ct) => DownloadUpdatesAsync(info, null, ct);
+
+        public void ApplyAfterExit(VelopackAsset asset) => WaitExitThenApplyUpdates(asset, silent: true, restart: false);
     }
 
     private static void TryDelete(string path)
@@ -316,6 +508,20 @@ public sealed class AppUpdater
         {
         }
     }
+}
+
+/// <summary>One update channel (stable or beta): Velopack's UpdateManager in the app, a fake in tests.</summary>
+internal interface IUpdateFeed
+{
+    bool IsInstalled { get; }
+
+    string? PackagesDir { get; }
+
+    Task<UpdateInfo?> CheckAsync();
+
+    Task DownloadAsync(UpdateInfo info, CancellationToken ct);
+
+    void ApplyAfterExit(VelopackAsset asset);
 }
 
 /// <summary>Where the update check is, for the Settings page.</summary>

@@ -1,4 +1,4 @@
-import { igdbRows, igdbToken, upstream, UpstreamError, type Env, type Fetch } from "./upstream";
+import { igdbRows, igdbAuth, upstream, UpstreamError, type Env, type Fetch } from "./upstream";
 
 /**
  * Explore's "On sale" view: the current best price of games Explore suggested, from IsThereAnyDeal (ITAD).
@@ -137,7 +137,7 @@ async function mapToItad(env: Env, fetcher: Fetch, games: number[], mayCall: May
     return result;
   }
 
-  const token = await igdbToken(env, fetcher);
+  const token = await igdbAuth(env, fetcher);
   const list = games.join(",");
   const external = await igdbRows(env, fetcher, token, "external_games",
     `fields game, uid; where game = (${list}) & external_game_source = ${IGDB_STEAM}; limit 500;`);

@@ -1,5 +1,5 @@
 import type { Source } from "./ids";
-import { IGDB_EXTERNAL, igdbExternal, igdbRows, igdbToken, igdbSearches, UpstreamError, type Env, type Fetch } from "./upstream";
+import { IGDB_EXTERNAL, igdbExternal, igdbRows, igdbAuth, igdbSearches, isRow, UpstreamError, type IgdbAuth, type Env, type Fetch } from "./upstream";
 
 /**
  * What the Explore page needs about one game the player owns: its IGDB tags (to learn what they like) and
@@ -56,7 +56,7 @@ export const EXPLORE_FIELDS = [...GAME_FIELDS, ...GAME_FIELDS.map((f) => `simila
 
 /** The game's explore info and whether it was found by title. Null: IGDB has no such game. Throws UpstreamError. */
 export async function findIgdbExplore(env: Env, fetcher: Fetch, source: Source, id: string, title: string | null): Promise<{ info: ExploreInfo; byTitle: boolean } | null> {
-  const token = await igdbToken(env, fetcher);
+  const token = await igdbAuth(env, fetcher);
 
   const external = igdbExternal(source, id);
   if (external !== undefined) {
@@ -213,9 +213,9 @@ export async function findIgdbExploreBatch(env: Env, fetcher: Fetch, games: Batc
     }
   });
 
-  let token: string;
+  let token: IgdbAuth;
   try {
-    token = await igdbToken(env, fetcher);
+    token = await igdbAuth(env, fetcher);
   } catch (e) {
     if (e instanceof UpstreamError) {
       return results;
@@ -237,7 +237,7 @@ export async function findIgdbExploreBatch(env: Env, fetcher: Fetch, games: Batc
     const braced = (q: Query) => q.kind === "title" && /[{}]/u.test(q.where);
     const cut = braced(queue[0]) ? 1 : queue.slice(0, MULTIQUERY_MAX).findIndex(braced);
     const round = queue.splice(0, cut === -1 ? MULTIQUERY_MAX : cut);
-    let answers: any[][];
+    let answers: (any[] | null)[];
     try {
       answers = await runQueries(env, fetcher, token, round);
     } catch (e) {
@@ -249,7 +249,12 @@ export async function findIgdbExploreBatch(env: Env, fetcher: Fetch, games: Batc
     }
 
     round.forEach((q, n) => {
-      const rows = answers[n] ?? [];
+      const rows = answers[n];
+      if (rows === null) {
+        // IGDB's answer to this query was missing or malformed: these games stay "later" (asked again), never "none".
+        return;
+      }
+
       if (q.kind === "external") {
         const byUid = new Map<string, ExploreInfo>();
         for (const row of rows) {
@@ -293,8 +298,11 @@ export async function findIgdbExploreBatch(env: Env, fetcher: Fetch, games: Batc
   return results;
 }
 
-/** The rows of each query, in order: one plain request for a single query, else one multiquery. */
-async function runQueries(env: Env, fetcher: Fetch, token: string, round: Query[]): Promise<any[][]> {
+/**
+ * The rows of each query, in order: one plain request for a single query, else one multiquery. A query whose
+ * part of a multiquery answer is missing or malformed gets null, so only its games are asked again later.
+ */
+async function runQueries(env: Env, fetcher: Fetch, token: IgdbAuth, round: Query[]): Promise<(any[] | null)[]> {
   const body = (q: Query) => q.kind === "external"
     ? `fields uid, ${EXPLORE_FIELDS.map((f) => `game.${f}`).join(", ")}; where uid = (${q.ids.map((id) => `"${id}"`).join(",")}) & external_game_source = ${q.external}; limit ${Math.min(500, q.ids.length * 4)};`
     : `fields ${EXPLORE_FIELDS.join(", ")}; where ${q.where}; sort total_rating_count desc; limit 1;`;
@@ -307,7 +315,8 @@ async function runQueries(env: Env, fetcher: Fetch, token: string, round: Query[
   const rows = await igdbRows(env, fetcher, token, "multiquery",
     round.map((q, n) => `query ${endpoint(q)} "q${n}" {\n${body(q)}\n};`).join("\n"));
   return round.map((_, n) => {
-    const part = rows.find((r) => r?.name === `q${n}`);
-    return Array.isArray(part?.result) ? part.result : [];
+    const parts = rows.filter((r) => r.name === `q${n}`);
+    const result = parts.length === 1 ? parts[0].result : undefined;
+    return Array.isArray(result) && result.every(isRow) ? result : null;
   });
 }
