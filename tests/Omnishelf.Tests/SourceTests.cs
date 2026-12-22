@@ -51,6 +51,18 @@ public class SourceTests
     }
 
     [Fact]
+    public async Task A_game_file_Windows_wont_let_us_read_skips_only_that_game()
+    {
+        var machine = Fixtures.FullMachine();
+        machine.Unreadable.Add(@"C:\Program Files (x86)\Steam\steamapps\appmanifest_570.acf");
+
+        var r = await Run(new SteamSource(), machine);
+
+        Assert.Equal(SourceStatus.Ok, r.Status);
+        Assert.Equal("Portal 2", Assert.Single(r.Games).Title);
+    }
+
+    [Fact]
     public async Task Epic_keeps_games_and_drops_engine_addons_and_hostile_ids()
     {
         var r = await Run(new EpicSource());

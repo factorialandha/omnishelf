@@ -226,20 +226,29 @@ public sealed class AccountHttp : IAccountHttp, IDisposable
     private static bool IsToken(string name) =>
         name.Length is > 0 and <= 256 && name.All(ch => ch > ' ' && ch < 127 && "()<>@,;:\\\"/[]?={}".IndexOf(ch, StringComparison.Ordinal) < 0);
 
-    private static async Task<string> ReadCappedAsync(HttpContent content, CancellationToken ct)
+    internal static async Task<string> ReadCappedAsync(HttpContent content, CancellationToken ct)
     {
         await using var stream = await content.ReadAsStreamAsync(ct).ConfigureAwait(false);
         using var buffer = new MemoryStream();
         var chunk = new byte[81920];
         int read;
-        while ((read = await stream.ReadAsync(chunk, ct).ConfigureAwait(false)) > 0)
+        try
         {
-            if (buffer.Length + read > MaxBodyBytes)
+            while ((read = await stream.ReadAsync(chunk, ct).ConfigureAwait(false)) > 0)
             {
-                throw new InvalidDataException("Response too large.");
-            }
+                if (buffer.Length + read > MaxBodyBytes)
+                {
+                    throw new InvalidDataException("Response too large.");
+                }
 
-            buffer.Write(chunk, 0, read);
+                buffer.Write(chunk, 0, read);
+            }
+        }
+        catch (IOException ex)
+        {
+            // A connection cut in the middle of the answer is the same network failure as one cut before it,
+            // which HttpClient reports as HttpRequestException.
+            throw new HttpRequestException("The connection was cut.", ex);
         }
 
         return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
