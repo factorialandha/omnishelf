@@ -454,7 +454,10 @@ public sealed class LibraryStore : IDisposable
         return applied;
     }
 
-    /// <summary>Store one finished play session. Zero-length or backwards sessions are ignored.</summary>
+    /// <summary>
+    /// Store one play session, or, when the session that started then is already stored (saved while the game
+    /// was still running), its new end. Zero-length or backwards sessions are ignored.
+    /// </summary>
     public void AddSession(GameKey key, DateTimeOffset started, DateTimeOffset ended)
     {
         if (ended <= started)
@@ -463,9 +466,11 @@ public sealed class LibraryStore : IDisposable
         }
 
         using var cmd = Command("""
+            UPDATE sessions SET ended = $ended, seconds = $seconds
+            WHERE source = $source AND external_id = $id AND started = $started;
             INSERT INTO sessions (source, external_id, started, ended, seconds)
             SELECT $source, $id, $started, $ended, $seconds
-            WHERE EXISTS (SELECT 1 FROM games WHERE source = $source AND external_id = $id);
+            WHERE changes() = 0 AND EXISTS (SELECT 1 FROM games WHERE source = $source AND external_id = $id);
             """, key);
         cmd.Parameters.AddWithValue("$started", Stamp(started));
         cmd.Parameters.AddWithValue("$ended", Stamp(ended));

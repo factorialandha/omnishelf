@@ -36,6 +36,21 @@ public sealed class LibraryStoreTests
     }
 
     [Fact]
+    public void Saving_a_session_again_moves_its_end_instead_of_adding_another()
+    {
+        using var store = LibraryStore.OpenInMemory();
+        store.SyncDetected([Dota, Witcher], T0);
+        store.AddSession(GameKey.Of(Witcher), T0, T0.AddMinutes(1));
+        store.AddSession(GameKey.Of(Dota), T0, T0.AddMinutes(5));
+        store.AddSession(GameKey.Of(Dota), T0, T0.AddMinutes(30));
+
+        var stats = store.Stats();
+        Assert.Equal(TimeSpan.FromMinutes(30), stats[GameKey.Of(Dota)].Played);
+        Assert.Equal(1, stats[GameKey.Of(Dota)].Sessions);
+        Assert.Equal(TimeSpan.FromMinutes(1), stats[GameKey.Of(Witcher)].Played);
+    }
+
+    [Fact]
     public void Rescan_updates_title_and_keeps_history()
     {
         using var store = LibraryStore.OpenInMemory();
