@@ -15,8 +15,8 @@ export interface Env {
   ALL_LIMIT?: RateLimiter;
   /** Requests that miss R2 and go upstream (IGDB or Steam), per client IP. */
   UPSTREAM_LIMIT?: RateLimiter;
-  /** IGDB calls for the whole app (one shared key), under IGDB's own 4 a second. Explore batches only. */
-  IGDB_LIMIT?: RateLimiter;
+  /** The shared IGDB budget (budget.ts): one Durable Object per credential set, charged for every IGDB call. */
+  IGDB_BUDGET?: BudgetNamespace;
   /** IsThereAnyDeal calls for the whole app (one shared key), under ITAD's 1,000 per 5 minutes. */
   ITAD_LIMIT?: RateLimiter;
   /** "true" on deployed Workers (wrangler.toml [vars]): a missing rate-limit binding then fails closed with 503. */
@@ -27,10 +27,69 @@ export interface Env {
   STATS?: import("./stats").StatsSink;
 }
 
+/** The part of a Durable Object namespace the budget uses. */
+export interface BudgetNamespace {
+  idFromName(name: string): unknown;
+  get(id: any): { fetch(input: string, init?: RequestInit): Promise<Response> };
+}
+
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
 /** Thrown when an upstream fails (timeout, network error, 5xx, bad token): retry later, never remember a miss. */
 export class UpstreamError extends Error {}
+
+/** IGDB's shared budget said no (used up, or the budget couldn't be reached): wait, never remember a miss. */
+export class IgdbBusy extends UpstreamError {}
+
+/** How long one IGDB call may wait for a turn before giving up; replaceable in tests (a fake clock). */
+export const budgetTiming = {
+  maxWaitMs: 1000,
+  sleep: (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms)),
+};
+
+/** The budget's name for a credential set: a hash of the client ID, never the ID itself. */
+async function budgetName(clientId: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`igdb-budget\n${clientId}`));
+  return `igdb-${[...new Uint8Array(digest).slice(0, 12)].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+
+/**
+ * Takes one turn from the shared IGDB budget for the call about to be made, waiting up to budgetTiming.maxWaitMs
+ * once if the budget says a turn frees up soon. Throws IgdbBusy when it says no or can't be reached (fail closed).
+ * Without a budget binding the call goes ahead, except on a deployed Worker (REQUIRE_LIMITS), which refuses.
+ */
+export async function chargeIgdb(env: Env): Promise<void> {
+  const budget = env.IGDB_BUDGET;
+  if (budget === undefined) {
+    if (env.REQUIRE_LIMITS === "true") {
+      throw new IgdbBusy("The IGDB budget is not configured.");
+    }
+
+    return;
+  }
+
+  for (let attempt = 0; ; attempt++) {
+    let answer: { ok?: unknown; waitMs?: unknown };
+    try {
+      const stub = budget.get(budget.idFromName(await budgetName(env.IGDB_CLIENT_ID ?? "")));
+      const response = await stub.fetch("https://igdb-budget/take", { method: "POST" });
+      answer = (await response.json()) as typeof answer;
+    } catch {
+      throw new IgdbBusy("The IGDB budget is unavailable.");
+    }
+
+    if (answer?.ok === true) {
+      return;
+    }
+
+    const wait = typeof answer?.waitMs === "number" && Number.isFinite(answer.waitMs) ? answer.waitMs : Infinity;
+    if (attempt > 0 || wait > budgetTiming.maxWaitMs) {
+      throw new IgdbBusy("The IGDB budget is used up.");
+    }
+
+    await budgetTiming.sleep(Math.max(0, wait));
+  }
+}
 
 /** How long any one upstream call may take. */
 export const UPSTREAM_TIMEOUT_MS = 8000;
@@ -176,13 +235,17 @@ export async function igdbAuth(env: Env, fetcher: Fetch): Promise<IgdbAuth> {
  * The rows an IGDB query returns (an empty list when it found nothing). Throws UpstreamError when IGDB couldn't
  * answer, or answered with anything but a list of objects: an odd answer says nothing about the game, so no
  * caller may remember it as "not found". A 401 renews the token once (renewIgdbToken) and tries again; a
- * second 401 is a temporary failure. A 429 never renews.
+ * second 401 is a temporary failure. A 429 never renews. Each call is charged to the shared budget
+ * first (chargeIgdb), so a refused turn makes no IGDB call and throws IgdbBusy.
  */
 export async function igdbRows(env: Env, fetcher: Fetch, auth: IgdbAuth, endpoint: string, body: string): Promise<any[]> {
+  // Every IGDB call takes a turn from the shared budget, the retry after a 401 included.
+  await chargeIgdb(env);
   let response = await igdbPost(env, fetcher, auth.token, endpoint, body);
   if (response.status === 401) {
     await response.body?.cancel();
     auth.token = await renewIgdbToken(env, fetcher, auth.token);
+    await chargeIgdb(env);
     response = await igdbPost(env, fetcher, auth.token, endpoint, body);
   }
 

@@ -155,7 +155,6 @@ describe("sale route", () => {
     t.env.REQUIRE_LIMITS = "true";
     t.env.ALL_LIMIT = limiter(100);
     t.env.UPSTREAM_LIMIT = limiter(100);
-    t.env.IGDB_LIMIT = limiter(100);
     expect((await handle(post({ country: "GB", games: [100] }), t.env, t.fetcher)).status).toBe(503);
     expect(t.calls).toHaveLength(0);
   });

@@ -46,11 +46,16 @@ name = "STATS_LIMIT"
 namespace_id = "1103"
 simple = { limit = 2, period = 60 }
 
-# IGDB calls from Explore batches for the whole app (one shared key), under IGDB's 4 a second.
-[[ratelimits]]
-name = "IGDB_LIMIT"
-namespace_id = "1104"
-simple = { limit = 180, period = 60 }
+# Every IGDB call, from every route and every Cloudflare location, takes a turn from one Durable Object per IGDB
+# credential set (src/budget.ts), so the Worker as a whole stays under IGDB's 4 a second. Rate-limit bindings
+# can't do this: they count per location. A deployed Worker without this binding makes no IGDB calls.
+[[durable_objects.bindings]]
+name = "IGDB_BUDGET"
+class_name = "IgdbBudget"
+
+[[migrations]]
+tag = "v1-igdb-budget"
+new_sqlite_classes = ["IgdbBudget"]
 
 # IsThereAnyDeal calls for the whole app (one shared key), under ITAD's 1,000 per 5 minutes.
 [[ratelimits]]
@@ -90,10 +95,11 @@ name = "STATS_LIMIT"
 namespace_id = "2103"
 simple = { limit = 2, period = 60 }
 
-[[env.staging.ratelimits]]
-name = "IGDB_LIMIT"
-namespace_id = "2104"
-simple = { limit = 180, period = 60 }
+# Staging has its own budget object. If staging ever uses production's IGDB keys, the two together could reach
+# 8 a second: give staging its own keys, or bind production's class instead (script_name = "omnishelf-metadata").
+[[env.staging.durable_objects.bindings]]
+name = "IGDB_BUDGET"
+class_name = "IgdbBudget"
 
 # Staging may share production's ITAD key, so the two together stay under ITAD's 1,000 per 5 minutes.
 [[env.staging.ratelimits]]
