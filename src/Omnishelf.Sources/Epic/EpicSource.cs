@@ -8,8 +8,10 @@ namespace Omnishelf.Sources.Epic;
 /// <summary>
 /// Epic Games Launcher: one JSON <c>.item</c> manifest per install under ProgramData, with
 /// <c>LauncherInstalled.dat</c> as a second source of catalog IDs. Never opens <c>Saved\</c>.
+/// Epic's rebuilt launcher keeps its files elsewhere and removes the old ones when it takes over, so both
+/// places are read (see EpicSource.NewLauncher.cs) and a game found in both is listed once.
 /// </summary>
-public sealed class EpicSource : SourceBase, IOwnedGamesSource
+public sealed partial class EpicSource : SourceBase, IOwnedGamesSource
 {
     public override SourceId Id => SourceId.Epic;
 
@@ -21,6 +23,10 @@ public sealed class EpicSource : SourceBase, IOwnedGamesSource
             @"*:\ProgramData\Epic\EpicGamesLauncher\Data\Manifests\*.item",
             @"*:\ProgramData\Epic\UnrealEngineLauncher\LauncherInstalled.dat",
             CatalogCacheGlob, // Existence only, so a launcher with nothing installed still counts.
+            InstallLogGlob,
+            PreviousInstallLogGlob,
+            NewCatalogGlob,
+            KeptManifestGlob,
         ],
         directories:
         [
@@ -30,20 +36,32 @@ public sealed class EpicSource : SourceBase, IOwnedGamesSource
     private const string CatalogCacheGlob = @"*:\ProgramData\Epic\EpicGamesLauncher\Data\Catalog\catcache.bin";
 
     /// <summary>Owned games: the launcher's catalog cache of the account's library (base64 JSON).</summary>
-    public ReadPolicy OwnedReadPolicy { get; } = ReadPolicy.Create(files: [CatalogCacheGlob]);
+    public ReadPolicy OwnedReadPolicy { get; } = ReadPolicy.Create(
+        files: [CatalogCacheGlob, NewCatalogGlob, LibraryGlob],
+        directories: [AccountsGlob]);
 
     public IEnumerable<DetectedGame> DetectOwned(IReadOnlyHost host, SourceProbe probe, CancellationToken ct)
     {
-        if (CatalogCache(host) is not { } cache || !host.FileExists(cache))
+        OwnedNote = null;
+        var scans = new List<(string Name, EpicCatalogScan Scan)>();
+        var notes = new List<string>();
+        Exception? failure = null;
+
+        // One launcher's unreadable list doesn't hide the other's; with nothing read at all it is a failure.
+        Scan("new launcher", () => ScanNewLibrary(host, notes));
+        Scan("old launcher", () => CatalogCache(host) is { } cache && host.FileExists(cache)
+            ? JsonFormats.ScanEpicCatalogCache(host.ReadAllBytes(cache, JsonFormats.MaxCatalogCacheBytes))
+            : null);
+        if (scans.Count == 0)
         {
-            return [];
+            return failure is null ? [] : throw failure;
         }
 
         var games = new List<DetectedGame>();
-        var scan = JsonFormats.ScanEpicCatalogCache(host.ReadAllBytes(cache, JsonFormats.MaxCatalogCacheBytes));
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         var badIds = 0;
         var badParts = new SortedDictionary<string, int>(StringComparer.Ordinal);
-        foreach (var g in scan.Games)
+        foreach (var g in scans.SelectMany(s => s.Scan.Games))
         {
             ct.ThrowIfCancellationRequested();
             // Which part failed is counted for the report, never its value.
@@ -60,16 +78,36 @@ public sealed class EpicSource : SourceBase, IOwnedGamesSource
                 continue;
             }
 
-            games.Add(new DetectedGame(Id, g.AppName, g.Title, null,
-                new Dictionary<string, string> { ["namespace"] = g.Namespace, ["itemId"] = g.ItemId })
+            if (seen.Add(g.AppName))
             {
-                IsInstalled = false,
-            });
+                games.Add(new DetectedGame(Id, g.AppName, g.Title, null,
+                    new Dictionary<string, string> { ["namespace"] = g.Namespace, ["itemId"] = g.ItemId })
+                {
+                    IsInstalled = false,
+                });
+            }
         }
 
-        OwnedNote = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{scan.Describe()}; {badIds} failed the ID check")
+        var described = string.Join("; ", scans.Select(s => s.Name == "old launcher" ? s.Scan.Describe() : $"{s.Name}: {s.Scan.Describe()}").Concat(notes));
+        OwnedNote = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{described}; {badIds} failed the ID check")
             + (badParts.Count == 0 ? "" : " (" + string.Join(", ", badParts.Select(p => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{p.Key} {p.Value}"))) + ")");
         return games;
+
+        void Scan(string name, Func<EpicCatalogScan?> read)
+        {
+            try
+            {
+                if (read() is { } scan)
+                {
+                    scans.Add((name, scan));
+                }
+            }
+            catch (Exception ex) when (ex is Omnishelf.Formats.FormatException or IOException or UnauthorizedAccessException)
+            {
+                failure = ex;
+                notes.Add($"{name}'s list unreadable");
+            }
+        }
     }
 
     /// <inheritdoc/>
@@ -88,17 +126,37 @@ public sealed class EpicSource : SourceBase, IOwnedGamesSource
     public override SourceProbe Probe(IReadOnlyHost host)
     {
         var (manifests, installedDat) = Paths(host);
-        if (manifests is null)
-        {
-            return SourceProbe.NotInstalled;
-        }
-
-        return host.DirectoryExists(manifests) || host.FileExists(installedDat!) || (CatalogCache(host) is { } cc && host.FileExists(cc))
-            ? new SourceProbe(true, manifests)
+        var old = manifests is not null
+            && (host.DirectoryExists(manifests) || host.FileExists(installedDat!) || (CatalogCache(host) is { } cc && host.FileExists(cc)));
+        newLauncher = NewLauncher(host) is { } root && HasNewLauncher(host, root) ? root : null;
+        return old || newLauncher is not null
+            ? new SourceProbe(true, old ? manifests : newLauncher)
             : SourceProbe.NotInstalled;
     }
 
     protected override IEnumerable<DetectedGame> Detect(IReadOnlyHost host, SourceProbe probe, CancellationToken ct)
+    {
+        // The new launcher's record of a game wins: it is the one that took the install over.
+        var log = ReadInstallLog(host);
+        var listed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var game in NewLauncherGames(host, log, ct))
+        {
+            if (listed.Add(game.ExternalId))
+            {
+                yield return game;
+            }
+        }
+
+        foreach (var game in OldLauncherGames(host, ct))
+        {
+            if (!listed.Contains(game.ExternalId) && !RemovedByNewLauncher(log, game))
+            {
+                yield return game;
+            }
+        }
+    }
+
+    private IEnumerable<DetectedGame> OldLauncherGames(IReadOnlyHost host, CancellationToken ct)
     {
         var (manifests, installedDat) = Paths(host);
         var catalog = new Dictionary<string, EpicInstalledEntry>(StringComparer.Ordinal);
@@ -149,7 +207,10 @@ public sealed class EpicSource : SourceBase, IOwnedGamesSource
         new LaunchPlan.Uri("com.epicgames.launcher", LaunchPlanValidator.EpicRest(game) ?? "");
 
     public override IReadOnlyList<WatchTarget> WatchTargets(SourceProbe probe) =>
-        probe.InstallRoot is null ? [] : [new WatchTarget.Folder(probe.InstallRoot, "*.item")];
+        [
+            .. probe.InstallRoot is { } manifests && manifests != newLauncher ? [new WatchTarget.Folder(manifests, "*.item")] : Array.Empty<WatchTarget>(),
+            .. newLauncher is { } root ? [new WatchTarget.Folder(root, InstallLogName)] : Array.Empty<WatchTarget>(),
+        ];
 
     /// <summary>Add-ons, Unreal Engine and engine plugins are not games; DLC points at a different main app.</summary>
     internal static bool IsGame(EpicManifest m)
