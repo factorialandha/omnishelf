@@ -31,6 +31,8 @@ public sealed partial class SourceStatusViewModel(SourceResult result, bool enab
                 OnPropertyChanged(nameof(IsProblem));
                 OnPropertyChanged(nameof(OwnedNotice));
                 OnPropertyChanged(nameof(HasOwnedNotice));
+                OnPropertyChanged(nameof(IsPreview));
+                OnPropertyChanged(nameof(RowName));
                 OnPropertyChanged(nameof(ToggleName));
                 toggled?.Invoke(this, value);
             }
@@ -58,6 +60,12 @@ public sealed partial class SourceStatusViewModel(SourceResult result, bool enab
         : Strings.CantReadNotInstalled;
 
     public bool HasOwnedNotice => OwnedNotice is not null;
+
+    /// <summary>Read from launcher files whose format hasn't been checked on a real PC (Epic's new launcher).</summary>
+    public bool IsPreview => enabled && result.Probe.IsPreview;
+
+    /// <summary>The row's name as a screen reader says it: "Epic Games, preview".</summary>
+    public string RowName => IsPreview ? Strings.Format(Strings.XPreview, Name) : Name;
 
     public bool IsInstalled => enabled && result.Status != SourceStatus.NotInstalled;
 

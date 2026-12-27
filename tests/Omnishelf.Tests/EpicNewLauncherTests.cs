@@ -183,6 +183,28 @@ public class EpicNewLauncherTests
     }
 
     [Fact]
+    public async Task One_launchers_lost_list_is_an_owned_error_and_keeps_the_others_games()
+    {
+        var m = NewLauncherOnly();
+        Fixtures.AddEpicCatalog(m, Convert.ToBase64String(Encoding.UTF8.GetBytes("""
+            [{"id":"old1","namespace":"nso","title":"Old Launcher Game","categories":[{"path":"games"}],"releaseInfo":[{"appId":"OldApp","platform":["Windows"]}]}]
+            """)));
+        m.File(Library, "\uFEFF{\"entries\":[]}"); // Also proves a byte order mark is no obstacle.
+        var r = await Run(m, owned: true);
+
+        Assert.Equal("FormatException: Library list has no items", r.OwnedError);
+        Assert.Contains(r.Games, g => g.Title == "Old Launcher Game" && !g.IsInstalled);
+        Assert.Contains("new launcher's list unreadable", r.OwnedNote, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Only_the_new_launchers_files_are_marked_preview()
+    {
+        Assert.True((await Run(NewLauncherOnly())).Probe.IsPreview);
+        Assert.False((await Run(Fixtures.FullMachine())).Probe.IsPreview);
+    }
+
+    [Fact]
     public async Task Only_the_five_named_files_are_readable_in_the_new_launchers_folder()
     {
         var m = NewLauncherOnly();

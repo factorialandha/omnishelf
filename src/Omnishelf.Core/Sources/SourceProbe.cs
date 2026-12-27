@@ -8,4 +8,7 @@ namespace Omnishelf.Core.Sources;
 public sealed record SourceProbe(bool Installed, string? InstallRoot = null, string? LauncherExe = null, string? Version = null)
 {
     public static readonly SourceProbe NotInstalled = new(false);
+
+    /// <summary>The launcher's files are in a format not yet checked on a real PC: its row says Preview.</summary>
+    public bool IsPreview { get; init; }
 }
