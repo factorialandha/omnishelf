@@ -50,7 +50,7 @@ public sealed record GogInfo(string? GameId, string? RootGameId, string? Name, I
 public sealed record GogPlayTask(bool IsPrimary, string? Type, string? Path, string? Arguments, string? WorkingDir);
 
 /// <summary>Bounded JSON readers for launcher files. Unknown fields are ignored.</summary>
-public static class JsonFormats
+public static partial class JsonFormats
 {
     private static readonly JsonDocumentOptions Options = new()
     {
@@ -150,82 +150,89 @@ public static class JsonFormats
                 throw new FormatException("Catalog cache root is not an array");
             }
 
-            var games = new List<EpicCatalogGame>();
-            int items = 0, notGames = 0, addOns = 0, noWindows = 0, incomplete = 0, linkedOther = 0, linkedSelf = 0;
-            var mainOf = new Dictionary<string, string>(StringComparer.Ordinal);
-            var skippedCategories = new Dictionary<string, int>(StringComparer.Ordinal);
-            foreach (var item in doc.RootElement.EnumerateArray().Take(MaxCatalogItems))
+            return ScanEpicItems(doc.RootElement.EnumerateArray().Select(item => (item, (EpicLibraryItem?)null)));
+        }
+    }
+
+    /// <summary>
+    /// The shared rules for both launchers' catalogs. An item from the new launcher comes with its library
+    /// entry, which names its IDs; the old launcher's items carry their own.
+    /// </summary>
+    private static EpicCatalogScan ScanEpicItems(IEnumerable<(JsonElement Item, EpicLibraryItem? Owned)> source)
+    {
+        var games = new List<EpicCatalogGame>();
+        int items = 0, notGames = 0, addOns = 0, noWindows = 0, incomplete = 0, linkedOther = 0, linkedSelf = 0;
+        var mainOf = new Dictionary<string, string>(StringComparer.Ordinal);
+        var skippedCategories = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (item, owned) in source.Take(MaxCatalogItems))
+        {
+            items++;
+            if (item.ValueKind != JsonValueKind.Object)
             {
-                items++;
-                if (item.ValueKind != JsonValueKind.Object)
+                incomplete++;
+                continue;
+            }
+
+            var categories = Categories(item);
+            var link = MainGameLink(item, owned?.ItemId);
+            linkedOther += link == MainLink.OtherItem ? 1 : 0;
+            linkedSelf += link == MainLink.Itself ? 1 : 0;
+            var isAddOn = IsEpicAddOn(categories, link);
+            if (isAddOn || !IsEpicGame(categories))
+            {
+                if (isAddOn)
                 {
-                    incomplete++;
-                    continue;
-                }
-
-                var categories = item.TryGetProperty("categories", out var cats) && cats.ValueKind == JsonValueKind.Array
-                    ? cats.EnumerateArray().Take(64).Select(c => c.ValueKind == JsonValueKind.Object ? Str(c, "path") : null).OfType<string>().ToList()
-                    : [];
-                var link = MainGameLink(item);
-                linkedOther += link == MainLink.OtherItem ? 1 : 0;
-                linkedSelf += link == MainLink.Itself ? 1 : 0;
-                var isAddOn = IsEpicAddOn(categories, link);
-                if (isAddOn || !IsEpicGame(categories))
-                {
-                    if (isAddOn)
-                    {
-                        addOns++;
-                    }
-                    else
-                    {
-                        notGames++;
-                    }
-
-                    foreach (var name in categories.Take(8).Select(CategoryName).Distinct(StringComparer.Ordinal))
-                    {
-                        skippedCategories[name] = skippedCategories.GetValueOrDefault(name) + 1;
-                    }
-
-                    continue;
-                }
-
-                if (WindowsAppName(item) is not { } app)
-                {
-                    noWindows++;
-                    continue;
-                }
-
-                if (Str(item, "title") is { } title && Str(item, "namespace") is { } ns && Str(item, "id") is { } id)
-                {
-                    games.Add(new EpicCatalogGame(EpicTitle(title), ns, id, app));
-                    if (link == MainLink.OtherItem && item.TryGetProperty("mainGameItem", out var main))
-                    {
-                        mainOf[id] = Str(main, "id")!;
-                    }
+                    addOns++;
                 }
                 else
                 {
-                    incomplete++;
+                    notGames++;
                 }
+
+                foreach (var name in categories.Take(8).Select(CategoryName).Distinct(StringComparer.Ordinal))
+                {
+                    skippedCategories[name] = skippedCategories.GetValueOrDefault(name) + 1;
+                }
+
+                continue;
             }
 
-            // An edition or upgrade whose main game is also listed is that game (kept once, as the main game).
-            var listed = games.Select(g => g.ItemId).ToHashSet(StringComparer.Ordinal);
-            var editions = games.RemoveAll(g => FoldsInto(g.ItemId, mainOf, listed));
-
-            // A beta or test build listed as its own game ("KillingFloor2Beta" next to "Killing Floor 2").
-            var keys = games.Select(g => TitleKey(g.Title)).ToHashSet(StringComparer.Ordinal);
-            var testBuilds = games.RemoveAll(g => IsTestBuildOf(TitleKey(g.Title), keys));
-
-            return new EpicCatalogScan(games, items, notGames, addOns, noWindows, incomplete)
+            if ((WindowsAppName(item) ?? (NamesNoPlatform(item) ? owned?.AppName : null)) is not { } app)
             {
-                EditionsOfListedGames = editions,
-                TestBuildsOfListedGames = testBuilds,
-                SkippedCategories = [.. skippedCategories.OrderByDescending(c => c.Value).ThenBy(c => c.Key, StringComparer.Ordinal).Take(10).Select(c => (c.Key, c.Value))],
-                LinkedToOtherItem = linkedOther,
-                LinkedToItself = linkedSelf,
-            };
+                noWindows++;
+                continue;
+            }
+
+            if ((Str(item, "title") ?? owned?.Title) is { } title && (owned?.Namespace ?? Str(item, "namespace")) is { } ns && (owned?.ItemId ?? Str(item, "id")) is { } id)
+            {
+                games.Add(new EpicCatalogGame(EpicTitle(title), ns, id, app));
+                if (link == MainLink.OtherItem && item.TryGetProperty("mainGameItem", out var main))
+                {
+                    mainOf[id] = Str(main, "id")!;
+                }
+            }
+            else
+            {
+                incomplete++;
+            }
         }
+
+        // An edition or upgrade whose main game is also listed is that game (kept once, as the main game).
+        var listed = games.Select(g => g.ItemId).ToHashSet(StringComparer.Ordinal);
+        var editions = games.RemoveAll(g => FoldsInto(g.ItemId, mainOf, listed));
+
+        // A beta or test build listed as its own game ("KillingFloor2Beta" next to "Killing Floor 2").
+        var keys = games.Select(g => TitleKey(g.Title)).ToHashSet(StringComparer.Ordinal);
+        var testBuilds = games.RemoveAll(g => IsTestBuildOf(TitleKey(g.Title), keys));
+
+        return new EpicCatalogScan(games, items, notGames, addOns, noWindows, incomplete)
+        {
+            EditionsOfListedGames = editions,
+            TestBuildsOfListedGames = testBuilds,
+            SkippedCategories = [.. skippedCategories.OrderByDescending(c => c.Value).ThenBy(c => c.Key, StringComparer.Ordinal).Take(10).Select(c => (c.Key, c.Value))],
+            LinkedToOtherItem = linkedOther,
+            LinkedToItself = linkedSelf,
+        };
     }
 
     // True when following main game links from this item reaches a listed game that links nowhere else.
@@ -265,7 +272,7 @@ public static class JsonFormats
 
     // Epic sets mainGameItem on DLC, but also on editions and upgrades that are in games, so on its own it
     // doesn't make an add-on. A link with no usable id counts as none.
-    private static MainLink MainGameLink(JsonElement item)
+    private static MainLink MainGameLink(JsonElement item, string? itemId = null)
     {
         if (!item.TryGetProperty("mainGameItem", out var main) || main.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
         {
@@ -277,7 +284,7 @@ public static class JsonFormats
             return MainLink.None;
         }
 
-        return mainId == Str(item, "id") ? MainLink.Itself : MainLink.OtherItem;
+        return mainId == (itemId ?? Str(item, "id")) ? MainLink.Itself : MainLink.OtherItem;
     }
 
     /// <summary>An add-on has Epic's addons category, or names another main game while not being in games.</summary>
@@ -340,6 +347,16 @@ public static class JsonFormats
 
         return path.Length <= 40 && path.All(ch => ch is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '/' or '-' or '_') ? path : root;
     }
+
+    private static List<string> Categories(JsonElement item) =>
+        item.TryGetProperty("categories", out var cats) && cats.ValueKind == JsonValueKind.Array
+            ? [.. cats.EnumerateArray().Take(64).Select(c => c.ValueKind == JsonValueKind.Object ? Str(c, "path") : null).OfType<string>()]
+            : [];
+
+    // True when no release says which platform it is for, so there is nothing to tell a Windows game by.
+    private static bool NamesNoPlatform(JsonElement item) =>
+        !item.TryGetProperty("releaseInfo", out var releases) || releases.ValueKind != JsonValueKind.Array
+        || !releases.EnumerateArray().Take(64).Any(r => r.ValueKind == JsonValueKind.Object && r.TryGetProperty("platform", out _));
 
     private static string? WindowsAppName(JsonElement item)
     {
