@@ -744,7 +744,12 @@ public sealed class WindowSmokeTests
                 OwnedLoss = Omnishelf.Core.Accounts.OwnedLoss.Failed,
                 OwnedListFrom = new DateTimeOffset(new DateTime(2026, 12, 21, 12, 0, 0, DateTimeKind.Local)),
             });
+            var epicRow = vm.Sources.IndexOf(vm.Sources.First(s => s.Id == "epic"));
+            var epicBefore = vm.Sources[epicRow];
+            vm.Sources[epicRow] = new SourceStatusViewModel(new SourceResult(AllSources.Create().First(s => s.Id == SourceId.Epic), SourceStatus.Ok,
+                new SourceProbe(true) { IsPreview = true }, [], null, TimeSpan.Zero, []));
             ShowGroup(SettingsGroup.Launchers);
+            Assert.Single(window.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text == Omnishelf.App.Resources.Strings.PreviewLauncherExplain);
             Assert.Single(window.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text == vm.Sources[steamRow].OwnedNotice);
             Capture(window, $"settings-launchers-lost-list-{theme}");
             window.Width = 360;
@@ -752,6 +757,7 @@ public sealed class WindowSmokeTests
             Capture(window, $"w360-settings-launchers-lost-list-{theme}");
             window.Width = 1280;
             vm.Sources[steamRow] = steamBefore;
+            vm.Sources[epicRow] = epicBefore;
             Settle();
 
             // Up and Down move through the list; on desktop the group opens with the focus.

@@ -42,19 +42,34 @@ public sealed partial class EpicSource : SourceBase, IOwnedGamesSource
 
     public IEnumerable<DetectedGame> DetectOwned(IReadOnlyHost host, SourceProbe probe, CancellationToken ct)
     {
+        var (games, failure) = ReadOwned(host, ct);
+        foreach (var game in games)
+        {
+            yield return game;
+        }
+
+        // After the games that were read: with one launcher's list lost, the last good list fills the gap.
+        if (failure is not null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure);
+        }
+    }
+
+    private (List<DetectedGame> Games, Exception? Failure) ReadOwned(IReadOnlyHost host, CancellationToken ct)
+    {
         OwnedNote = null;
         var scans = new List<(string Name, EpicCatalogScan Scan)>();
         var notes = new List<string>();
         Exception? failure = null;
 
-        // One launcher's unreadable list doesn't hide the other's; with nothing read at all it is a failure.
+        // One launcher's unreadable list doesn't hide the other's games.
         Scan("new launcher", () => ScanNewLibrary(host, notes));
         Scan("old launcher", () => CatalogCache(host) is { } cache && host.FileExists(cache)
             ? JsonFormats.ScanEpicCatalogCache(host.ReadAllBytes(cache, JsonFormats.MaxCatalogCacheBytes))
             : null);
         if (scans.Count == 0)
         {
-            return failure is null ? [] : throw failure;
+            return ([], failure);
         }
 
         var games = new List<DetectedGame>();
@@ -91,7 +106,7 @@ public sealed partial class EpicSource : SourceBase, IOwnedGamesSource
         var described = string.Join("; ", scans.Select(s => s.Name == "old launcher" ? s.Scan.Describe() : $"{s.Name}: {s.Scan.Describe()}").Concat(notes));
         OwnedNote = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{described}; {badIds} failed the ID check")
             + (badParts.Count == 0 ? "" : " (" + string.Join(", ", badParts.Select(p => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{p.Key} {p.Value}"))) + ")");
-        return games;
+        return (games, failure);
 
         void Scan(string name, Func<EpicCatalogScan?> read)
         {
@@ -130,7 +145,7 @@ public sealed partial class EpicSource : SourceBase, IOwnedGamesSource
             && (host.DirectoryExists(manifests) || host.FileExists(installedDat!) || (CatalogCache(host) is { } cc && host.FileExists(cc)));
         newLauncher = NewLauncher(host) is { } root && HasNewLauncher(host, root) ? root : null;
         return old || newLauncher is not null
-            ? new SourceProbe(true, old ? manifests : newLauncher)
+            ? new SourceProbe(true, old ? manifests : newLauncher) { IsPreview = newLauncher is not null }
             : SourceProbe.NotInstalled;
     }
 

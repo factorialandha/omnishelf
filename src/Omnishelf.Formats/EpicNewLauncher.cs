@@ -178,6 +178,22 @@ public static partial class JsonFormats
             throw new FormatException($"{what} is too large");
         }
 
-        return Parse(System.Text.Encoding.UTF8.GetString(json));
+        // Straight from the bytes: a catalog this size isn't copied into a string first.
+        var bom = json.AsSpan().StartsWith("\uFEFF"u8) ? 3 : 0;
+        try
+        {
+            var doc = JsonDocument.Parse(json.AsMemory(bom), Options);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object)
+            {
+                return doc;
+            }
+
+            doc.Dispose();
+            throw new FormatException("JSON root is not an object");
+        }
+        catch (JsonException ex)
+        {
+            throw new FormatException($"Invalid JSON at line {ex.LineNumber}");
+        }
     }
 }
