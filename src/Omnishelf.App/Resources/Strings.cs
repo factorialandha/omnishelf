@@ -2304,6 +2304,9 @@ public static class Strings
     /// <summary>{0}, preview</summary>
     public static string XPreview => Get(nameof(XPreview));
 
+    /// <summary>Epic's new launcher isn't tested on many PCs yet, so some games may be missing.</summary>
+    public static string PreviewLauncherExplain => Get(nameof(PreviewLauncherExplain));
+
     /// <summary>Not tested on many PCs yet. If sign-in fails, nothing is saved and the reason shows here.</summary>
     public static string PreviewSignInExplain => Get(nameof(PreviewSignInExplain));
     /// <summary>Report a problem ↗</summary>

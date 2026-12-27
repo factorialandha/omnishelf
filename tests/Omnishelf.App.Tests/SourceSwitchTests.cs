@@ -38,6 +38,19 @@ public sealed class SourceSwitchTests
     }
 
     [Fact]
+    public void A_launcher_read_from_unproven_files_says_preview()
+    {
+        var source = AllSources.Create().First(s => s.Id == SourceId.Epic);
+        var row = new SourceStatusViewModel(new SourceResult(source, SourceStatus.Ok, new SourceProbe(true) { IsPreview = true }, [], null, TimeSpan.Zero, []));
+        Assert.True(row.IsPreview);
+        Assert.Equal("Epic Games, preview", row.RowName);
+
+        row.IsEnabled = false;
+        Assert.False(row.IsPreview);
+        Assert.Equal("Epic Games", row.RowName);
+    }
+
+    [Fact]
     public void A_lost_list_of_games_that_arent_installed_is_said_on_the_row()
     {
         var source = AllSources.Create().First(s => s.Id == SourceId.Steam);
