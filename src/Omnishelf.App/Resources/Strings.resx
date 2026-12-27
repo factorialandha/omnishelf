@@ -753,7 +753,7 @@
   <data name="OpenPrivacySettings" xml:space="preserve"><value>Open Privacy settings</value></data>
   <data name="FilterCaps" xml:space="preserve"><value>FILTER</value></data>
   <data name="XPreview" xml:space="preserve"><value>{0}, preview</value></data>
-  <data name="PreviewLauncherExplain" xml:space="preserve"><value>This launcher's new version isn't tested on many PCs yet, so some games may be missing.</value></data>
+  <data name="PreviewLauncherExplain" xml:space="preserve"><value>Epic's new launcher isn't tested on many PCs yet, so some games may be missing.</value></data>
   <data name="PreviewSignInExplain" xml:space="preserve"><value>Not tested on many PCs yet. If sign-in fails, nothing is saved and the reason shows here.</value></data>
   <data name="ReportAProblemButton" xml:space="preserve"><value>Report a problem ↗</value></data>
   <data name="ReportAProblemExplain" xml:space="preserve"><value>Opens a GitHub issue with your Omnishelf and Windows versions and each launcher's status filled in. Nothing is sent until you submit it. Attaching a detection report helps.</value></data>
