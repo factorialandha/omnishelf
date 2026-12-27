@@ -19,6 +19,7 @@ public static class Fixtures
         SteamRoot + @"\config\loginusers.vdf",
         SteamRoot + @"\ssfn1234567890",
         @"C:\Users\Player\AppData\Local\EpicGamesLauncher\Saved\Config\Windows\GameUserSettings.ini",
+        @"C:\Users\Player\AppData\Local\com.epicgames.eglv2\settings\app-settings.json",
         @"C:\ProgramData\EA Desktop\530c11479fe252fc5aabc24935b9776d4900eb3ba58fdc271e0d6229413ad40e\IS",
         @"C:\Users\Player\AppData\Roaming\Battle.net\Battle.net.config",
         @"C:\ProgramData\GOG.com\Galaxy\config.json",

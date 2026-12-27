@@ -219,10 +219,15 @@
 
     <!-- The Sources page row: the same, with a switch to stop reading that launcher. -->
     <DataTemplate x:Key="SourceRowWithSwitch" x:DataType="vm:SourceStatusViewModel">
-      <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="16,160,*,Auto" Margin="0,0,0,10">
+      <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="16,160,*,Auto" Margin="0,0,0,10">
         <Ellipse Width="{StaticResource StatusDotSize}" Height="{StaticResource StatusDotSize}" Fill="{DynamicResource StatusError}"
                  VerticalAlignment="Center" HorizontalAlignment="Left" IsVisible="{Binding IsProblem}" />
-        <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" AutomationProperties.Name="{Binding RowName}">
+          <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <Border Classes="tag signin-preview" IsVisible="{Binding IsPreview}" VerticalAlignment="Center">
+            <TextBlock Text="{x:Static r:Strings.Preview}" />
+          </Border>
+        </StackPanel>
         <StackPanel Grid.Column="2" Spacing="2" VerticalAlignment="Center">
           <TextBlock Text="{Binding Summary}" Classes="muted" TextWrapping="Wrap" Margin="0,0,8,0" />
           <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource StatusError}" IsVisible="{Binding IsProblem}" TextWrapping="Wrap" />
@@ -235,6 +240,8 @@
                 VerticalAlignment="Top" Margin="0,3,0,0" AutomationProperties.AccessibilityView="Raw" />
           <TextBlock Grid.Column="1" Text="{Binding OwnedNotice}" Classes="muted" TextWrapping="Wrap" />
         </Grid>
+        <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Text="{x:Static r:Strings.PreviewLauncherExplain}" Classes="muted" TextWrapping="Wrap"
+                   Margin="0,4,0,0" IsVisible="{Binding IsPreview}" />
       </Grid>
     </DataTemplate>
     <!-- The start screen (first scan) and the console splash: the mark, an accent line that fills as
