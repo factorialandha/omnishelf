@@ -2797,6 +2797,8 @@ public sealed class WindowSmokeTests
         Assert.Equal("Installed, no playtime yet", Status(opened));
         Assert.Equal("Played only 20\u00A0min", Status(shortTry).Replace("20 min", "20\u00A0min", StringComparison.Ordinal));
         Assert.Equal("Installed, playtime unknown", Status(ubisoft));
+        var dated = Tile(SourceId.Ubisoft, "6", "Dated", @"C:\Games\6", SourceProbe.NotInstalled, new DateTimeOffset(2026, 5, 1, 12, 0, 0, TimeSpan.Zero));
+        Assert.Equal("Last played 1 May 2026", Status(dated));
 
         // Merged copies count together: the other store's time is the game's, and one unknown copy makes it unknown.
         unplayed.SetAlternates([shortTry]);

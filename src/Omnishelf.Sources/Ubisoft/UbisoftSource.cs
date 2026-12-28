@@ -17,6 +17,12 @@ namespace Omnishelf.Sources.Ubisoft;
 /// product cache. On a shared PC the folders can come from another account, so these games are marked
 /// as found from cloud saves.
 /// </para>
+/// <para>
+/// Last played: Ubisoft Connect shares no playtime in a readable file, but it keeps a small file per game played,
+/// <c>%LOCALAPPDATA%\Ubisoft Game Launcher\spool\&lt;account&gt;\&lt;product id&gt;.spool</c>, and changes it when the
+/// game is played. Only the file's name and date are taken from the folder listing; it is never opened, and
+/// the account folder's name is never kept.
+/// </para>
 /// </summary>
 public sealed class UbisoftSource : SourceBase, IOwnedGamesSource
 {
@@ -32,6 +38,10 @@ public sealed class UbisoftSource : SourceBase, IOwnedGamesSource
     private const string InstallsKey = LauncherKey + @"\Installs";
     private const string UninstallPrefix = "Uplay Install ";
     private const int MaxTitleLength = 200;
+    private const string PlayFileSuffix = ".spool";
+
+    private static readonly string[] PlayFolders =
+        [@"**\AppData\Local\Ubisoft Game Launcher\spool", @"**\AppData\Local\Ubisoft Game Launcher\spool\*"];
 
     public override SourceId Id => SourceId.Ubisoft;
 
@@ -39,6 +49,7 @@ public sealed class UbisoftSource : SourceBase, IOwnedGamesSource
 
     public override ReadPolicy ReadPolicy { get; } = ReadPolicy.Create(
         files: [@"**\upc.exe"],
+        directories: PlayFolders,
         registry: [RegistryPrefix.Hklm(LauncherKey), RegistryPrefix.Uninstall]);
 
     /// <summary>
@@ -47,7 +58,7 @@ public sealed class UbisoftSource : SourceBase, IOwnedGamesSource
     /// </summary>
     public ReadPolicy OwnedReadPolicy { get; } = ReadPolicy.Create(
         files: [@"**\cache\configuration\configurations"],
-        directories: [@"**\savegames", @"**\savegames\*"]);
+        directories: [@"**\savegames", @"**\savegames\*", .. PlayFolders]);
 
     private int unnamed;
 
@@ -102,12 +113,17 @@ public sealed class UbisoftSource : SourceBase, IOwnedGamesSource
             ? Omnishelf.Formats.UbisoftConfigurations.ReadNames(host.ReadAllBytes(cache, Omnishelf.Formats.UbisoftConfigurations.MaxBytes), ids)
             : [];
 
+        var played = LastPlayed(host);
         var found = new List<DetectedGame>();
         foreach (var id in ids)
         {
             if (names.TryGetValue(id, out var name))
             {
-                found.Add(new DetectedGame(Id, id, name, null, new Dictionary<string, string> { [FoundByKey] = FoundByCloudSaves }) { IsInstalled = false });
+                found.Add(new DetectedGame(Id, id, name, null, new Dictionary<string, string> { [FoundByKey] = FoundByCloudSaves })
+                {
+                    IsInstalled = false,
+                    LastPlayed = played.TryGetValue(id, out var last) ? last : null,
+                });
             }
             else
             {
@@ -140,6 +156,7 @@ public sealed class UbisoftSource : SourceBase, IOwnedGamesSource
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var titles = Titles(host);
+        var played = LastPlayed(host);
         foreach (var view in new[] { RegistryView.Registry32, RegistryView.Registry64 })
         {
             foreach (var id in host.ListRegistrySubKeys(RegistryHive.LocalMachine, view, InstallsKey).Take(5_000))
@@ -156,9 +173,56 @@ public sealed class UbisoftSource : SourceBase, IOwnedGamesSource
                     continue;
                 }
 
-                yield return new DetectedGame(Id, id, titles.GetValueOrDefault(id) ?? WinPath.GetFileName(path), path);
+                yield return new DetectedGame(Id, id, titles.GetValueOrDefault(id) ?? WinPath.GetFileName(path), path)
+                {
+                    LastPlayed = played.TryGetValue(id, out var last) ? last : null,
+                };
             }
         }
+    }
+
+    /// <summary>
+    /// Game id to about when it was last played here, the latest across this PC's Ubisoft accounts. A bonus:
+    /// if the folder can't be listed, the games are still found, without dates.
+    /// </summary>
+    private static Dictionary<string, DateTimeOffset> LastPlayed(IReadOnlyHost host)
+    {
+        var played = new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal);
+        if (WinPath.Canonicalize(host.GetKnownFolder(KnownFolder.LocalApplicationData)) is not { } local)
+        {
+            return played;
+        }
+
+        var spool = WinPath.Combine(local, "Ubisoft Game Launcher", "spool");
+        try
+        {
+            if (!host.DirectoryExists(spool))
+            {
+                return played;
+            }
+
+            // A clock set wrong can leave a date in the future; that isn't when the game was played.
+            var latest = DateTimeOffset.UtcNow.AddDays(1);
+            foreach (var account in host.ListDirectories(spool).Take(MaxAccounts))
+            {
+                foreach (var (path, modified) in host.ListFileTimes(account, "*" + PlayFileSuffix).Take(MaxSaveFolders))
+                {
+                    var name = WinPath.GetFileName(path);
+                    var id = name.EndsWith(PlayFileSuffix, StringComparison.OrdinalIgnoreCase) ? name[..^PlayFileSuffix.Length] : "";
+                    if (IdPatterns.IsValid(SourceId.Ubisoft, id) && modified.Year >= 2009 && modified <= latest
+                        && (!played.TryGetValue(id, out var known) || modified > known))
+                    {
+                        played[id] = modified;
+                    }
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException and not ReadDeniedException)
+        {
+            // Windows wouldn't list it.
+        }
+
+        return played;
     }
 
     /// <summary>Game id to display name, from the "Uplay Install &lt;id&gt;" entries. Names are shown as text only.</summary>

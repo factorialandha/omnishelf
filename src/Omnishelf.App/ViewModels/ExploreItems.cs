@@ -155,7 +155,7 @@ public sealed class BacklogPickViewModel(GameTileViewModel tile, BacklogPick pic
         (true, true) => Strings.Format(Strings.PlayedOnlyX, LibraryViewModel.Duration(Pick.Owned.Played)),
         (true, false) => Strings.Format(Strings.TrackedForX, LibraryViewModel.Duration(Pick.Owned.Played)),
         _ when !Tile.IsInstalled => Strings.OwnedNotInstalled,
-        (false, false) => Strings.InstalledPlaytimeUnknown,
+        (false, false) => Pick.Owned.LastPlayed is { } t ? GameTileViewModel.LastPlayedText(t) : Strings.InstalledPlaytimeUnknown,
         // Opened, but not for long enough for the launcher to count any time.
         _ => Pick.Owned.LastPlayed is null ? Strings.InstalledNeverPlayed : Strings.InstalledNoPlaytimeYet,
     };
