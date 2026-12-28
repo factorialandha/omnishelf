@@ -113,6 +113,9 @@ public sealed class UbisoftAccountTests
     [InlineData("POST", Sessions, 401, "application/json", Origin, false)]
     [InlineData("POST", Sessions, 200, "text/html", Origin, false)]
     [InlineData("POST", Sessions, 200, "application/json", "https://www.google.com", false)]
+    [InlineData("POST", Sessions, 200, "application/json", "https://www.google.com/recaptcha/enterprise/anchor", false)]
+    [InlineData("POST", Sessions, 200, "application/json", "https://other.connect.ubisoft.com", false)]
+    [InlineData("POST", Sessions, 200, "application/json", "https://connect.ubisoft.com/login?x=1", true)]
     [InlineData("POST", Sessions, 200, "application/json", null, false)]
     [InlineData("POST", Sessions, 200, "application/json", "about:blank", false)]
     public void Only_the_pages_own_sign_in_answer_is_read(string method, string uri, int status, string type, string? askedBy, bool expected) =>

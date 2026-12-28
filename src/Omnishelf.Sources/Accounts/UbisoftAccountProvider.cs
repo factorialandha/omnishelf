@@ -91,7 +91,8 @@ public sealed partial class UbisoftAccountProvider(UbisoftClient client, Func<IR
     public bool IsSignInAnswer(string? method, string? uri, int status, string? contentType, string? askedBy) =>
         method == "POST" && uri == SessionsUrl && status == 200
         && contentType is not null && contentType.Split(';')[0].Trim().Equals("application/json", StringComparison.OrdinalIgnoreCase)
-        && Uri.TryCreate(askedBy, UriKind.Absolute, out var page) && page.Scheme == Uri.UriSchemeHttps && Endpoints.AllowsNavigation(page);
+        && Uri.TryCreate(askedBy, UriKind.Absolute, out var page) && page.Scheme == Uri.UriSchemeHttps
+        && page.IsDefaultPort && page.UserInfo.Length == 0 && page.IdnHost.Equals(SignInUri.IdnHost, StringComparison.OrdinalIgnoreCase);
 
     public SessionTicket? ReadTicket(string json)
     {
