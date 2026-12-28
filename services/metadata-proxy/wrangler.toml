@@ -1,6 +1,6 @@
 # Omnishelf metadata proxy (Cloudflare Workers + R2).
-# Deployed by Cloudflare Workers Builds: main deploys omnishelf-metadata,
-# preview deploys omnishelf-metadata-staging (--env staging). Setup steps are in README.md.
+# Deployed by Outpost (ci/pipeline.yml): main deploys omnishelf-metadata,
+# beta deploys omnishelf-metadata-staging (--env staging). Setup steps are in README.md.
 # Secrets (set on each Worker in the dashboard, never in this file): IGDB_CLIENT_ID, IGDB_CLIENT_SECRET,
 # ITAD_API_KEY (IsThereAnyDeal, for Explore's On sale view; without it /v1/sale answers 404).
 name = "omnishelf-metadata"
