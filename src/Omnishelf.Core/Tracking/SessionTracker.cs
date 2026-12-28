@@ -57,8 +57,9 @@ public sealed class PlaySession
 
 /// <summary>
 /// Watches launched games by process: any process whose image is inside the game's install folder,
-/// or (Xbox / Store games) whose package family matches. Polls every 5 s for the first two minutes
-/// after a launch, then every 30 s. Uses <see cref="TimeProvider"/> so tests drive the clock.
+/// or (Xbox / Store games) whose package family matches. Polls every 2 s after a launch until
+/// the game is seen, every 5 s for the rest of the first two minutes, then every 30 s.
+/// Uses <see cref="TimeProvider"/> so tests drive the clock.
 /// </summary>
 public sealed class SessionTracker(IProcessSnapshot snapshot, TimeProvider time)
 {
@@ -66,6 +67,12 @@ public sealed class SessionTracker(IProcessSnapshot snapshot, TimeProvider time)
 
     /// <summary>Startup window when the user finishes the launch in the launcher (Battle.net's Play button).</summary>
     public static readonly TimeSpan UserStartWindow = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// Poll interval just after a launch, until the game is seen: short, so a game closed again while it is
+    /// still loading is noticed rather than waited for until <see cref="StartupWindow"/> ends.
+    /// </summary>
+    public static readonly TimeSpan StartingPoll = TimeSpan.FromSeconds(2);
     public static readonly TimeSpan FastPoll = TimeSpan.FromSeconds(5);
     public static readonly TimeSpan SlowPoll = TimeSpan.FromSeconds(30);
 
@@ -77,6 +84,11 @@ public sealed class SessionTracker(IProcessSnapshot snapshot, TimeProvider time)
 
     private readonly List<PlaySession> sessions = [];
     private readonly Lock gate = new();
+
+    /// <summary>Completed by <see cref="Begin"/>, so a launch cuts a slow wait short instead of sitting out the rest of it.</summary>
+    private TaskCompletionSource launched = NewSignal();
+
+    private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public IReadOnlyList<PlaySession> Active
     {
@@ -102,6 +114,7 @@ public sealed class SessionTracker(IProcessSnapshot snapshot, TimeProvider time)
 
             var session = new PlaySession(game, time.GetUtcNow(), startupWindow ?? StartupWindow);
             sessions.Add(session);
+            launched.TrySetResult();
             return session;
         }
     }
@@ -133,6 +146,11 @@ public sealed class SessionTracker(IProcessSnapshot snapshot, TimeProvider time)
             var now = time.GetUtcNow();
             lock (gate)
             {
+                if (sessions.Exists(s => s.State == SessionState.Starting && now - s.LaunchedAt < StartupWindow))
+                {
+                    return StartingPoll;
+                }
+
                 if (sessions.Exists(s => now - s.LaunchedAt < StartupWindow))
                 {
                     return FastPoll;
@@ -201,13 +219,44 @@ public sealed class SessionTracker(IProcessSnapshot snapshot, TimeProvider time)
         ArgumentNullException.ThrowIfNull(onChange);
         while (!ct.IsCancellationRequested)
         {
-            await Task.Delay(NextDelay, time, ct).ConfigureAwait(false);
+            await WaitForNextPollAsync(ct).ConfigureAwait(false);
             foreach (var s in Poll())
             {
                 onChange(s);
             }
 
             onRunning?.Invoke([.. Active.Where(s => s.State == SessionState.Running)]);
+        }
+    }
+
+    /// <summary>
+    /// Waits out the current interval. A game launched meanwhile restarts the wait at the short interval:
+    /// otherwise the first check could come 30 s later, and a game closed before it would never be seen.
+    /// </summary>
+    private async Task WaitForNextPollAsync(CancellationToken ct)
+    {
+        while (true)
+        {
+            Task signal;
+            lock (gate)
+            {
+                if (launched.Task.IsCompleted)
+                {
+                    launched = NewSignal();
+                }
+
+                signal = launched.Task;
+            }
+
+            using var cut = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            var delay = Task.Delay(NextDelay, time, cut.Token);
+            if (await Task.WhenAny(delay, signal).ConfigureAwait(false) == delay)
+            {
+                await delay.ConfigureAwait(false);
+                return;
+            }
+
+            await cut.CancelAsync().ConfigureAwait(false);
         }
     }
 
