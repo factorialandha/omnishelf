@@ -284,6 +284,16 @@ public sealed partial class MainWindow : Window
             }
         };
         AddHandler(KeyDownEvent, OnTileMenuKey, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+
+        // Leaving the search box by key right after typing: the results come first, so focus lands on one of them.
+        SearchBox.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Key is Key.Tab or Key.Down or Key.Enter && DataContext is LibraryViewModel searched)
+            {
+                searched.ShowTypedResults();
+                UpdateLayout();
+            }
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         AddHandler(ContextRequestedEvent, (_, e) =>
         {
             // A right-click opens the menu at the pointer; anything else (keyboard) at the tile.
@@ -1507,6 +1517,7 @@ public sealed partial class MainWindow : Window
     {
         if (vm.IsTvSearchTab && vm.IsTvMode)
         {
+            vm.ShowTypedResults();
             Dispatcher.UIThread.Post(FocusFirstOnPage, DispatcherPriority.Loaded);
         }
     }
