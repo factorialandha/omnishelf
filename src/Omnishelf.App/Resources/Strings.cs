@@ -1363,6 +1363,9 @@ public static class Strings
     /// <summary>{0}, like most of what you play</summary>
     public static string XLikeMostOfWhatYouPlay => Get(nameof(XLikeMostOfWhatYouPlay));
 
+    /// <summary>{0}, like some of what you play</summary>
+    public static string XLikeSomeOfWhatYouPlay => Get(nameof(XLikeSomeOfWhatYouPlay));
+
     /// <summary>Similar to games you play</summary>
     public static string SimilarToGamesYouPlay => Get(nameof(SimilarToGamesYouPlay));
 

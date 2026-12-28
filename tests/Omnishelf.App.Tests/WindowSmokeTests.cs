@@ -1172,7 +1172,7 @@ public sealed class WindowSmokeTests
             var star = vm.ExploreCards.Single(c => c.Title == "Starfall Tactics");
             Assert.Equal("Coming 14 Feb 2028", star.Caption);
             // Matched against what you play (worked out on this PC): a worded level with its meter, and what it matched on.
-            Assert.Equal("Role-playing (RPG), like most of what you play", star.FirstReason);
+            Assert.Equal("Action and Role-playing (RPG), like some of what you play", star.FirstReason);
             Assert.Equal("1,240 following on IGDB", star.SecondReason);
             Assert.True(star.HasMatch);
             Assert.Contains("Genre", star.Match!.Criteria);
@@ -1183,12 +1183,14 @@ public sealed class WindowSmokeTests
             Assert.True(vm.ShowOrder);
             Assert.True(vm.IsBestMatchOrderShown);
             Assert.Contains("best match", vm.CardsLead, StringComparison.Ordinal);
-            Assert.Equal("Starfall Tactics", vm.ExploreCards[0].Title);
+            Assert.Equal("Ember Depths", vm.ExploreCards[0].Title);
+            Assert.StartsWith("Like ", vm.ExploreCards[0].FirstReason, StringComparison.Ordinal);
+            Assert.Contains("like most of what you play", vm.ExploreCards[0].FirstReason, StringComparison.Ordinal);
             Assert.True(vm.ExploreCards.Zip(vm.ExploreCards.Skip(1)).All(p => p.First.Match!.Value.Value >= p.Second.Match!.Value.Value));
             vm.SetExploreOrderCommand.Execute(false);
             Assert.True(vm.IsMostFollowedOrder);
             Assert.Contains("most followed", vm.CardsLead, StringComparison.Ordinal);
-            Assert.Equal(["Starfall Tactics", "Quiet Harbour", "Untitled Sequel"], vm.ExploreCards.Select(c => c.Title));
+            Assert.Equal(["Starfall Tactics", "Ember Depths", "Quiet Harbour", "Untitled Sequel"], vm.ExploreCards.Select(c => c.Title));
             vm.SetExploreOrderCommand.Execute(true);
             Settle();
             // No taste genre: the genre joins the date line, and the card says it's outside the usual; under 25
@@ -2843,13 +2845,14 @@ public sealed class WindowSmokeTests
     /// <summary>New and Upcoming lists as the proxy would send them (Hades is owned, so it never shows).</summary>
     private static void ShowDiscoverLists(LibraryViewModel vm)
     {
-        static DiscoverGame D(long id, string name, string[] genres, DateOnly? released, int hypes, DatePrecision precision) =>
-            new(new ExploreGame(id, name, name.ToLowerInvariant().Replace(' ', '-'), null, genres, [], [], [], null, 0, released), hypes, precision);
+        static DiscoverGame D(long id, string name, string[] genres, DateOnly? released, int hypes, DatePrecision precision, string[]? themes = null) =>
+            new(new ExploreGame(id, name, name.ToLowerInvariant().Replace(' ', '-'), null, genres, themes ?? [], [], [], null, 0, released), hypes, precision);
 
         vm.SetDiscoverList(DiscoverKind.Upcoming, null,
         [
             D(1, "Hades", ["Role-playing (RPG)"], new DateOnly(2028, 1, 1), 9000, DatePrecision.Day),
-            D(500, "Starfall Tactics", ["Strategy", "Role-playing (RPG)"], new DateOnly(2028, 2, 14), 1240, DatePrecision.Day),
+            D(500, "Starfall Tactics", ["Strategy", "Role-playing (RPG)"], new DateOnly(2028, 2, 14), 1240, DatePrecision.Day, ["Action"]),
+            D(503, "Ember Depths", ["Role-playing (RPG)", "Indie"], new DateOnly(2028, 3, 9), 420, DatePrecision.Day, ["Action", "Fantasy"]),
             D(501, "Quiet Harbour", ["Adventure"], new DateOnly(2028, 1, 1), 1, DatePrecision.Year),
             D(502, "Untitled Sequel", ["Shooter"], null, 0, DatePrecision.Year),
         ]);

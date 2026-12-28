@@ -117,4 +117,99 @@ public sealed class TasteProfileTests
 
         Assert.All(DiscoverList.Pick(listed, [], new HashSet<long>(), []), x => Assert.Null(x.Match));
     }
+
+    private const string Rpg = "Role-playing (RPG)";
+
+    // The most-played game is a survival RPG; a shooter with far fewer hours is what the shooters below are like.
+    private static List<OwnedGame> Mixed() =>
+    [
+        Own("Survival RPG", 200, G(1, "Survival RPG", [Rpg, "Adventure", "Indie"], ["Action", "Fantasy", "Survival", "Sandbox", "Open world"], ["Studio A"])),
+        Own("Tunnel Shooter", 15, G(2, "Tunnel Shooter", ["Shooter", "Adventure"], ["Action", "Science fiction", "Horror", "Survival"], ["Studio B"])),
+        Own("Space Shooter", 14, G(3, "Space Shooter", ["Shooter", "Adventure"], ["Action", "Science fiction", "Horror"], ["Studio C"])),
+        Own("Racer", 40, G(4, "Racer", ["Racing"], ["Action", "Open world"], ["Studio D"])),
+    ];
+
+    private static string? Like(TasteMatch m) => m.Reasons.FirstOrDefault(r => r.Kind == ReasonKind.SimilarToPlayed)?.Game;
+
+    [Fact]
+    public void Names_the_closest_game_not_the_most_played()
+    {
+        var m = TasteProfile.From(Mixed(), Now)!.Score(G(10, "New Shooter", ["Shooter", "Adventure"], ["Action", "Horror", "Survival"]));
+        Assert.Equal("Tunnel Shooter", Like(m));
+        Assert.DoesNotContain(m.Likes, l => l.Key == "Survival RPG");
+    }
+
+    [Fact]
+    public void Names_no_game_when_none_is_close()
+    {
+        // Shares Action, Adventure and Survival with the most-played game, but most of both games is something else.
+        var owned = Mixed().Where(o => !o.Title.EndsWith("Shooter", StringComparison.Ordinal))
+            .Append(Own("Puzzler", 10, G(5, "Puzzler", ["Puzzle"], ["Comedy"]))).ToList();
+        var m = TasteProfile.From(owned, Now)!.Score(G(10, "New Shooter", ["Shooter", "Adventure"], ["Action", "Horror", "Survival"]));
+        Assert.Null(Like(m));
+        Assert.DoesNotContain(MatchCriterion.Playtime, m.Criteria);
+        Assert.NotEqual(MatchLevel.StrongMatch, m.Level);
+    }
+
+    [Fact]
+    public void Five_shared_tags_beat_two()
+    {
+        var five = G(1, "Five", ["A", "B", "C"], ["D", "E"]);
+        var two = G(2, "Two", ["A", "B"]);
+        List<OwnedGame> owned = [Own("Two", 100, two), Own("Five", 20, five), Own("Other", 20, G(3, "Other", ["F"]))];
+        var fit = new TagFit(owned);
+        var game = G(10, "x", ["A", "B", "C"], ["D", "E"]);
+        Assert.Equal(5, fit.Compare(game, five).Shared);
+        Assert.True(fit.Compare(game, five).Closeness > fit.Compare(game, two).Closeness);
+
+        var p = TasteProfile.From(owned, Now)!;
+        Assert.Equal("Five", Like(p.Score(game)));
+        // And the score goes up with every matching tag.
+        var scores = new[] { G(11, "1", ["A"]), G(12, "2", ["A", "B"]), G(13, "3", ["A", "B", "C"]), G(14, "4", ["A", "B", "C"], ["D"]), game }
+            .Select(g => p.Score(g).Value).ToList();
+        Assert.Equal(scores.Order(), scores);
+        Assert.Equal(scores.Count, scores.Distinct().Count());
+    }
+
+    [Fact]
+    public void Rare_tags_count_more_than_common_ones()
+    {
+        var owned = Enumerable.Range(1, 10).Select(i => Own("g" + i, 10, G(i, "g" + i, ["Adventure"], i == 1 ? ["Stealth"] : ["Action"]))).ToList();
+        var fit = new TagFit(owned);
+        Assert.True(fit.Rarity("t:Stealth") > fit.Rarity("t:Action"));
+        Assert.InRange(fit.Rarity("g:Adventure"), 0.19, 0.21);
+        Assert.InRange(fit.Rarity("t:Never seen"), 0.99, 1);
+    }
+
+    [Fact]
+    public void A_page_does_not_repeat_the_same_like()
+    {
+        // Two games as close as each other take turns; the scores and order stay as they were.
+        var p = TasteProfile.From(Mixed(), Now)!;
+        var page = Enumerable.Range(10, 10).Select(i => p.Score(G(i, "s" + i, ["Shooter", "Adventure"], ["Action", "Science fiction", "Horror"]))).ToList();
+        Assert.Single(page.Select(Like).Distinct());
+        var varied = TasteProfile.VaryLikes(page);
+        Assert.Equal(page.Select(m => m.Value), varied.Select(m => m.Value));
+        Assert.NotEqual(Like(varied[0]), Like(varied[1]));
+        Assert.All(varied.Select(Like).Where(l => l is not null).GroupBy(l => l), g => Assert.InRange(g.Count(), 1, TasteProfile.MaxSameLike));
+        // Past the limit a card still says why, with its other reasons.
+        Assert.Null(Like(varied[^1]));
+        Assert.NotEmpty(varied[^1].Reasons);
+    }
+
+    [Fact]
+    public void Only_seldom_played_genres_are_called_rare()
+    {
+        var m = Profile().Score(G(10, "x", [Rpg, "Racing"]));
+        Assert.Equal(["Racing"], m.RareGenres);
+    }
+
+    [Fact]
+    public void A_shared_developer_gets_its_own_line_not_a_like()
+    {
+        var m = TasteProfile.From(Mixed(), Now)!.Score(G(10, "x", ["Strategy"], devs: ["Studio A"]));
+        Assert.Null(Like(m));
+        Assert.Contains(m.Reasons, r => r.Kind == ReasonKind.SameDeveloper && r.Game == "Survival RPG");
+        Assert.Contains(MatchCriterion.Playtime, m.Criteria);
+    }
 }
