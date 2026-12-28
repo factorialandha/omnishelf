@@ -711,12 +711,14 @@ public sealed class WindowSmokeTests
                 Assert.Empty(vm.MoreGames);
                 Assert.Equal("Not installed · 550", vm.MoreHeading);
                 Assert.False(vm.NoMatches);
+                Assert.False(vm.IsBusy); // the busy line never runs while typing
             }
 
             Assert.Equal("Results for “owned” · 550", vm.WallHeading);
             Assert.True(vm.IsWallFilling);
             var mostAtOnce = 0;
             var inBatch = false;
+            var onlyAdded = true;
             vm.MoreGames.CollectionChanged += CountTiles;
             WaitForWall(vm);
             vm.MoreGames.CollectionChanged -= CountTiles;
@@ -724,6 +726,16 @@ public sealed class WindowSmokeTests
             Assert.Equal(550, vm.MoreGames.Count);
             Assert.Equal(bigOwned.Select(t => t.SortKey).Order(StringComparer.CurrentCultureIgnoreCase), vm.MoreGames.Select(t => t.SortKey));
             Assert.InRange(mostAtOnce, 1, LibraryViewModel.TypingBatch);
+            Assert.True(onlyAdded, "A batch moved or removed a tile that was already shown.");
+            Assert.False(vm.IsBusy);
+
+            // No matches: the old tiles go at once, not after the rest.
+            vm.SearchText = "ownedzzz";
+            Assert.True(vm.NoMatches);
+            Assert.Empty(vm.MoreGames);
+            Assert.False(vm.IsWallFilling);
+            vm.SearchText = "owned";
+            WaitForWall(vm);
 
             // The next letters keep the tiles that still match; a cleared search in the pause shows the library again.
             var kept = vm.MoreGames.Single(t => t.Title == "Owned game 123");
@@ -751,6 +763,7 @@ public sealed class WindowSmokeTests
 
             void CountTiles(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
             {
+                onlyAdded &= e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Add && e.NewStartingIndex == vm.MoreGames.Count - 1;
                 if (!inBatch)
                 {
                     // The batch ends when the dispatcher takes its next job.
@@ -2725,7 +2738,11 @@ public sealed class WindowSmokeTests
         {
             Assert.True(limit.Elapsed < TimeSpan.FromSeconds(30), "The wall never finished filling.");
             Thread.Sleep(10);
-            Settle();
+
+            // A real turn of the message loop: RunJobs alone doesn't fire timers.
+            var turn = new Avalonia.Threading.DispatcherFrame();
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => turn.Continue = false, Avalonia.Threading.DispatcherPriority.Background);
+            Avalonia.Threading.Dispatcher.UIThread.PushFrame(turn);
         }
 
         Settle();
