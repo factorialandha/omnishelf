@@ -1313,8 +1313,8 @@ public sealed class WindowSmokeTests
             var bnetRow = vm.Accounts.Single(a => a.Source == SourceId.BattleNet);
             Assert.Equal("Not signed in", gogRow.Status);
             Assert.Equal("Sign in…", gogRow.SignInLabel);
-            // Preview until a store's sign-in has imported on a real PC: Epic and itch.io for now.
-            Assert.Equal(["epic", "itch"], vm.Accounts.Where(a => a.IsPreview).Select(a => a.Source.Value).Order(StringComparer.Ordinal));
+            // Preview until a store's sign-in has imported on a real PC: Epic, itch.io and Ubisoft for now.
+            Assert.Equal(["epic", "itch", "ubisoft"], vm.Accounts.Where(a => a.IsPreview).Select(a => a.Source.Value).Order(StringComparer.Ordinal));
             Assert.Equal("Epic Games, preview", vm.Accounts.Single(a => a.Source == SourceId.Epic).RowName);
             Assert.Equal("GOG", gogRow.RowName);
             gogRow.Import = new Omnishelf.Core.Accounts.AccountImport(SourceId.Gog, new DateTimeOffset(2026, 12, 7, 12, 0, 0, TimeSpan.Zero),

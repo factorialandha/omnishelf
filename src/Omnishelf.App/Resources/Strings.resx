@@ -461,6 +461,12 @@
   <data name="HideKey" xml:space="preserve"><value>Hide key</value></data>
   <data name="ThatDoesntLookLikeAnXApiKey" xml:space="preserve"><value>That doesn't look like an API key from {0}.</value></data>
   <data name="XDidntAcceptThatKey" xml:space="preserve"><value>{0} didn't accept that key. Check it and try again.</value></data>
+  <data name="UbisoftImportGives" xml:space="preserve"><value>Adds playtime to the Ubisoft games already in your library, where Ubisoft keeps it. It doesn't add games. Uses Ubisoft Connect's own sign-in, which Ubisoft doesn't support for other apps.</value></data>
+  <data name="ImportedPlaytimeFor1GameOnX" xml:space="preserve"><value>Imported playtime for 1 game on {1}</value></data>
+  <data name="ImportedPlaytimeForXGamesOnY" xml:space="preserve"><value>Imported playtime for {0} games on {1}</value></data>
+  <data name="ImportedPlaytimeForXGamesClosing" xml:space="preserve"><value>Imported playtime for {0} games.</value></data>
+  <data name="SignInOnXsOwnPageForPlaytime" xml:space="preserve"><value>Sign in on {0}'s own page. Omnishelf doesn't read what you type here: it uses the sign-in once to read your playtime, then forgets it.</value></data>
+  <data name="ReadingYourXPlaytime" xml:space="preserve"><value>Reading your {0} playtime…</value></data>
   <data name="EpicImportGives" xml:space="preserve"><value>Imports owned games and playtime. Uses the Epic Games Launcher's sign-in, which Epic doesn't support for other apps.</value></data>
   <data name="BattleNetImportGives" xml:space="preserve"><value>Imports owned games. Battle.net keeps no playtime there.</value></data>
   <data name="CouldntSaveTheImportedGames" xml:space="preserve"><value>Couldn't save the imported games: the data folder is busy or read-only.</value></data>

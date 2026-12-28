@@ -1487,6 +1487,18 @@ public static class Strings
     public static string XDidntAcceptThatKey => Get(nameof(XDidntAcceptThatKey));
 
     /// <summary>Imports owned games and playtime. Uses the Epic Games Launcher's sign-in, which Epic doesn't support for other apps.</summary>
+    public static string UbisoftImportGives => Get(nameof(UbisoftImportGives));
+
+    public static string ImportedPlaytimeFor1GameOnX => Get(nameof(ImportedPlaytimeFor1GameOnX));
+
+    public static string ImportedPlaytimeForXGamesOnY => Get(nameof(ImportedPlaytimeForXGamesOnY));
+
+    public static string ImportedPlaytimeForXGamesClosing => Get(nameof(ImportedPlaytimeForXGamesClosing));
+
+    public static string SignInOnXsOwnPageForPlaytime => Get(nameof(SignInOnXsOwnPageForPlaytime));
+
+    public static string ReadingYourXPlaytime => Get(nameof(ReadingYourXPlaytime));
+
     public static string EpicImportGives => Get(nameof(EpicImportGives));
 
     /// <summary>Imports owned games. Battle.net keeps no playtime there.</summary>

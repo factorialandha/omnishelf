@@ -11,6 +11,7 @@ namespace Omnishelf.Core.Accounts;
 /// </summary>
 public static class AccountMerge
 {
+    /// <remarks>Ubisoft's import is playtime for games this PC already lists, so it never adds one.</remarks>
     /// <param name="result">The source's scan result.</param>
     /// <param name="import">The last import for that source, or null.</param>
     /// <param name="includeOwned">The "Show games I own but haven't installed" setting.</param>
@@ -40,7 +41,7 @@ public static class AccountMerge
                     games[i] = g with { PlaytimeMinutes = g.PlaytimeMinutes ?? a.PlaytimeMinutes, LastPlayed = g.LastPlayed ?? a.LastPlayed };
                 }
             }
-            else if (includeOwned && games.Count < DetectionRunner.MaxGamesPerSource)
+            else if (includeOwned && import.Source != SourceId.Ubisoft && games.Count < DetectionRunner.MaxGamesPerSource)
             {
                 at[a.ExternalId] = games.Count;
                 games.Add(new DetectedGame(result.Source.Id, a.ExternalId, a.Title, null, AccountGameExtras.Clean(a.Extra))

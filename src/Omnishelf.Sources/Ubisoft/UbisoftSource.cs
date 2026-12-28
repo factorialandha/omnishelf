@@ -60,6 +60,28 @@ public sealed class UbisoftSource : SourceBase, IOwnedGamesSource
         files: [@"**\cache\configuration\configurations"],
         directories: [@"**\savegames", @"**\savegames\*", .. PlayFolders]);
 
+    /// <summary>
+    /// The product cache alone, for the optional sign-in: each game's space ID, which Ubisoft's statistics know
+    /// it by. Runs only once the user has signed in.
+    /// </summary>
+    private static readonly ReadPolicy SpaceIdPolicy = ReadPolicy.Create(files: [@"**\cache\configuration\configurations"]);
+
+    /// <summary>Product ID to space ID for <paramref name="ids"/>; empty when the cache isn't there.</summary>
+    public static IReadOnlyDictionary<string, string> SpaceIds(IRawHost machine, SourceProbe probe, IReadOnlySet<string> ids)
+    {
+        ArgumentNullException.ThrowIfNull(probe);
+        if (WinPath.Canonicalize(probe.InstallRoot) is not { } root || WinPath.GetDirectoryName(root) is null)
+        {
+            return new Dictionary<string, string>();
+        }
+
+        var host = new GuardedHost(machine, SpaceIdPolicy);
+        var cache = WinPath.Combine(root, "cache", "configuration", "configurations");
+        return host.FileExists(cache)
+            ? Omnishelf.Formats.UbisoftConfigurations.ReadSpaceIds(host.ReadAllBytes(cache, Omnishelf.Formats.UbisoftConfigurations.MaxBytes), ids)
+            : new Dictionary<string, string>();
+    }
+
     private int unnamed;
 
     /// <inheritdoc/>

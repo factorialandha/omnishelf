@@ -8,7 +8,7 @@ namespace Omnishelf.Formats;
 /// in field 1 (varint) and the product's configuration in field 3, as YAML text. The cache lists every
 /// product the client has seen (free games, store items, add-ons), so it says nothing about ownership:
 /// it is used only to name products found elsewhere. Only <c>root.name</c> and the default
-/// <c>localizations</c> block are read, by matching lines; nothing else in the YAML is looked at, so no
+/// <c>localizations</c> block are read (and, for the optional sign-in only, <c>root.space_id</c>), by matching lines; nothing else in the YAML is looked at, so no
 /// path, executable or URL from this file can reach a launch plan. Layout checked on a real PC (2026-12-07).
 /// </summary>
 public static class UbisoftConfigurations
@@ -22,7 +22,17 @@ public static class UbisoftConfigurations
     public const int MaxYamlBytes = 64 * 1024;
 
     /// <summary>Product ID to name, for the products whose ID is in <paramref name="wanted"/>.</summary>
-    public static Dictionary<string, string> ReadNames(ReadOnlySpan<byte> data, IReadOnlySet<string> wanted)
+    public static Dictionary<string, string> ReadNames(ReadOnlySpan<byte> data, IReadOnlySet<string> wanted) =>
+        Read(data, wanted, NameFromYaml);
+
+    /// <summary>
+    /// Product ID to the game's Ubisoft space ID (<c>root.space_id</c>, a lower-case UUID), which names the game
+    /// in Ubisoft's statistics. The same ID for every player; products without one are left out.
+    /// </summary>
+    public static Dictionary<string, string> ReadSpaceIds(ReadOnlySpan<byte> data, IReadOnlySet<string> wanted) =>
+        Read(data, wanted, SpaceIdFromYaml);
+
+    private static Dictionary<string, string> Read(ReadOnlySpan<byte> data, IReadOnlySet<string> wanted, Func<string, string?> pick)
     {
         ArgumentNullException.ThrowIfNull(wanted);
         if (data.Length > MaxBytes)
@@ -30,7 +40,7 @@ public static class UbisoftConfigurations
             throw new FormatException("Ubisoft configurations file is too large");
         }
 
-        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        var found = new Dictionary<string, string>(StringComparer.Ordinal);
         var records = 0;
         var r = new ProtoReader(data);
         while (r.Next(out var field, out var wire))
@@ -47,14 +57,14 @@ public static class UbisoftConfigurations
             }
 
             var id = ReadRecord(r.ReadBytes(), out var yaml);
-            if (id is { } productId && wanted.Contains(productId) && !names.ContainsKey(productId) && yaml.Length is > 0 and <= MaxYamlBytes
-                && NameFromYaml(Encoding.UTF8.GetString(yaml)) is { } name)
+            if (id is { } productId && wanted.Contains(productId) && !found.ContainsKey(productId) && yaml.Length is > 0 and <= MaxYamlBytes
+                && pick(Encoding.UTF8.GetString(yaml)) is { } value)
             {
-                names[productId] = name;
+                found[productId] = value;
             }
         }
 
-        return names;
+        return found;
     }
 
     private static string? ReadRecord(ReadOnlySpan<byte> data, out ReadOnlySpan<byte> yaml)
@@ -128,6 +138,32 @@ public static class UbisoftConfigurations
         }
 
         return string.IsNullOrWhiteSpace(name) ? null : name;
+    }
+
+    /// <summary><c>root.space_id</c> when it is a UUID and not all zeroes; null otherwise.</summary>
+    private static string? SpaceIdFromYaml(string yaml)
+    {
+        var section = "";
+        foreach (var raw in yaml.Split('\n'))
+        {
+            var line = raw.TrimEnd('\r');
+            if (line.Length == 0 || line.TrimStart().StartsWith('#'))
+            {
+                continue;
+            }
+
+            var indent = line.Length - line.TrimStart(' ').Length;
+            if (indent == 0)
+            {
+                section = line.TrimEnd();
+            }
+            else if (section == "root:" && indent == 2 && KeyValue(line) is ("space_id", { } value))
+            {
+                return Guid.TryParseExact(value, "D", out var id) && id != Guid.Empty ? id.ToString("D") : null;
+            }
+        }
+
+        return null;
     }
 
     private static (string? Key, string? Value) KeyValue(string line)

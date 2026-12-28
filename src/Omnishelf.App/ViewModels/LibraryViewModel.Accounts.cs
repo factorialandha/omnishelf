@@ -25,7 +25,29 @@ public sealed partial class LibraryViewModel
     public IAccountProvider? ProviderFor(AccountRowViewModel row)
     {
         ArgumentNullException.ThrowIfNull(row);
-        return AccountProviders.For(row.Source, rules?.Current);
+        return AccountProviders.For(row.Source, rules?.Current, UbisoftGames);
+    }
+
+    /// <summary>
+    /// The library's Ubisoft games with the ID Ubisoft's statistics know them by, from the launcher's product
+    /// cache. Called off the UI thread, once signed in.
+    /// </summary>
+    private IReadOnlyList<UbisoftGame> UbisoftGames()
+    {
+        if (localResults.FirstOrDefault(r => r.Source.Id == Omnishelf.Core.Sources.SourceId.Ubisoft) is not { Status: SourceStatus.Ok } local)
+        {
+            return [];
+        }
+
+        try
+        {
+            var spaces = Omnishelf.Sources.Ubisoft.UbisoftSource.SpaceIds(CreateHost(), local.Probe, local.Games.Select(g => g.ExternalId).ToHashSet(StringComparer.Ordinal));
+            return [.. local.Games.Where(g => spaces.ContainsKey(g.ExternalId)).Select(g => new UbisoftGame(g.ExternalId, g.Title, spaces[g.ExternalId]))];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Omnishelf.Formats.FormatException)
+        {
+            throw new InvalidDataException("Ubisoft Connect's product cache couldn't be read (" + ex.GetType().Name + ").", ex);
+        }
     }
 
     /// <summary>Raised by "Sign in"; the window opens the store's sign-in window and calls <see cref="FinishSignInAsync"/>.</summary>
@@ -55,6 +77,7 @@ public sealed partial class LibraryViewModel
         "epic" => "Epic Games",
         "xbox" => "Xbox",
         "itch" => "itch.io",
+        "ubisoft" => "Ubisoft Connect",
         _ => source,
     };
 
@@ -153,8 +176,12 @@ public sealed partial class LibraryViewModel
 
         row.Import = import;
 
-        // The library's sign-in tip has done its job once anything is imported.
-        HideSignInTipForGood();
+        // The library's sign-in tip has done its job once any store's games are imported.
+        if (row.AddsGames)
+        {
+            HideSignInTipForGood();
+        }
+
         await RefreshAsync();
     }
 

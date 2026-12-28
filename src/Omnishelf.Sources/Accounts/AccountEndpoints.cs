@@ -23,6 +23,12 @@ public sealed record AccountEndpoints(Uri SignInPage, IReadOnlyList<string> Navi
     /// </summary>
     public IReadOnlyList<Uri> PostEndpoints { get; init; } = [];
 
+    /// <summary>When set, a GET must also match this whole URL, query included (after <see cref="ApiPrefixes"/>).</summary>
+    public System.Text.RegularExpressions.Regex? ApiPattern { get; init; }
+
+    /// <summary>Largest answer read from this store.</summary>
+    public int MaxBodyBytes { get; init; } = AccountHttp.MaxBodyBytes;
+
     /// <summary>True only for exactly one of <see cref="PostEndpoints"/>, with no query.</summary>
     public bool AllowsPost(Uri? uri) =>
         uri is { IsAbsoluteUri: true } && uri.Scheme == Uri.UriSchemeHttps && uri.IsDefaultPort
@@ -72,7 +78,9 @@ public sealed record AccountEndpoints(Uri SignInPage, IReadOnlyList<string> Navi
             return false;
         }
 
-        return OnHosts(uri, NavigationHosts) || OnHosts(uri, FrameHosts);
+        // "host/path/" allows only that part of a host that serves much else (Google's captcha).
+        return OnHosts(uri, NavigationHosts) || OnHosts(uri, FrameHosts)
+            || FrameHosts.Any(f => f.Contains('/', StringComparison.Ordinal) && (uri.IdnHost + uri.AbsolutePath).StartsWith(f, StringComparison.OrdinalIgnoreCase));
     }
 
     private static bool OnHosts(Uri uri, IReadOnlyList<string> hosts)
@@ -99,7 +107,7 @@ public sealed record AccountEndpoints(Uri SignInPage, IReadOnlyList<string> Navi
 
         // A prefix ending in "/" or "(" covers what follows; any other entry is an exact path (so
         // ".../redirect" doesn't also allow ".../redirectX").
-        return ApiPrefixes.Any(p => uri.IdnHost.Equals(p.IdnHost, StringComparison.OrdinalIgnoreCase)
+        return (ApiPattern?.IsMatch(uri.AbsoluteUri) ?? true) && ApiPrefixes.Any(p => uri.IdnHost.Equals(p.IdnHost, StringComparison.OrdinalIgnoreCase)
             && path.StartsWith(p.AbsolutePath, StringComparison.Ordinal)
             && (path.Length == p.AbsolutePath.Length || p.AbsolutePath[^1] is '/' or '('));
     }
@@ -127,6 +135,7 @@ public sealed record AccountEndpoints(Uri SignInPage, IReadOnlyList<string> Navi
         "epic" => Epic,
         "xbox" => Xbox,
         "itch" => Itch,
+        "ubisoft" => Ubisoft,
         _ => null,
     };
 
@@ -197,6 +206,23 @@ public sealed record AccountEndpoints(Uri SignInPage, IReadOnlyList<string> Navi
             new Uri("https://xsts.auth.xboxlive.com/xsts/authorize"),
             new Uri("https://userstats.xboxlive.com/batch"),
         ],
+    };
+
+    /// <summary>
+    /// Ubisoft: its sign-in page only, and one read: a game's statistics for the signed-in account. No cookies and
+    /// no POST. Frames: the captcha its page loads (seen 2026-12-28), limited to the captcha's own path.
+    /// </summary>
+    public static AccountEndpoints Ubisoft { get; } = new(
+        new Uri("https://connect.ubisoft.com/login"),
+        ["connect.ubisoft.com"],
+        [new Uri("https://public-ubiservices.ubi.com/v1/profiles/")],
+        [],
+        ["www.google.com/recaptcha/"])
+    {
+        ApiPattern = new System.Text.RegularExpressions.Regex(
+            @"^https://public-ubiservices\.ubi\.com/v1/profiles/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/statscard\?spaceId=[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\z",
+            System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100)),
+        MaxBodyBytes = 64 * 1024,
     };
 
     /// <summary>itch.io: no sign-in window (the user pastes an API key); one documented read-only endpoint.</summary>
