@@ -16,6 +16,9 @@ public static class DenyList
         // Epic: Saved\Config holds the remember-me token.
         new(@"**\EpicGamesLauncher\Saved\**"),
 
+        // Epic's new launcher keeps its sign-in, settings and caches in one folder (exceptions below).
+        new(@"**\com.epicgames.eglv2\**"),
+
         // EA app: encrypted install state and its local data. Never read, never decrypted.
         new(@"*:\ProgramData\EA Desktop\**"),
         new(@"**\AppData\Local\Electronic Arts\**"),
@@ -74,6 +77,14 @@ public static class DenyList
     public static readonly IReadOnlyList<Glob> Exceptions =
     [
         new(@"*:\ProgramData\GOG.com\Galaxy\storage\galaxy-2.0.db"),
+
+        // Epic's new launcher: the install log, the catalog, the library list and the old launcher's manifests it kept.
+        new(@"**\AppData\Local\com.epicgames.eglv2\installations.jsonl"),
+        new(@"**\AppData\Local\com.epicgames.eglv2\installations.jsonl.prev"),
+        new(@"**\AppData\Local\com.epicgames.eglv2\import-scan\v1-items\*.item"),
+        new(@"**\AppData\Local\com.epicgames.eglv2\cache\prod\catalog-cache.json"),
+        new(@"**\AppData\Local\com.epicgames.eglv2\cache\prod\account"),
+        new(@"**\AppData\Local\com.epicgames.eglv2\cache\prod\account\*\library-cache.json"),
 
         // Ubisoft Connect's product cache: names only, line-matched.
         new(@"**\Ubisoft Game Launcher\cache\configuration\configurations"),

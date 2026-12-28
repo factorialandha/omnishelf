@@ -157,22 +157,22 @@ public sealed class SteamSource : SourceBase, IOwnedGamesSource
     /// <c>appinfo.vdf</c> into 256 files in the <c>appinfo</c> folder in December 2026, and can leave the old
     /// file behind, empty. An old file with something in it comes last, for a Steam that went back to it.
     /// </summary>
-    private static List<(string Path, long Size, bool IsShard)> AppInfoFiles(IReadOnlyHost host, string root, HashSet<uint> wanted)
+    private static List<(string Path, long Size, int? Shard)> AppInfoFiles(IReadOnlyHost host, string root, HashSet<uint> wanted)
     {
-        var files = new List<(string Path, long Size, bool IsShard)>();
+        var files = new List<(string Path, long Size, int? Shard)>();
         foreach (var shard in wanted.Select(SteamAppInfo.ShardOf).Distinct().Order())
         {
-            Add(WinPath.Combine(root, "appcache", "appinfo", string.Create(CultureInfo.InvariantCulture, $"appinfo_{shard:x2}.vdf")), isShard: true);
+            Add(WinPath.Combine(root, "appcache", "appinfo", string.Create(CultureInfo.InvariantCulture, $"appinfo_{shard:x2}.vdf")), shard);
         }
 
-        Add(WinPath.Combine(root, "appcache", "appinfo.vdf"), isShard: false);
+        Add(WinPath.Combine(root, "appcache", "appinfo.vdf"), null);
         return files;
 
-        void Add(string path, bool isShard)
+        void Add(string path, int? shard)
         {
             if (host.FileExists(path) && host.GetFileSize(path) is { } size and > 0)
             {
-                files.Add((path, size, isShard));
+                files.Add((path, size, shard));
             }
         }
     }
@@ -182,12 +182,12 @@ public sealed class SteamSource : SourceBase, IOwnedGamesSource
     /// (Steam may be writing it) and is counted; when no file can be read, the last failure is thrown.
     /// </summary>
     private static (Dictionary<uint, SteamAppInfoEntry> Info, int Unreadable) ReadAppInfo(
-        IReadOnlyHost host, List<(string Path, long Size, bool IsShard)> files, HashSet<uint> wanted, CancellationToken ct)
+        IReadOnlyHost host, List<(string Path, long Size, int? Shard)> files, HashSet<uint> wanted, CancellationToken ct)
     {
         var info = new Dictionary<uint, SteamAppInfoEntry>();
         var unreadable = 0;
         long total = 0;
-        foreach (var (path, _, isShard) in files)
+        foreach (var (path, _, shard) in files)
         {
             ct.ThrowIfCancellationRequested();
             try
@@ -195,7 +195,7 @@ public sealed class SteamSource : SourceBase, IOwnedGamesSource
                 // One cap for the whole cache, however many files it is in.
                 var bytes = host.ReadAllBytes(path, SteamAppInfo.MaxBytes - total);
                 total += bytes.Length;
-                foreach (var (id, entry) in isShard ? SteamAppInfo.ReadShard(bytes, wanted) : SteamAppInfo.Read(bytes, wanted))
+                foreach (var (id, entry) in shard is { } n ? SteamAppInfo.ReadShard(bytes, n, wanted) : SteamAppInfo.Read(bytes, wanted))
                 {
                     info.TryAdd(id, entry);
                 }
@@ -328,7 +328,7 @@ public sealed class SteamSource : SourceBase, IOwnedGamesSource
     /// MB and every rescan asks again, so it is parsed again only when a file's size changes or other
     /// games are installed.
     /// </summary>
-    private (List<(string Path, long Size, bool IsShard)> Files, HashSet<uint> Asked, Dictionary<string, SteamVrSupport> Vr)? vrCache;
+    private (List<(string Path, long Size, int? Shard)> Files, HashSet<uint> Asked, Dictionary<string, SteamVrSupport> Vr)? vrCache;
 
     /// <summary>
     /// VR support for the installed games, from the app info cache. Not there, or unreadable: no VR

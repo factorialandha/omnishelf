@@ -124,6 +124,12 @@ public static class Strings
     /// <summary>Continue · {0}</summary>
     public static string ContinueX => Get(nameof(ContinueX));
 
+    /// <summary>Can't read your games that aren't installed.</summary>
+    public static string CantReadNotInstalled => Get(nameof(CantReadNotInstalled));
+
+    /// <summary>Can't read your games that aren't installed. Showing the list from {0:d MMMM yyyy}.</summary>
+    public static string CantReadNotInstalledShowingListFromX => Get(nameof(CantReadNotInstalledShowingListFromX));
+
     /// <summary>Could not read</summary>
     public static string CouldNotRead => Get(nameof(CouldNotRead));
 
@@ -2297,6 +2303,9 @@ public static class Strings
     public static string FilterCaps => Get(nameof(FilterCaps));
     /// <summary>{0}, preview</summary>
     public static string XPreview => Get(nameof(XPreview));
+
+    /// <summary>Epic's new launcher isn't tested on many PCs yet, so some games may be missing.</summary>
+    public static string PreviewLauncherExplain => Get(nameof(PreviewLauncherExplain));
 
     /// <summary>Not tested on many PCs yet. If sign-in fails, nothing is saved and the reason shows here.</summary>
     public static string PreviewSignInExplain => Get(nameof(PreviewSignInExplain));
