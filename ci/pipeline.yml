@@ -35,8 +35,48 @@ jobs:
       - uses: test-results
         with: { files: "services/metadata-proxy/reports/*.xml" }
 
-  # The metadata proxy is deployed by Cloudflare Workers Builds, not from here:
-  # main deploys the production Worker, preview the staging one. See services/metadata-proxy/README.md.
+  # Deploys the metadata proxy when its folder changes: beta to the staging Worker, main to the production one.
+  # Not from preview: secrets need a protected branch, and a protected preview could also sign builds.
+  # Each environment holds its own Cloudflare token, which can only update that one Worker, and only its own
+  # branch can use it. The token is given to the deploy command alone, not to the install (which runs no package
+  # scripts), so keep the deploy the job's last step. The Workers' own keys (IGDB, ITAD) stay in Cloudflare. See services/metadata-proxy/README.md.
+  deploy-proxy-staging:
+    needs: [test-proxy]
+    runs-on: linux
+    when: { branch: beta, paths: ["services/metadata-proxy/**"] }
+    environment: proxy-staging
+    concurrency: proxy-staging
+    timeout: 10m
+    steps:
+      - uses: setup-node
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts
+        working-directory: services/metadata-proxy
+      - run: npx --no-install wrangler deploy --env staging
+        working-directory: services/metadata-proxy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+
+  deploy-proxy-production:
+    needs: [test-proxy]
+    runs-on: linux
+    when: { branch: main, paths: ["services/metadata-proxy/**"] }
+    environment: proxy-production
+    concurrency: proxy-production
+    timeout: 10m
+    steps:
+      - uses: setup-node
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts
+        working-directory: services/metadata-proxy
+      - run: npx --no-install wrangler deploy --env=""
+        working-directory: services/metadata-proxy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
 
   build-windows:
     needs: [test-core]
