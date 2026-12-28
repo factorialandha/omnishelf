@@ -3,6 +3,7 @@ using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Omnishelf.App.Resources;
+using Omnishelf.Core.Sources;
 using Omnishelf.Library;
 
 namespace Omnishelf.App.ViewModels;
@@ -214,13 +215,33 @@ public sealed partial class LibraryViewModel
     /// <summary>The key the recommender uses for a tile: its launcher and store ID.</summary>
     internal static string OwnedKey(GameTileViewModel t) => t.Key.ToString();
 
-    private static OwnedGame Owned(GameTileViewModel t, ExploreInfo? info) =>
-        new(OwnedKey(t), t.Title, t.Played, t.Game.LastPlayed ?? t.Stats?.LastPlayed, t.IsFavourite, info);
+    /// <summary>
+    /// A tile as the recommender sees it. Merged copies count together: the longest playtime and the latest date
+    /// of any copy, and the playtime is known only when every copy's launcher shares it.
+    /// </summary>
+    internal static OwnedGame Owned(GameTileViewModel t, ExploreInfo? info, IReadOnlySet<SourceId> sharesPlaytime)
+    {
+        IReadOnlyList<GameTileViewModel> copies = [t, .. t.Alternates];
+        return new(OwnedKey(t), t.Title, copies.Max(c => c.Played), copies.Max(c => c.Game.LastPlayed ?? c.Stats?.LastPlayed), t.IsFavourite, info)
+        {
+            PlaytimeKnown = copies.All(c => sharesPlaytime.Contains(c.Game.Source)),
+        };
+    }
+
+    /// <summary>
+    /// The launchers that gave a playtime for at least one game (Steam, GOG, or a signed-in store). For those, a
+    /// game without one is unplayed; for the rest (Ubisoft Connect, EA…) no playtime says nothing.
+    /// One game's playtime speaks for the whole launcher, so an account import should bring playtime for every
+    /// game the player has played, or for none: a partial one would make the others look unplayed.
+    /// </summary>
+    internal static HashSet<SourceId> SharesPlaytime(IEnumerable<GameTileViewModel> tiles) =>
+        [.. tiles.SelectMany(t => t.Alternates.Prepend(t)).Where(t => t.PlayedFromLauncher).Select(t => t.Game.Source)];
 
     private void ApplyExplore(List<GameTileViewModel> owned, Dictionary<GameKey, ExploreInfo?> infos, DateTimeOffset now)
     {
         var visible = visibleTiles.DistinctBy(OwnedKey).ToDictionary(OwnedKey, t => t, StringComparer.Ordinal);
-        var games = owned.Select(t => Owned(t, infos.GetValueOrDefault(t.Key))).ToList();
+        var shares = SharesPlaytime(owned);
+        var games = owned.Select(t => Owned(t, infos.GetValueOrDefault(t.Key), shares)).ToList();
         var result = Recommender.Recommend(games, dismissed.Concat(markedOwned).ToHashSet(), now);
         ShowRecommendations(result, visible.GetValueOrDefault, games, now);
 
