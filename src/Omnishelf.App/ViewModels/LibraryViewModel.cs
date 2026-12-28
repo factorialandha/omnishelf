@@ -2924,9 +2924,9 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     /// <summary>Search on the Library also finds games that aren't installed, listed after the installed ones.</summary>
     public ObservableCollection<GameTileViewModel> MoreGames { get; } = [];
 
-    public bool HasMoreGames => MoreGames.Count > 0;
+    public bool HasMoreGames => moreCount > 0;
 
-    public string MoreHeading => Strings.Format(Strings.NotInstalledDotX, MoreGames.Count);
+    public string MoreHeading => Strings.Format(Strings.NotInstalledDotX, moreCount);
 
     /// <summary>Searching the Library with installed matches: "Installed · 2" over them, beside "Not installed · 1".</summary>
     public bool ShowInstalledHeading => IsLibrarySearch && wallCount > 0;
@@ -2949,7 +2949,7 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     partial void OnSearchTextChanged(string value)
     {
         RebuildFilters();
-        ApplySearch();
+        ApplySearch(typing: true);
     }
 
     public bool IsSearching => !string.IsNullOrWhiteSpace(SearchText);
@@ -2959,7 +2959,7 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     /// counts every match, installed and not installed, after the launcher and genre filters.
     /// </summary>
     public string WallHeading => IsSearching
-        ? Strings.Format(Strings.ResultsForXX, SearchText.Trim(), wallCount + MoreGames.Count)
+        ? Strings.Format(Strings.ResultsForXX, SearchText.Trim(), wallCount + moreCount)
         : Section switch
         {
             LibrarySection.Recent => Strings.Format(Strings.RecentlyPlayedX, wallCount),
@@ -2996,7 +2996,7 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     /// <summary>The wall, except on TV Home, where the shelf and Recently added take its place.</summary>
     public bool ShowWallNow => ShowWall && !(IsTvHome && HasShelf);
 
-    public bool NoMatches => IsSearching && ShowWall && wallCount == 0 && MoreGames.Count == 0;
+    public bool NoMatches => IsSearching && ShowWall && wallCount == 0 && moreCount == 0;
 
     /// <summary>A launcher or genre chip narrows the grid, so an empty search also offers Clear filters.</summary>
     public bool HasActiveFilters => SelectedLibraryGenre is not null || filter is { IsAll: false };
@@ -3083,7 +3083,8 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>The grid: the open section, then the launcher chip, then the search, in the chosen order.</summary>
-    private void ApplySearch()
+    /// <param name="typing">The search text changed: tiles go in a few at a time, so the next key never waits for them.</param>
+    private void ApplySearch(bool typing = false)
     {
         var query = SearchText.Trim();
         var key = GameTileViewModel.TitleKey(query);
@@ -3105,12 +3106,13 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
 
         bool Hit(GameTileViewModel t) => key.Length == 0 || t.SortKey.Contains(key, StringComparison.CurrentCultureIgnoreCase);
         var byGenre = Section is LibrarySection.Library or LibrarySection.NotInstalled;
-        FillWall([.. pool.Where(t => Hit(t) && (!byGenre || GenreHit(t)))]);
+        List<GameTileViewModel> wall = [.. pool.Where(t => Hit(t) && (!byGenre || GenreHit(t)))];
 
         // Searching the Library: installed matches first, then a "Not installed" group.
-        SyncList(MoreGames, Section == LibrarySection.Library && key.Length > 0
+        List<GameTileViewModel> more = Section == LibrarySection.Library && key.Length > 0
             ? [.. notInstalledTiles.Where(t => (filter is null || filter.IsFavourites || filter.Matches(t)) && Hit(t) && GenreHit(t))]
-            : []);
+            : [];
+        FillWall(wall, more, typing);
         OnPropertyChanged(nameof(HasMoreGames));
         OnPropertyChanged(nameof(MoreHeading));
         OnPropertyChanged(nameof(ShowInstalledHeading));
@@ -3130,7 +3132,13 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     /// <summary>The wall's full length, which <see cref="AllGames"/> reaches once a staged fill ends.</summary>
     private int wallCount;
 
+    /// <summary>The full length of <see cref="MoreGames"/>, reached with the wall's.</summary>
+    private int moreCount;
+
     private int wallFill;
+
+    /// <summary>A search's change to the grid, waiting for typing to rest.</summary>
+    private Action? restingFill;
 
     /// <summary>
     /// New tiles added to the wall per UI frame. Each tile is a real control (the wall isn't virtualized),
@@ -3139,13 +3147,34 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     /// </summary>
     internal static int WallBatch { get; set; } = 48;
 
-    /// <summary>The wall is still adding tiles from a section switch: the thin bar at the top runs.</summary>
+    /// <summary>
+    /// The same while the user types in the search box. Smaller, because each batch is how long a key can wait:
+    /// one letter can match hundreds of games that aren't installed.
+    /// </summary>
+    internal const int TypingBatch = 8;
+
+    /// <summary>
+    /// How long typing rests before a search that changes many tiles redraws the grid. Quick typing then never
+    /// builds the first letters' results only to throw them away. The headings and chips follow every key.
+    /// </summary>
+    internal static readonly TimeSpan TypingPause = TimeSpan.FromMilliseconds(200);
+
+    /// <summary>The wall doesn't have all its tiles yet, after a section switch or a search.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsBusy))]
     public partial bool IsWallFilling { get; private set; }
 
+    /// <summary>
+    /// The thin bar at the top runs for the wall: at once for a section switch. For a search only when the tiles
+    /// take longer than <see cref="TypingBusyDelay"/>, so it never flickers while the user types.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsBusy))]
+    public partial bool IsWallBusy { get; private set; }
+
+    internal static readonly TimeSpan TypingBusyDelay = TimeSpan.FromMilliseconds(150);
+
     /// <summary>Something visible is still loading: the thin accent bar at the top of the page.</summary>
-    public bool IsBusy => (IsScanning && HasScannedOnce) || IsWallFilling || IsExploreLoading;
+    public bool IsBusy => (IsScanning && HasScannedOnce) || IsWallBusy || IsExploreLoading;
 
     /// <summary>Explore is reading its saved info from disk before it can show suggestions.</summary>
     [ObservableProperty]
@@ -3153,26 +3182,69 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     public partial bool IsExploreLoading { get; private set; }
 
     /// <summary>
-    /// Show <paramref name="wanted"/> on the wall. When it needs many new tiles, the first screen goes in
-    /// now and the rest follow in batches at background priority, so input and drawing go on between them.
-    /// A newer fill (another section, a search) stops an older one.
+    /// The search box is being left for the grid: show the first results without waiting for the typing rest,
+    /// so focus doesn't land on a tile that is about to go. Does nothing when no change is waiting.
     /// </summary>
-    private void FillWall(List<GameTileViewModel> wanted)
+    internal void ShowTypedResults()
+    {
+        var fill = restingFill;
+        restingFill = null;
+        fill?.Invoke();
+    }
+
+    /// <summary>
+    /// Show <paramref name="wall"/> on the wall and <paramref name="more"/> in the search's "Not installed"
+    /// group under it. When they need many new tiles, the first go in now and the rest follow in batches at
+    /// background priority, so input and drawing go on between them. Batches only add at the end: no tile moves.
+    /// While typing, a big change waits for a short rest first. A newer fill (another section, the next letter)
+    /// stops an older one.
+    /// </summary>
+    private void FillWall(List<GameTileViewModel> wall, List<GameTileViewModel> more, bool typing)
     {
         var generation = ++wallFill;
-        wallCount = wanted.Count;
-        var have = new HashSet<GameTileViewModel>(AllGames, ReferenceEqualityComparer.Instance);
-        var fresh = wanted.Count(t => !have.Contains(t));
-        if (WallBatch <= 0 || fresh <= WallBatch * 2)
+        restingFill = null;
+        IsWallBusy = false;
+        wallCount = wall.Count;
+        moreCount = more.Count;
+        var batch = typing ? Math.Min(TypingBatch, WallBatch) : WallBatch;
+        var fresh = Missing(AllGames, wall) + Missing(MoreGames, more);
+        var changes = typing ? fresh + Missing(wall, AllGames) + Missing(more, MoreGames) : fresh;
+
+        // An empty result clears the grid at once: old tiles under "No games match" would contradict it.
+        if (batch <= 0 || changes <= batch * 2 || wall.Count + more.Count == 0)
         {
-            SyncList(AllGames, wanted);
+            SyncList(AllGames, wall);
+            SyncList(MoreGames, more);
             IsWallFilling = false;
             return;
         }
 
-        var shown = WallBatch;
-        SyncList(AllGames, wanted[..shown]);
         IsWallFilling = true;
+        if (typing)
+        {
+            restingFill = StartTyped;
+            DispatcherTimer.RunOnce(
+                () =>
+                {
+                    if (generation == wallFill)
+                    {
+                        ShowTypedResults();
+                    }
+                },
+                TypingPause,
+                DispatcherPriority.Background);
+        }
+        else
+        {
+            IsWallBusy = true;
+            Next();
+        }
+
+        void StartTyped()
+        {
+            DispatcherTimer.RunOnce(() => IsWallBusy |= generation == wallFill && IsWallFilling, TypingBusyDelay, DispatcherPriority.Background);
+            Next();
+        }
 
         void Next()
         {
@@ -3181,19 +3253,46 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
                 return;
             }
 
-            shown = Math.Min(wanted.Count, shown + WallBatch);
-            SyncList(AllGames, wanted[..shown]);
-            if (shown < wanted.Count)
+            // The wall first; what's left of the batch goes to the group under it.
+            var room = batch;
+            SyncList(AllGames, Start(AllGames, wall, ref room));
+            SyncList(MoreGames, AllGames.Count < wall.Count ? [] : Start(MoreGames, more, ref room));
+            if (AllGames.Count < wall.Count || MoreGames.Count < more.Count)
             {
                 Dispatcher.UIThread.Post(Next, DispatcherPriority.Background);
             }
             else
             {
                 IsWallFilling = false;
+                IsWallBusy = false;
             }
         }
 
-        Dispatcher.UIThread.Post(Next, DispatcherPriority.Background);
+        // How many of the wanted tiles aren't in the list.
+        static int Missing(IEnumerable<GameTileViewModel> list, IEnumerable<GameTileViewModel> wanted)
+        {
+            var have = new HashSet<GameTileViewModel>(list, ReferenceEqualityComparer.Instance);
+            return wanted.Count(t => !have.Contains(t));
+        }
+
+        // The wanted list from its start, up to the first new tile there is no room for.
+        static List<GameTileViewModel> Start(IEnumerable<GameTileViewModel> shown, List<GameTileViewModel> wanted, ref int room)
+        {
+            var have = new HashSet<GameTileViewModel>(shown, ReferenceEqualityComparer.Instance);
+            var step = new List<GameTileViewModel>(wanted.Count);
+            foreach (var tile in wanted)
+            {
+                if (!have.Contains(tile) && room-- <= 0)
+                {
+                    room = 0;
+                    break;
+                }
+
+                step.Add(tile);
+            }
+
+            return step;
+        }
     }
 
     /// <summary>

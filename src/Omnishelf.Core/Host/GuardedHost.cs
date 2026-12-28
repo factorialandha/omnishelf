@@ -52,14 +52,30 @@ public sealed class GuardedHost(IRawHost inner, ReadPolicy policy) : IReadOnlyHo
 
     public IReadOnlyList<string> ListFiles(string directory, string pattern)
     {
+        var p = CheckListing(directory, pattern);
+        log.Enqueue($"list:{p}\\{pattern}");
+        return [.. inner.ListFiles(p, pattern).Select(WinPath.Canonicalize).OfType<string>()];
+    }
+
+    public IReadOnlyList<(string Path, DateTimeOffset Modified)> ListFileTimes(string directory, string pattern)
+    {
+        var p = CheckListing(directory, pattern);
+        log.Enqueue($"times:{p}\\{pattern}");
+        return [.. inner.ListFileTimes(p, pattern)
+            .Select(f => (Path: WinPath.Canonicalize(f.Path), f.Modified))
+            .Where(f => f.Path is not null)
+            .Select(f => (f.Path!, f.Modified))];
+    }
+
+    private string CheckListing(string directory, string pattern)
+    {
         var p = CheckDirectory(directory);
         if (pattern.Contains('\\', StringComparison.Ordinal) || pattern.Contains('/', StringComparison.Ordinal) || pattern.Contains("..", StringComparison.Ordinal))
         {
             throw Deny($"pattern {pattern}");
         }
 
-        log.Enqueue($"list:{p}\\{pattern}");
-        return [.. inner.ListFiles(p, pattern).Select(WinPath.Canonicalize).OfType<string>()];
+        return p;
     }
 
     public IReadOnlyList<string> ListDirectories(string directory)

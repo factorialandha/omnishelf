@@ -146,9 +146,19 @@ public sealed class BacklogPickViewModel(GameTileViewModel tile, BacklogPick pic
 
     public string Reason => Pick.Reasons.Count > 0 ? ExploreText.Reason(Pick.Reasons[0]) : "";
 
-    public string Status => Pick.Owned.Played > TimeSpan.Zero
-        ? Strings.Format(Strings.PlayedOnlyX, LibraryViewModel.Duration(Pick.Owned.Played))
-        : Tile.IsInstalled ? Strings.InstalledNeverPlayed : Strings.OwnedNotInstalled;
+    /// <summary>
+    /// "Played only 20 min" or "Installed, never played", but only when the launcher shares its playtime.
+    /// Otherwise it says what Omnishelf knows, never that the game is unplayed.
+    /// </summary>
+    public string Status => (Pick.Owned.Played > TimeSpan.Zero, Pick.Owned.PlaytimeKnown) switch
+    {
+        (true, true) => Strings.Format(Strings.PlayedOnlyX, LibraryViewModel.Duration(Pick.Owned.Played)),
+        (true, false) => Strings.Format(Strings.TrackedForX, LibraryViewModel.Duration(Pick.Owned.Played)),
+        _ when !Tile.IsInstalled => Strings.OwnedNotInstalled,
+        (false, false) => Pick.Owned.LastPlayed is { } t ? GameTileViewModel.LastPlayedText(t) : Strings.InstalledPlaytimeUnknown,
+        // Opened, but not for long enough for the launcher to count any time.
+        _ => Pick.Owned.LastPlayed is null ? Strings.InstalledNeverPlayed : Strings.InstalledNoPlaytimeYet,
+    };
 
     public string AccessibleName => Strings.Format(Strings.ExploreSuggestionNameXX, Tile.Title, Status, Reason)
         + (Match is { } m ? Strings.SentenceBreak + m.AccessibleName : "");

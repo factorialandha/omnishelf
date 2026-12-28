@@ -580,6 +580,13 @@ public sealed partial class GameTileViewModel(DetectedGame game, SourceResult re
         }
     }
 
+    /// <summary>"Last played yesterday", "Last played 3 Nov 2026".</summary>
+    internal static string LastPlayedText(DateTimeOffset t)
+    {
+        var last = Strings.Format(Strings.LastPlayedX, Relative(t));
+        return char.ToUpper(last[0], System.Globalization.CultureInfo.CurrentCulture) + last[1..];
+    }
+
     private static string Relative(DateTimeOffset t)
     {
         var day = t.ToLocalTime().Date;

@@ -89,6 +89,12 @@ public sealed class FakeRawHost : IRawHost
         return [.. files.Keys.Where(f => string.Equals(Parent(f), directory.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase) && glob.IsMatch(f))];
     }
 
+    /// <summary>When a file was last changed; files without an entry have no date to give.</summary>
+    public Dictionary<string, DateTimeOffset> Modified { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public IReadOnlyList<(string Path, DateTimeOffset Modified)> ListFileTimes(string directory, string pattern) =>
+        [.. ListFiles(directory, pattern).Where(Modified.ContainsKey).Select(f => (f, Modified[f]))];
+
     public IReadOnlyList<string> ListDirectories(string directory) =>
         [.. directories.Where(d => string.Equals(Parent(d), directory.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))];
 

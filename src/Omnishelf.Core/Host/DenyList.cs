@@ -89,6 +89,11 @@ public static class DenyList
         // Ubisoft Connect's product cache: names only, line-matched.
         new(@"**\Ubisoft Game Launcher\cache\configuration\configurations"),
 
+        // Ubisoft Connect's per-game play files: the two folder levels only, for the files' names and dates.
+        // The files themselves stay denied.
+        new(@"**\AppData\Local\Ubisoft Game Launcher\spool"),
+        new(@"**\AppData\Local\Ubisoft Game Launcher\spool\*"),
+
         // Installed games only, opened read-only from memory with fixed queries (SafeSqlite).
         new(@"**\AppData\Local\Amazon Games\Data\Games\Sql\GameInstallInfo.sqlite"),
         new(@"**\AppData\Roaming\itch\db\butler.db"),
