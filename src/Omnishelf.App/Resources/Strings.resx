@@ -389,7 +389,7 @@
   <data name="NewToYou" xml:space="preserve"><value>NEW TO YOU</value></data>
   <data name="AlreadyOnYourShelf" xml:space="preserve"><value>ALREADY ON YOUR SHELF</value></data>
   <data name="GamesYouDontOwnPickedFromWhatYouPlay" xml:space="preserve"><value>Games you don't own, picked from what you play. Suggestions come from IGDB.</value></data>
-  <data name="GamesYouOwnButHaventReallyPlayed" xml:space="preserve"><value>Games you own with little or no playtime on record, that fit what you do play.</value></data>
+  <data name="GamesYouOwnButHaventReallyPlayed" xml:space="preserve"><value>Games you own with little or no playtime on record that fit what you play.</value></data>
   <data name="ExplorePrivacyNote" xml:space="preserve"><value>Picked on this PC. Only each game's store ID and title are looked up, like covers; play time never leaves your PC.</value></data>
   <data name="ExploreNeedsOmnishelfsArtServer" xml:space="preserve"><value>Explore needs Omnishelf's art server, which is turned off on this PC.</value></data>
   <data name="LookingAtXOfXGames" xml:space="preserve"><value>Looking at {0} of {1} games…</value></data>
