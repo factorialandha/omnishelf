@@ -420,6 +420,7 @@
   <data name="FromXWhoMadeX" xml:space="preserve"><value>From {0}, who made {1}</value></data>
   <data name="RatedXOnIgdbXRatings" xml:space="preserve"><value>Rated {0} on IGDB ({1} ratings)</value></data>
   <data name="XLikeMostOfWhatYouPlay" xml:space="preserve"><value>{0}, like most of what you play</value></data>
+  <data name="XLikeSomeOfWhatYouPlay" xml:space="preserve"><value>{0}, like some of what you play</value></data>
   <data name="SimilarToGamesYouPlay" xml:space="preserve"><value>Similar to games you play</value></data>
   <data name="UndoHidingX" xml:space="preserve"><value>Undo hiding {0}</value></data>
   <data name="MostlyPickedFromXOneOfYourFavourites" xml:space="preserve"><value>Mostly picked from {0}, one of your favourites.</value></data>

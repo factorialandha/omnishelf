@@ -123,9 +123,10 @@ public sealed class TasteProfile
         var playtime = 0d;
         var likeAny = false;
         var likes = new List<Likeness>();
+        var tagged = fit.Tagged(game);
         foreach (var o in others)
         {
-            var (shared, overlap, closeness) = fit.Compare(game, o.Info!.Game);
+            var (shared, overlap, closeness) = fit.Compare(tagged, o.Info!.Game);
             var listed = listedBy?.Contains(o.Key) == true;
             var alike = listed || (shared >= 2 && overlap >= TagFit.MinOverlap);
             var sameMaker = SharesDeveloper(o, game);

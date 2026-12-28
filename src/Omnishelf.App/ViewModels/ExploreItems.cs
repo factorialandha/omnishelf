@@ -45,9 +45,9 @@ public sealed partial class SuggestionViewModel(Suggestion suggestion, string? c
     public IReadOnlyList<Reason> Shown { get; } = ExploreText.PickReasons(suggestion.Reasons, commonSeed);
 
     public string FirstReason => Listed is { } l ? (l.Match is { } m ? ExploreText.Why(m) : ExploreText.Fit(l))
-        : Shown.Count > 0 ? ExploreText.Reason(Shown[0]) : "";
+        : Shown.Count > 0 ? ExploreText.Reason(Shown[0], Match?.Value.Level) : "";
 
-    public string? SecondReason => Listed is { } l ? ExploreText.Followers(l) : Shown.Count > 1 ? ExploreText.Reason(Shown[1]) : null;
+    public string? SecondReason => Listed is { } l ? ExploreText.Followers(l) : Shown.Count > 1 ? ExploreText.Reason(Shown[1], Match?.Value.Level) : null;
 
     public bool HasFirstReason => FirstReason.Length > 0;
 
@@ -144,7 +144,7 @@ public sealed class BacklogPickViewModel(GameTileViewModel tile, BacklogPick pic
 
     public BacklogPick Pick { get; } = pick;
 
-    public string Reason => Pick.Reasons.Count > 0 ? ExploreText.Reason(Pick.Reasons[0]) : "";
+    public string Reason => Pick.Reasons.Count > 0 ? ExploreText.Reason(Pick.Reasons[0], Match?.Value.Level) : "";
 
     /// <summary>
     /// "Played only 20 min" or "Installed, never played", but only when the launcher shares its playtime.
@@ -259,14 +259,15 @@ internal static class ExploreText
         ? Strings.Format(Strings.MostlyPickedFromXOneOfYourFavourites, seed.Game)
         : Strings.Format(Strings.MostlyPickedFromXXPlayed, seed.Game, Hours(seed.Played));
 
-    public static string Reason(Reason r) => r.Kind switch
+    /// <summary>A reason in words. Its tags are "like most of what you play" only beside a good match, so the words agree with the meter.</summary>
+    public static string Reason(Reason r, MatchLevel? level = null) => r.Kind switch
     {
         ReasonKind.SimilarToPlayed => Strings.Format(Strings.LikeXWhichYouvePlayedForX, r.Game, Hours(r.Played)),
         ReasonKind.SimilarToFavourite => Strings.Format(Strings.LikeXOneOfYourFavourites, r.Game),
         ReasonKind.SameDeveloper => Strings.Format(Strings.FromXWhoMadeX, r.Tag, r.Game),
         ReasonKind.WellRated => Strings.Format(Strings.RatedXOnIgdbXRatings, r.Rating, r.RatingCount),
         _ => r.Tags is { Count: > 0 } tags
-            ? Strings.Format(Strings.XLikeMostOfWhatYouPlay, string.Join(Strings.AndSeparator, tags))
+            ? Strings.Format(level is MatchLevel.SomeMatch or MatchLevel.OutsideYourUsual ? Strings.XLikeSomeOfWhatYouPlay : Strings.XLikeMostOfWhatYouPlay, string.Join(Strings.AndSeparator, tags))
             : Strings.SimilarToGamesYouPlay,
     };
 
@@ -300,13 +301,13 @@ internal static class ExploreText
     {
         if (m.Level != MatchLevel.OutsideYourUsual && m.Reasons.Count > 0)
         {
-            return string.Join(Strings.DotSeparator, m.Reasons.Take(2).Select(Reason));
+            return string.Join(Strings.DotSeparator, m.Reasons.Take(2).Select(r => Reason(r, m.Level)));
         }
 
         // Only genres the player really seldom plays; a weak match on usual ones says those instead.
         return m.RareGenres.Count > 0
             ? Strings.Format(Strings.XWhichYouRarelyPlay, string.Join(Strings.AndSeparator, m.RareGenres.Take(2)))
-            : m.Reasons.FirstOrDefault(r => r.Kind == ReasonKind.Tags) is { } usual ? Reason(usual)
+            : m.Reasons.FirstOrDefault(r => r.Kind == ReasonKind.Tags) is { } usual ? Reason(usual, m.Level)
             : Strings.NotMuchLikeWhatYouPlay;
     }
 

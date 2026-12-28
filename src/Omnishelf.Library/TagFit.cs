@@ -14,12 +14,14 @@ internal sealed class TagFit
     private const double CommonTag = 0.2;
 
     private readonly Dictionary<string, int> counts = new(StringComparer.Ordinal);
+    private readonly Dictionary<ExploreGame, (HashSet<string> Tags, double Sum)> known = new(ReferenceEqualityComparer.Instance);
     private readonly double scale;
     private readonly int total;
 
-    public TagFit(IEnumerable<OwnedGame> known)
+    public TagFit(IEnumerable<OwnedGame> owned)
     {
-        foreach (var g in known.Where(o => o.Info is not null).SelectMany(o => o.Info!.Similar.Prepend(o.Info.Game)).DistinctBy(g => g.IgdbId))
+        var games = owned.Where(o => o.Info is not null).ToList();
+        foreach (var g in games.SelectMany(o => o.Info!.Similar.Prepend(o.Info.Game)).DistinctBy(g => g.IgdbId))
         {
             total++;
             foreach (var t in Tags(g))
@@ -29,6 +31,12 @@ internal sealed class TagFit
         }
 
         scale = Math.Log(total + 1);
+
+        // Every candidate is compared with every played game, so their tags are kept ready.
+        foreach (var o in games)
+        {
+            known[o.Info!.Game] = Tagged(o.Info.Game);
+        }
     }
 
     /// <summary>A game's genres and themes, each once, with the prefixes the taste profile uses.</summary>
@@ -43,9 +51,12 @@ internal sealed class TagFit
     /// How many tags the games share, how much of both games those tags cover (0 to 1), and how close that makes
     /// them: the shared tags' rarities added up, less up to 30% for the tags they don't share.
     /// </summary>
-    public (int Shared, double Overlap, double Closeness) Compare(ExploreGame a, ExploreGame b)
+    public (int Shared, double Overlap, double Closeness) Compare(ExploreGame a, ExploreGame b) => Compare(Tagged(a), b);
+
+    /// <summary>The same, for one game against many: its tags are worked out once, with <see cref="Tagged"/>.</summary>
+    public (int Shared, double Overlap, double Closeness) Compare((HashSet<string> Tags, double Sum) a, ExploreGame b)
     {
-        var (ta, tb) = (Tags(a), Tags(b));
+        var ((ta, sa), (tb, sb)) = (a, Tagged(b));
         var shared = ta.Where(tb.Contains).ToList();
         if (shared.Count == 0)
         {
@@ -53,7 +64,19 @@ internal sealed class TagFit
         }
 
         var sum = shared.Sum(Rarity);
-        var overlap = 2 * sum / (ta.Sum(Rarity) + tb.Sum(Rarity));
+        var overlap = 2 * sum / (sa + sb);
         return (shared.Count, overlap, sum * (0.7 + (0.3 * overlap)));
+    }
+
+    /// <summary>A game's tags and their rarities added up; ready-made for the player's own games.</summary>
+    public (HashSet<string> Tags, double Sum) Tagged(ExploreGame g)
+    {
+        if (known.TryGetValue(g, out var ready))
+        {
+            return ready;
+        }
+
+        var tags = Tags(g);
+        return (tags, tags.Sum(Rarity));
     }
 }
