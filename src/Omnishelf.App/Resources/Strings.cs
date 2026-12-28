@@ -1270,7 +1270,7 @@ public static class Strings
     /// <summary>Games you don't own, picked from what you play. Suggestions come from IGDB.</summary>
     public static string GamesYouDontOwnPickedFromWhatYouPlay => Get(nameof(GamesYouDontOwnPickedFromWhatYouPlay));
 
-    /// <summary>Games you own with little or no playtime on record, that fit what you do play.</summary>
+    /// <summary>Games you own with little or no playtime on record that fit what you play.</summary>
     public static string GamesYouOwnButHaventReallyPlayed => Get(nameof(GamesYouOwnButHaventReallyPlayed));
 
     /// <summary>Picked on this PC. Only each game's store ID and title are looked up, like covers; play ti…</summary>
