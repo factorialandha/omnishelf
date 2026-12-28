@@ -38,23 +38,14 @@ Covers found by title are cached under the ID *and* the title, so one caller's t
 
 ## One-time setup
 
-Deploys run in Cloudflare Workers Builds, not in Outpost, so no Cloudflare token is stored in CI.
-Production deploys only from `main`; `preview` deploys only the staging Worker.
-
-The repository's GitHub default branch is `dev`, which holds only the first commit. Set each Worker's production branch explicitly. If you don't, its first build runs on `dev` and fails with "root directory not found". After you change the branch, "Retry build" re-runs the old commit, so push a new commit to that branch instead (one that touches this folder, to match the watch paths).
+Deploys run in Outpost (`ci/pipeline.yml`) after the proxy's tests pass, and only when something in this folder changed: `main` deploys the production Worker (once a maintainer approves it in Outpost), `beta` the staging one. `preview` deploys nothing, so a proxy change reaches staging with the next beta. Preview app builds always use staging, so until then the app must cope with a 404 from a new route (as it does for `/v1/sale`), or the proxy change must reach `beta` first. The Workers aren't connected to the repository in Cloudflare.
 
 1. **R2 buckets.** In the Cloudflare dashboard, under R2, create `omnishelf-art` and `omnishelf-art-staging`.
-2. **Production Worker.** Workers & Pages > Create > Import a repository > `factorialandha/omnishelf`.
-   - Project name: `omnishelf-metadata` (must match `name` in `wrangler.toml`).
-   - Root directory: `services/metadata-proxy`. Build command: `npm ci --ignore-scripts`. Deploy command: `npx wrangler deploy`.
-   - Settings > Build > Branch control: production branch `main`, and turn **off** builds for non-production branches.
-   - Build watch paths: include `services/metadata-proxy/*`, so app-only pushes don't redeploy.
-   - When Cloudflare asks to install its GitHub app, grant it access to `factorialandha/omnishelf` only, not all repositories.
-3. **Staging Worker.** Import the same repository a second time.
-   - Project name: `omnishelf-metadata-staging`.
-   - Same root directory and build command. Deploy command: `npx wrangler deploy --env staging`.
-   - Branch control: production branch `preview`, non-production branch builds **off**. Same watch paths.
-   - Afterwards, check that a push to a feature branch starts no build on either Worker.
+2. **Workers.** Create both Workers once, from this folder, signed in with `npx wrangler login`: `npx wrangler deploy --env=""` makes `omnishelf-metadata` and `npx wrangler deploy --env staging` makes `omnishelf-metadata-staging`. The deploy tokens below can only update a Worker that already exists.
+3. **Deploy tokens.** Under Manage account > Account API tokens, create one token per Worker: scope *Specified Workers*, only that Worker, *Individual Workers: Editor*. Such a token can't change or delete anything else directly, but whoever holds it can replace that Worker's code, and code can read the Worker's keys and any storage it is bound to. Treat it like those keys: revoke it in Cloudflare if it may have leaked.
+   - In Outpost, the repository has two environments: `proxy-staging` (branch `beta` only) and `proxy-production` (branch `main` only, with approval), both limited to protected branches. Don't protect `preview` to deploy from it: it could then sign builds too.
+   - Give each environment two secrets: `CLOUDFLARE_API_TOKEN` (that Worker's token) and `CLOUDFLARE_ACCOUNT_ID`. Never put either in this repository.
+   - Without them the deploy job is skipped with a reason, and the Worker keeps its last version.
 4. **IGDB keys.** Register an app at dev.twitch.tv to get a client ID and secret. On each Worker, under Settings > Variables and Secrets, add `IGDB_CLIENT_ID` and `IGDB_CLIENT_SECRET` as secrets (type *Secret*, not text). Without them, only Steam games get covers.
    - **IsThereAnyDeal key** (Explore's On sale view). Sign in at isthereanydeal.com, register an app under your account's apps page, and copy its API key. Add it on each Worker as the secret `ITAD_API_KEY`. Without it, `/v1/sale` answers 404 and the app says sale prices aren't available. The `ITAD_LIMIT` bindings keep both Workers together under ITAD's 1,000 calls per 5 minutes.
 5. **Expire misses and old art.** In R2, on both buckets, add lifecycle rules: prefix `none/`, delete objects 7 days after upload (that's where "none" markers are kept); prefix `image/`, 90 days; prefix `details/`, 180 days; prefix `explore/`, 180 days; prefix `discover/`, 30 days; prefix `sale/`, 60 days. Images and details are fetched again when asked for after that, so R2 can't grow without bound. Rate limits need no setup: the Worker's own Rate Limiting bindings (in `wrangler.toml`) allow 120 requests a minute per IP, and 20 a minute that go upstream. WAF rules don't apply on workers.dev.
