@@ -699,6 +699,86 @@ public sealed class WindowSmokeTests
             window.Width = 1280;
             vm.ShowSectionCommand.Execute(LibrarySection.Library);
             Assert.Equal(8, vm.AllGames.Count);
+
+            // Typing a search that matches hundreds of games that aren't installed: a key only changes the headings
+            // (it used to build every matching tile at once, which froze the box), and quick typing never builds
+            // the first letters' tiles. After a short rest the tiles come a few at a time.
+            var beforeTyping = vm.AllGames.ToList();
+            foreach (var typed in new[] { "o", "ow", "owned" })
+            {
+                vm.SearchText = typed;
+                Assert.Equal(beforeTyping, vm.AllGames);
+                Assert.Empty(vm.MoreGames);
+                Assert.Equal("Not installed · 550", vm.MoreHeading);
+                Assert.False(vm.NoMatches);
+                Assert.False(vm.IsBusy); // the busy line never runs while typing
+            }
+
+            Assert.Equal("Results for “owned” · 550", vm.WallHeading);
+            Assert.True(vm.IsWallFilling);
+            var mostAtOnce = 0;
+            var inBatch = false;
+            var onlyAdded = true;
+            vm.MoreGames.CollectionChanged += CountTiles;
+            WaitForWall(vm);
+            vm.MoreGames.CollectionChanged -= CountTiles;
+            Assert.Empty(vm.AllGames);
+            Assert.Equal(550, vm.MoreGames.Count);
+            Assert.Equal(bigOwned.Select(t => t.SortKey).Order(StringComparer.CurrentCultureIgnoreCase), vm.MoreGames.Select(t => t.SortKey));
+            Assert.InRange(mostAtOnce, 1, LibraryViewModel.TypingBatch);
+            Assert.True(onlyAdded, "A batch moved or removed a tile that was already shown.");
+            Assert.False(vm.IsBusy);
+
+            // No matches: the old tiles go at once, not after the rest.
+            vm.SearchText = "ownedzzz";
+            Assert.True(vm.NoMatches);
+            Assert.Empty(vm.MoreGames);
+            Assert.False(vm.IsWallFilling);
+            vm.SearchText = "owned";
+            WaitForWall(vm);
+
+            // The next letters keep the tiles that still match; a cleared search in the pause shows the library again.
+            var kept = vm.MoreGames.Single(t => t.Title == "Owned game 123");
+            vm.SearchText = "owned game 12";
+            WaitForWall(vm);
+            Assert.Equal(10, vm.MoreGames.Count);
+            Assert.Contains(kept, vm.MoreGames);
+            vm.SearchText = "owned";
+            vm.SearchText = "";
+            WaitForWall(vm);
+
+            // Tab right after typing brings the first results at once, so focus lands on one of them, not on an old tile.
+            window.FindControl<TextBox>("SearchBox")!.Focus();
+            vm.SearchText = "owned";
+            Assert.Empty(vm.MoreGames);
+            window.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.None);
+            Assert.Empty(vm.AllGames);
+            Assert.NotEmpty(vm.MoreGames);
+            WaitForWall(vm);
+            Assert.Equal(550, vm.MoreGames.Count);
+            vm.SearchText = "";
+            WaitForWall(vm);
+            Assert.Empty(vm.MoreGames);
+            Assert.Equal(beforeTyping, vm.AllGames);
+
+            void CountTiles(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+            {
+                onlyAdded &= e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Add && e.NewStartingIndex == vm.MoreGames.Count - 1;
+                if (!inBatch)
+                {
+                    // The batch ends when the dispatcher takes its next job.
+                    var start = vm.MoreGames.Count - 1;
+                    inBatch = true;
+                    Avalonia.Threading.Dispatcher.UIThread.Post(
+                        () =>
+                        {
+                            mostAtOnce = Math.Max(mostAtOnce, vm.MoreGames.Count - start);
+                            inBatch = false;
+                        },
+                        Avalonia.Threading.DispatcherPriority.Send);
+                }
+            }
+
             vm.ShowTiles(wall.Select(w => w.Item1).Concat(owned), recent);
             Settle();
 
@@ -2648,6 +2728,24 @@ public sealed class WindowSmokeTests
         }
 
         return (double)tried / controls;
+    }
+
+    /// <summary>Runs the window until the wall has every tile: a search rests for a moment before it changes many.</summary>
+    private static void WaitForWall(LibraryViewModel vm)
+    {
+        var limit = System.Diagnostics.Stopwatch.StartNew();
+        while (vm.IsWallFilling)
+        {
+            Assert.True(limit.Elapsed < TimeSpan.FromSeconds(30), "The wall never finished filling.");
+            Thread.Sleep(10);
+
+            // A real turn of the message loop: RunJobs alone doesn't fire timers.
+            var turn = new Avalonia.Threading.DispatcherFrame();
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => turn.Continue = false, Avalonia.Threading.DispatcherPriority.Background);
+            Avalonia.Threading.Dispatcher.UIThread.PushFrame(turn);
+        }
+
+        Settle();
     }
 
     private static void Settle()
