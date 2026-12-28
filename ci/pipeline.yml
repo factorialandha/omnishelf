@@ -52,6 +52,9 @@ jobs:
         with: { node-version: 22 }
       - run: npm ci --ignore-scripts
         working-directory: services/metadata-proxy
+      # Shows whether a step that doesn't name the token can see it. It should not.
+      - run: |
+          if [ -n "${CLOUDFLARE_API_TOKEN:-}" ]; then echo "::warning::The deploy token is visible outside the deploy step"; else echo "Deploy token not visible here"; fi
       - run: npx --no-install wrangler deploy --env staging
         working-directory: services/metadata-proxy
         env:

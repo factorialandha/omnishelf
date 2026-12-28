@@ -3,7 +3,7 @@ namespace Omnishelf.App.ViewModels;
 /// <summary>Where cover art comes from: the Omnishelf metadata Worker on Cloudflare (services/metadata-proxy).</summary>
 internal static class MetadataProxy
 {
-    /// <summary>The production Worker (deployed from main by Cloudflare Workers Builds).</summary>
+    /// <summary>The production Worker (deployed from main by Outpost).</summary>
     public const string DefaultUrl = "https://omnishelf-metadata.itstrategy.workers.dev/";
 
     /// <summary>The staging Worker (deployed from beta); Settings > Privacy > "Use the test art server".</summary>
