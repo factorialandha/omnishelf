@@ -44,7 +44,7 @@ public sealed partial class SuggestionViewModel(Suggestion suggestion, string? c
     /// <summary>The (up to) two reasons this card shows.</summary>
     public IReadOnlyList<Reason> Shown { get; } = ExploreText.PickReasons(suggestion.Reasons, commonSeed);
 
-    public string FirstReason => Listed is { } l ? (l.Match is { } m ? ExploreText.Why(m, l.Listed.Game) : ExploreText.Fit(l))
+    public string FirstReason => Listed is { } l ? (l.Match is { } m ? ExploreText.Why(m) : ExploreText.Fit(l))
         : Shown.Count > 0 ? ExploreText.Reason(Shown[0]) : "";
 
     public string? SecondReason => Listed is { } l ? ExploreText.Followers(l) : Shown.Count > 1 ? ExploreText.Reason(Shown[1]) : null;
@@ -296,15 +296,17 @@ internal static class ExploreText
     /// Why a listed game got its match: the two strongest reasons ("Like Alan Wake 2, which you've played for
     /// 64 h · From Remedy, who made Alan Wake 2"); for a poor match, its genres "which you rarely play".
     /// </summary>
-    public static string Why(TasteMatch m, ExploreGame g)
+    public static string Why(TasteMatch m)
     {
         if (m.Level != MatchLevel.OutsideYourUsual && m.Reasons.Count > 0)
         {
             return string.Join(Strings.DotSeparator, m.Reasons.Take(2).Select(Reason));
         }
 
-        return g.Genres.Count > 0
-            ? Strings.Format(Strings.XWhichYouRarelyPlay, string.Join(Strings.AndSeparator, g.Genres.Take(2)))
+        // Only genres the player really seldom plays; a weak match on usual ones says those instead.
+        return m.RareGenres.Count > 0
+            ? Strings.Format(Strings.XWhichYouRarelyPlay, string.Join(Strings.AndSeparator, m.RareGenres.Take(2)))
+            : m.Reasons.FirstOrDefault(r => r.Kind == ReasonKind.Tags) is { } usual ? Reason(usual)
             : Strings.NotMuchLikeWhatYouPlay;
     }
 

@@ -120,7 +120,8 @@ public static partial class DiscoverList
     /// </summary>
     /// <remarks>
     /// With a <paramref name="taste"/> profile each pick carries its match; <paramref name="bestMatchFirst"/>
-    /// then orders them by it (the list's own order, most followed first, breaks ties).
+    /// then orders them by it (the list's own order, most followed first, breaks ties). The "Like …" games they
+    /// name vary down the page.
     /// </remarks>
     public static IReadOnlyList<DiscoverPick> Pick(IReadOnlyList<DiscoverGame> listed, IReadOnlyList<OwnedGame> owned,
         IReadOnlySet<long> hidden, IReadOnlyList<string> tasteGenres, TasteProfile? taste = null, bool bestMatchFirst = false)
@@ -138,9 +139,17 @@ public static partial class DiscoverList
             .Where(d => !ownedIds.Contains(d.Game.IgdbId) && !hidden.Contains(d.Game.IgdbId) && !ownedTitles.Contains(Recommender.TitleKey(d.Game.Name)))
             .Select(d => new DiscoverPick(d, [.. tasteTop.Where(t => d.Game.Genres.Contains(t, StringComparer.Ordinal)).Take(2)], taste?.Score(d.Game)))
             .ToList();
-        return bestMatchFirst && taste is not null
-            ? [.. picks.Select((p, i) => (p, i)).OrderByDescending(x => x.p.Match!.Value).ThenBy(x => x.i).Select(x => x.p)]
-            : picks;
+        if (taste is null)
+        {
+            return picks;
+        }
+
+        if (bestMatchFirst)
+        {
+            picks = [.. picks.Select((p, i) => (p, i)).OrderByDescending(x => x.p.Match!.Value).ThenBy(x => x.i).Select(x => x.p)];
+        }
+
+        return [.. picks.Zip(TasteProfile.VaryLikes(picks.Select(p => p.Match!)), (p, m) => p with { Match = m })];
     }
 
     private static JsonDocument? Root(ReadOnlySpan<byte> json, string list)
