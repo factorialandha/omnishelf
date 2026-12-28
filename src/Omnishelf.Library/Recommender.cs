@@ -9,7 +9,14 @@ public sealed record OwnedGame(
     TimeSpan Played,
     DateTimeOffset? LastPlayed,
     bool IsFavourite,
-    ExploreInfo? Info);
+    ExploreInfo? Info)
+{
+    /// <summary>
+    /// False when the launcher doesn't share its playtime: <see cref="Played"/> is then only what Omnishelf saw,
+    /// so a low or zero figure doesn't mean the game is unplayed.
+    /// </summary>
+    public bool PlaytimeKnown { get; init; } = true;
+}
 
 /// <summary>Why a game was suggested. The app turns each into a sentence.</summary>
 public enum ReasonKind
@@ -98,7 +105,8 @@ public static class Recommender
             };
 
             // Tried it, gave up, and hasn't come back in two months: a mild "not this".
-            if (!g.IsFavourite && hours is > 0 and < 1 && ago.TotalDays > 60)
+            // Only when the hours are the whole story.
+            if (g.PlaytimeKnown && !g.IsFavourite && hours is > 0 and < 1 && ago.TotalDays > 60)
             {
                 w = -0.3;
             }
@@ -113,9 +121,10 @@ public static class Recommender
         ArgumentNullException.ThrowIfNull(dismissed);
 
         // One entry per IGDB game: merged copies or a game in two stores count once, with their best weight.
+        // Its playtime is known only when every copy's is.
         var known = owned.Where(o => o.Info is not null)
             .GroupBy(o => o.Info!.Game.IgdbId)
-            .Select(grp => grp.MaxBy(o => Weight(o, now))!)
+            .Select(grp => grp.MaxBy(o => Weight(o, now))! with { PlaytimeKnown = grp.All(o => o.PlaytimeKnown) })
             .ToList();
         var weights = known.ToDictionary(o => o, o => Weight(o, now));
         var played = known.Where(o => weights[o] > 0).ToList();
@@ -163,6 +172,7 @@ public static class Recommender
             .ToList();
 
         // Backlog: owned, barely played, scored by fit, by whether a played game lists it as similar, and rating.
+        // Games whose playtime isn't known may have been played for years, so they only fill the places left over.
         var similarFrom = new Dictionary<long, List<OwnedGame>>();
         foreach (var o in played)
         {
@@ -185,7 +195,7 @@ public static class Recommender
                 return new BacklogPick(o, Math.Round(score, 4), SuggestionReasons(o.Info.Game, from, weights, played, profile));
             })
             .Where(b => b.Score > 0.15)
-            .OrderByDescending(b => b.Score).ThenBy(b => b.Owned.Title, StringComparer.Ordinal)
+            .OrderByDescending(b => b.Owned.PlaytimeKnown).ThenByDescending(b => b.Score).ThenBy(b => b.Owned.Title, StringComparer.Ordinal)
             .Take(MaxBacklog)
             .ToList();
 

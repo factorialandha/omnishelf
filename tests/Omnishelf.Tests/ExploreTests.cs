@@ -290,6 +290,43 @@ public sealed class ExploreTests : IDisposable
     }
 
     [Fact]
+    public void Games_with_unknown_playtime_only_fill_the_backlog_places_left_over()
+    {
+        var library = new List<OwnedGame> { Own("Hades", 80, G(1, "Hades", ["Roguelike"], ["Action"])) };
+        library.Add(Own("Unknown", 0, G(2, "Unknown", ["Roguelike"], ["Action"], rating: 95, ratings: 900)) with { PlaytimeKnown = false });
+        library.Add(Own("Unplayed", 0, G(3, "Unplayed", ["Roguelike"], ["Action"])));
+
+        var r = Recommender.Recommend(library, new HashSet<long>(), Now);
+        Assert.Equal(["Unplayed", "Unknown"], r.Backlog.Select(b => b.Owned.Title));
+
+        library.AddRange(Enumerable.Range(10, Recommender.MaxBacklog).Select(i => Own($"Game {i}", 0, G(i, $"Game {i}", ["Roguelike"], ["Action"]))));
+        r = Recommender.Recommend(library, new HashSet<long>(), Now);
+        Assert.Equal(Recommender.MaxBacklog, r.Backlog.Count);
+        Assert.All(r.Backlog, b => Assert.True(b.Owned.PlaytimeKnown));
+    }
+
+    [Fact]
+    public void A_copy_with_unknown_playtime_makes_the_game_unknown()
+    {
+        var library = new List<OwnedGame>
+        {
+            Own("Hades", 80, G(1, "Hades", ["Roguelike"], ["Action"])),
+            Own("Returnal", 0, G(4, "Returnal", ["Roguelike"], ["Action"])),
+            Own("Returnal (other store)", 0, G(4, "Returnal", ["Roguelike"], ["Action"])) with { PlaytimeKnown = false },
+        };
+
+        Assert.False(Assert.Single(Recommender.Recommend(library, new HashSet<long>(), Now).Backlog).Owned.PlaytimeKnown);
+    }
+
+    [Fact]
+    public void A_short_tracked_time_is_no_dislike_when_the_real_playtime_is_unknown()
+    {
+        var tried = Own("a", 0.3, G(1, "x"), daysAgo: 200);
+        Assert.True(Recommender.Weight(tried, Now) < 0);
+        Assert.True(Recommender.Weight(tried with { PlaytimeKnown = false }, Now) > 0);
+    }
+
+    [Fact]
     public void A_placeholder_developer_is_never_a_who_made_reason()
     {
         var library = new List<OwnedGame>
