@@ -3159,13 +3159,22 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     /// </summary>
     internal static readonly TimeSpan TypingPause = TimeSpan.FromMilliseconds(200);
 
-    /// <summary>The wall is still adding tiles from a section switch: the thin bar at the top runs.</summary>
+    /// <summary>The wall doesn't have all its tiles yet, after a section switch or a search.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsBusy))]
     public partial bool IsWallFilling { get; private set; }
 
+    /// <summary>
+    /// The thin bar at the top runs for the wall: at once for a section switch. For a search only when the tiles
+    /// take longer than <see cref="TypingBusyDelay"/>, so it never flickers while the user types.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsBusy))]
+    public partial bool IsWallBusy { get; private set; }
+
+    internal static readonly TimeSpan TypingBusyDelay = TimeSpan.FromMilliseconds(150);
+
     /// <summary>Something visible is still loading: the thin accent bar at the top of the page.</summary>
-    public bool IsBusy => (IsScanning && HasScannedOnce) || IsWallFilling || IsExploreLoading;
+    public bool IsBusy => (IsScanning && HasScannedOnce) || IsWallBusy || IsExploreLoading;
 
     /// <summary>Explore is reading its saved info from disk before it can show suggestions.</summary>
     [ObservableProperty]
@@ -3185,8 +3194,8 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
 
     /// <summary>
     /// Show <paramref name="wall"/> on the wall and <paramref name="more"/> in the search's "Not installed"
-    /// group under it. When they need many new tiles, tiles already there stay, the first new ones go in now
-    /// and the rest follow in batches at background priority, so input and drawing go on between them.
+    /// group under it. When they need many new tiles, the first go in now and the rest follow in batches at
+    /// background priority, so input and drawing go on between them. Batches only add at the end: no tile moves.
     /// While typing, a big change waits for a short rest first. A newer fill (another section, the next letter)
     /// stops an older one.
     /// </summary>
@@ -3194,12 +3203,15 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     {
         var generation = ++wallFill;
         restingFill = null;
+        IsWallBusy = false;
         wallCount = wall.Count;
         moreCount = more.Count;
         var batch = typing ? Math.Min(TypingBatch, WallBatch) : WallBatch;
         var fresh = Missing(AllGames, wall) + Missing(MoreGames, more);
         var changes = typing ? fresh + Missing(wall, AllGames) + Missing(more, MoreGames) : fresh;
-        if (batch <= 0 || changes <= batch * 2)
+
+        // An empty result clears the grid at once: old tiles under "No games match" would contradict it.
+        if (batch <= 0 || changes <= batch * 2 || wall.Count + more.Count == 0)
         {
             SyncList(AllGames, wall);
             SyncList(MoreGames, more);
@@ -3210,7 +3222,7 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
         IsWallFilling = true;
         if (typing)
         {
-            restingFill = Next;
+            restingFill = StartTyped;
             DispatcherTimer.RunOnce(
                 () =>
                 {
@@ -3224,6 +3236,13 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
         }
         else
         {
+            IsWallBusy = true;
+            Next();
+        }
+
+        void StartTyped()
+        {
+            DispatcherTimer.RunOnce(() => IsWallBusy |= generation == wallFill && IsWallFilling, TypingBusyDelay, DispatcherPriority.Background);
             Next();
         }
 
@@ -3236,8 +3255,8 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
 
             // The wall first; what's left of the batch goes to the group under it.
             var room = batch;
-            SyncList(AllGames, WithRoom(AllGames, wall, ref room));
-            SyncList(MoreGames, WithRoom(MoreGames, more, ref room));
+            SyncList(AllGames, Start(AllGames, wall, ref room));
+            SyncList(MoreGames, AllGames.Count < wall.Count ? [] : Start(MoreGames, more, ref room));
             if (AllGames.Count < wall.Count || MoreGames.Count < more.Count)
             {
                 Dispatcher.UIThread.Post(Next, DispatcherPriority.Background);
@@ -3245,6 +3264,7 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
             else
             {
                 IsWallFilling = false;
+                IsWallBusy = false;
             }
         }
 
@@ -3255,22 +3275,20 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
             return wanted.Count(t => !have.Contains(t));
         }
 
-        // The wanted tiles that are already shown, plus the first new ones there is room for.
-        static List<GameTileViewModel> WithRoom(IEnumerable<GameTileViewModel> shown, List<GameTileViewModel> wanted, ref int room)
+        // The wanted list from its start, up to the first new tile there is no room for.
+        static List<GameTileViewModel> Start(IEnumerable<GameTileViewModel> shown, List<GameTileViewModel> wanted, ref int room)
         {
             var have = new HashSet<GameTileViewModel>(shown, ReferenceEqualityComparer.Instance);
             var step = new List<GameTileViewModel>(wanted.Count);
             foreach (var tile in wanted)
             {
-                if (have.Contains(tile))
+                if (!have.Contains(tile) && room-- <= 0)
                 {
-                    step.Add(tile);
+                    room = 0;
+                    break;
                 }
-                else if (room > 0)
-                {
-                    room--;
-                    step.Add(tile);
-                }
+
+                step.Add(tile);
             }
 
             return step;
