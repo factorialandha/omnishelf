@@ -54,6 +54,8 @@ internal sealed class IdleLibraryHost : IRawHost
 
     public IReadOnlyList<string> ListDirectories(string directory) => [];
 
+    public IReadOnlyList<(string Path, DateTimeOffset Modified)> ListFileTimes(string directory, string pattern) => [];
+
     public byte[] ReadAllBytes(string path, long maxBytes, Func<string, bool> acceptFinalPath)
     {
         if (!files.TryGetValue(path, out var bytes))

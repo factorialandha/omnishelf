@@ -548,13 +548,13 @@ public sealed class OwnedGamesTests
 
     private const string UbiRoot = @"C:\Program Files (x86)\Ubisoft\Ubisoft Game Launcher";
     private const string UbiConfigurations = UbiRoot + @"\cache\configuration\configurations";
-    private const string UbiOwnership = UbiRoot + @"\cache\ownership\6315e779-fd8a-42c7-a8b7-d3799093d99b";
+    private const string UbiOwnership = UbiRoot + @"\cache\ownership\11111111-2222-3333-4444-555555555555";
 
     private static FakeRawHost UbisoftMachine()
     {
         var m = Fixtures.FullMachine();
-        const string a = UbiRoot + @"\savegames\6315e779-fd8a-42c7-a8b7-d3799093d99b";
-        const string b = UbiRoot + @"\savegames\22e5f5b4-8651-48d8-81b4-1a6f50e4d7b5";
+        const string a = UbiRoot + @"\savegames\11111111-2222-3333-4444-555555555555";
+        const string b = UbiRoot + @"\savegames\66666666-7777-8888-9999-000000000000";
         m.Dir(a + @"\4553").Dir(a + @"\635").Dir(a + @"\9999").Dir(a + @"\not-an-id").Dir(b + @"\4553").Dir(b + @"\1253").Dir(b + @"\40");
         m.File(a + @"\4553\1.save", "secret save");
         m.File(UbiOwnership, [0, 1, 0, 0, 0x40, 0xb2]);
@@ -591,7 +591,45 @@ public sealed class OwnedGamesTests
         // Folder names only: no save file, no ownership blob, and the account folders never reach a game.
         Assert.DoesNotContain(m.FilesRead, f => f.Contains(@"\savegames\", StringComparison.OrdinalIgnoreCase) || f.Contains(@"\ownership\", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(UbiConfigurations, m.FilesRead);
-        Assert.DoesNotContain(r.Games.SelectMany(g => (g.Extra ?? new Dictionary<string, string>()).Values), v => v.Contains("6315e779", StringComparison.Ordinal));
+        Assert.DoesNotContain(r.Games.SelectMany(g => (g.Extra ?? new Dictionary<string, string>()).Values), v => v.Contains("11111111", StringComparison.Ordinal));
+        Assert.Empty(r.DeniedLog);
+    }
+
+    [Fact]
+    public async Task Ubisoft_last_played_comes_from_the_play_files_dates_and_no_file_is_opened()
+    {
+        const string spool = @"C:\Users\Player\AppData\Local\Ubisoft Game Launcher\spool";
+        const string a = spool + @"\11111111-2222-3333-4444-555555555555";
+        const string b = spool + @"\66666666-7777-8888-9999-000000000000";
+        var m = UbisoftMachine();
+        void Play(string path, DateTimeOffset at)
+        {
+            m.File(path, "never read");
+            m.Modified[path] = at;
+        }
+
+        var early = new DateTimeOffset(2026, 3, 1, 20, 0, 0, TimeSpan.Zero);
+        var late = new DateTimeOffset(2026, 5, 1, 20, 0, 0, TimeSpan.Zero);
+        Play(a + @"\635.spool", early);
+        Play(b + @"\635.spool", late);
+        Play(a + @"\4553.spool", early);
+        Play(a + @"\5595.spool", DateTimeOffset.UtcNow.AddYears(3));
+        Play(a + @"\not-an-id.spool", late);
+
+        var r = await Run(new UbisoftSource(), m);
+        DateTimeOffset? Of(string id) => r.Games.Single(g => g.ExternalId == id).LastPlayed;
+        Assert.Equal(late, Of("635"));
+        Assert.Equal(early, Of("4553"));
+        Assert.Null(Of("5595"));
+        Assert.Null(Of("1253"));
+        Assert.All(r.Games, g => Assert.Null(g.PlaytimeMinutes));
+
+        // Installed games get their date with owned games off too.
+        var off = await Run(new UbisoftSource(), m, owned: false);
+        Assert.Equal(late, off.Games.Single(g => g.ExternalId == "635").LastPlayed);
+
+        Assert.DoesNotContain(m.FilesRead, f => f.Contains(@"\spool\", StringComparison.OrdinalIgnoreCase));
+        Assert.True(DenyList.IsDenied(a + @"\635.spool"));
         Assert.Empty(r.DeniedLog);
     }
 
@@ -613,14 +651,14 @@ public sealed class OwnedGamesTests
     public void Ubisoft_save_files_logs_and_account_cache_stay_denied()
     {
         Assert.True(DenyList.IsDenied(UbiOwnership));
-        Assert.True(DenyList.IsDenied(UbiRoot + @"\savegames\6315e779\4553\1.save"));
-        Assert.True(DenyList.IsDenied(UbiRoot + @"\savegames\6315e779\4553\sub"));
+        Assert.True(DenyList.IsDenied(UbiRoot + @"\savegames\11111111\4553\1.save"));
+        Assert.True(DenyList.IsDenied(UbiRoot + @"\savegames\11111111\4553\sub"));
         Assert.True(DenyList.IsDenied(UbiRoot + @"\cache\settings\x"));
         Assert.True(DenyList.IsDenied(UbiRoot + @"\cache\configuration\other"));
         Assert.True(DenyList.IsDenied(UbiRoot + @"\logs\launcher_log.txt"));
         Assert.True(DenyList.IsDenied(@"C:\Users\a\AppData\Local\Ubisoft Game Launcher\settings.yaml"));
         Assert.False(DenyList.IsDenied(UbiConfigurations));
-        Assert.False(DenyList.IsDenied(UbiRoot + @"\savegames\6315e779"));
+        Assert.False(DenyList.IsDenied(UbiRoot + @"\savegames\11111111"));
     }
 
     [Fact]

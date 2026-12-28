@@ -25,7 +25,7 @@ public sealed class WindowsRawHost : IRawHost
         MatchType = MatchType.Simple,
     };
 
-    /// <summary>Folders: links and junctions are skipped, so a listing never leaves the folder it was asked about.</summary>
+    /// <summary>Folders and file dates: links and junctions are skipped, so a listing never leaves the folder it was asked about.</summary>
     private static readonly EnumerationOptions DirectoryListOptions = new()
     {
         RecurseSubdirectories = false,
@@ -62,6 +62,12 @@ public sealed class WindowsRawHost : IRawHost
 
     public IReadOnlyList<string> ListDirectories(string directory) =>
         Directory.Exists(directory) ? [.. Directory.EnumerateDirectories(directory, "*", DirectoryListOptions).Take(10_000)] : [];
+
+    public IReadOnlyList<(string Path, DateTimeOffset Modified)> ListFileTimes(string directory, string pattern) =>
+        Directory.Exists(directory)
+            ? [.. new DirectoryInfo(directory).EnumerateFiles(pattern, DirectoryListOptions).Take(10_000)
+                .Select(f => (f.FullName, new DateTimeOffset(f.LastWriteTimeUtc, TimeSpan.Zero)))]
+            : [];
 
     public byte[] ReadAllBytes(string path, long maxBytes, Func<string, bool> acceptFinalPath)
     {
