@@ -389,7 +389,7 @@
   <data name="NewToYou" xml:space="preserve"><value>NEW TO YOU</value></data>
   <data name="AlreadyOnYourShelf" xml:space="preserve"><value>ALREADY ON YOUR SHELF</value></data>
   <data name="GamesYouDontOwnPickedFromWhatYouPlay" xml:space="preserve"><value>Games you don't own, picked from what you play. Suggestions come from IGDB.</value></data>
-  <data name="GamesYouOwnButHaventReallyPlayed" xml:space="preserve"><value>Games you own but haven't really played, that fit what you do play.</value></data>
+  <data name="GamesYouOwnButHaventReallyPlayed" xml:space="preserve"><value>Games you own with little or no playtime on record, that fit what you do play.</value></data>
   <data name="ExplorePrivacyNote" xml:space="preserve"><value>Picked on this PC. Only each game's store ID and title are looked up, like covers; play time never leaves your PC.</value></data>
   <data name="ExploreNeedsOmnishelfsArtServer" xml:space="preserve"><value>Explore needs Omnishelf's art server, which is turned off on this PC.</value></data>
   <data name="LookingAtXOfXGames" xml:space="preserve"><value>Looking at {0} of {1} games…</value></data>
@@ -412,6 +412,9 @@
   <data name="NotInterestedInX" xml:space="preserve"><value>Not interested in {0}</value></data>
   <data name="PlayedOnlyX" xml:space="preserve"><value>Played only {0}</value></data>
   <data name="InstalledNeverPlayed" xml:space="preserve"><value>Installed, never played</value></data>
+  <data name="InstalledNoPlaytimeYet" xml:space="preserve"><value>Installed, no playtime yet</value></data>
+  <data name="InstalledPlaytimeUnknown" xml:space="preserve"><value>Installed, playtime unknown</value></data>
+  <data name="TrackedForX" xml:space="preserve"><value>Tracked for {0}</value></data>
   <data name="LikeXWhichYouvePlayedForX" xml:space="preserve"><value>Like {0}, which you've played for {1}</value></data>
   <data name="LikeXOneOfYourFavourites" xml:space="preserve"><value>Like {0}, one of your favourites</value></data>
   <data name="FromXWhoMadeX" xml:space="preserve"><value>From {0}, who made {1}</value></data>

@@ -1270,7 +1270,7 @@ public static class Strings
     /// <summary>Games you don't own, picked from what you play. Suggestions come from IGDB.</summary>
     public static string GamesYouDontOwnPickedFromWhatYouPlay => Get(nameof(GamesYouDontOwnPickedFromWhatYouPlay));
 
-    /// <summary>Games you own but haven't really played, that fit what you do play.</summary>
+    /// <summary>Games you own with little or no playtime on record, that fit what you do play.</summary>
     public static string GamesYouOwnButHaventReallyPlayed => Get(nameof(GamesYouOwnButHaventReallyPlayed));
 
     /// <summary>Picked on this PC. Only each game's store ID and title are looked up, like covers; play ti…</summary>
@@ -1338,6 +1338,15 @@ public static class Strings
 
     /// <summary>Installed, never played</summary>
     public static string InstalledNeverPlayed => Get(nameof(InstalledNeverPlayed));
+
+    /// <summary>Installed, no playtime yet</summary>
+    public static string InstalledNoPlaytimeYet => Get(nameof(InstalledNoPlaytimeYet));
+
+    /// <summary>Installed, playtime unknown</summary>
+    public static string InstalledPlaytimeUnknown => Get(nameof(InstalledPlaytimeUnknown));
+
+    /// <summary>Tracked for {0}</summary>
+    public static string TrackedForX => Get(nameof(TrackedForX));
 
     /// <summary>Like {0}, which you've played for {1}</summary>
     public static string LikeXWhichYouvePlayedForX => Get(nameof(LikeXWhichYouvePlayedForX));

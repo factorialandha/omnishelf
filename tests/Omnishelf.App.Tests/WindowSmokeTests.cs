@@ -2677,6 +2677,36 @@ public sealed class WindowSmokeTests
         return new GameTileViewModel(game, new SourceResult(source, SourceStatus.Ok, probe, [game], null, TimeSpan.Zero, []));
     }
 
+    [Fact]
+    public void Explore_says_never_played_only_when_the_launcher_shares_playtime()
+    {
+        static GameTileViewModel WithTime(GameTileViewModel t, int? minutes)
+        {
+            t.Update(t.Game with { PlaytimeMinutes = minutes }, t.Result, null);
+            return t;
+        }
+
+        var played = WithTime(Tile(SourceId.Steam, "1", "Played", @"C:\Games\1", SourceProbe.NotInstalled), 600);
+        var unplayed = Tile(SourceId.Steam, "2", "Unplayed", @"C:\Games\2", SourceProbe.NotInstalled);
+        var opened = Tile(SourceId.Steam, "3", "Opened", @"C:\Games\3", SourceProbe.NotInstalled, DateTimeOffset.Now.AddDays(-90));
+        var shortTry = WithTime(Tile(SourceId.Steam, "4", "Short", @"C:\Games\4", SourceProbe.NotInstalled), 20);
+        var ubisoft = Tile(SourceId.Ubisoft, "5", "Unknown", @"C:\Games\5", SourceProbe.NotInstalled);
+        var shares = LibraryViewModel.SharesPlaytime([played, unplayed, opened, shortTry, ubisoft]);
+        string Status(GameTileViewModel t) => new BacklogPickViewModel(t, new BacklogPick(LibraryViewModel.Owned(t, null, shares), 1, [])).Status;
+
+        Assert.Equal([SourceId.Steam], shares);
+        Assert.Equal("Installed, never played", Status(unplayed));
+        Assert.Equal("Installed, no playtime yet", Status(opened));
+        Assert.Equal("Played only 20\u00A0min", Status(shortTry).Replace("20 min", "20\u00A0min", StringComparison.Ordinal));
+        Assert.Equal("Installed, playtime unknown", Status(ubisoft));
+
+        // Merged copies count together: the other store's time is the game's, and one unknown copy makes it unknown.
+        unplayed.SetAlternates([shortTry]);
+        Assert.Equal(TimeSpan.FromMinutes(20), LibraryViewModel.Owned(unplayed, null, shares).Played);
+        unplayed.SetAlternates([ubisoft]);
+        Assert.Equal("Installed, playtime unknown", Status(unplayed));
+    }
+
     /// <summary>A recommender result like a real library's, on the Explore page (no covers: placeholders show).</summary>
     private static void ShowExploreResult(LibraryViewModel vm)
     {
@@ -2700,7 +2730,11 @@ public sealed class WindowSmokeTests
                 new ExploreInfo(G(2, "Bastion", ["Role-playing (RPG)", "Indie"], ["Action", "Fantasy"], ["Supergiant Games"], 87, 400, 2011), [])),
         };
         owned.AddRange(tiles.Select((t, i) => new OwnedGame(LibraryViewModel.OwnedKey(t), t.Title, TimeSpan.FromMinutes(i * 20), null, false,
-            new ExploreInfo(G(100 + i, t.Title, ["Role-playing (RPG)"], ["Fantasy"], ["Other"], 85, 200, 2015), []))));
+            new ExploreInfo(G(100 + i, t.Title, ["Role-playing (RPG)"], ["Fantasy"], ["Other"], 85, 200, 2015), []))
+        {
+            // One game from a launcher that doesn't share its playtime.
+            PlaytimeKnown = i > 0,
+        }));
         var result = Recommender.Recommend(owned, new HashSet<long>(), DateTimeOffset.Now);
         Assert.NotEmpty(result.Backlog);
         vm.ShowRecommendations(result, key => tiles.FirstOrDefault(t => LibraryViewModel.OwnedKey(t) == key), owned, DateTimeOffset.Now);
