@@ -22,6 +22,8 @@ its launcher expects, and keeps your library and playtime on your PC.
 - **Playtime:** your time is kept when you close Omnishelf while a game is running.
 - **Play button:** closing a game while it's still starting no longer leaves the button on "Starting…" for
   two minutes.
+- **Search:** typing no longer freezes the window.
+- **Ubisoft Connect:** games show when they were last played.
 - **Memory:** Omnishelf uses less, most of all while it is minimised or in the notification area.
 - **Updates:** turning off Beta updates now also drops a beta that was already downloaded.
 - **Fixes:** for covers that loaded slowly, for two crashes, and for a launcher's games all disappearing when one
