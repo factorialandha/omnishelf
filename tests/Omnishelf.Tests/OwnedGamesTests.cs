@@ -596,6 +596,44 @@ public sealed class OwnedGamesTests
     }
 
     [Fact]
+    public async Task Ubisoft_last_played_comes_from_the_play_files_dates_and_no_file_is_opened()
+    {
+        const string spool = @"C:\Users\Player\AppData\Local\Ubisoft Game Launcher\spool";
+        const string a = spool + @"\11111111-2222-3333-4444-555555555555";
+        const string b = spool + @"\66666666-7777-8888-9999-000000000000";
+        var m = UbisoftMachine();
+        void Play(string path, DateTimeOffset at)
+        {
+            m.File(path, "never read");
+            m.Modified[path] = at;
+        }
+
+        var early = new DateTimeOffset(2026, 3, 1, 20, 0, 0, TimeSpan.Zero);
+        var late = new DateTimeOffset(2026, 5, 1, 20, 0, 0, TimeSpan.Zero);
+        Play(a + @"\635.spool", early);
+        Play(b + @"\635.spool", late);
+        Play(a + @"\4553.spool", early);
+        Play(a + @"\5595.spool", DateTimeOffset.UtcNow.AddYears(3));
+        Play(a + @"\not-an-id.spool", late);
+
+        var r = await Run(new UbisoftSource(), m);
+        DateTimeOffset? Of(string id) => r.Games.Single(g => g.ExternalId == id).LastPlayed;
+        Assert.Equal(late, Of("635"));
+        Assert.Equal(early, Of("4553"));
+        Assert.Null(Of("5595"));
+        Assert.Null(Of("1253"));
+        Assert.All(r.Games, g => Assert.Null(g.PlaytimeMinutes));
+
+        // Installed games get their date with owned games off too.
+        var off = await Run(new UbisoftSource(), m, owned: false);
+        Assert.Equal(late, off.Games.Single(g => g.ExternalId == "635").LastPlayed);
+
+        Assert.DoesNotContain(m.FilesRead, f => f.Contains(@"\spool\", StringComparison.OrdinalIgnoreCase));
+        Assert.True(DenyList.IsDenied(a + @"\635.spool"));
+        Assert.Empty(r.DeniedLog);
+    }
+
+    [Fact]
     public async Task Ubisoft_owned_games_need_the_setting_and_survive_a_broken_product_cache()
     {
         var m = UbisoftMachine();
