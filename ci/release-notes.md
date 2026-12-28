@@ -12,15 +12,28 @@ its launcher expects, and keeps your library and playtime on your PC.
 
 ## What's new
 
-No app changes in this release. It goes with an update to Omnishelf's art and game info server: steadier
-cover and Explore lookups, and groundwork for a coming feature. If you are on an earlier build that
-can't update itself, install this release once over it. Your library, playtime and settings are kept.
+- **Steam:** games you own but haven't installed are listed again. A December Steam update moved the file
+  Omnishelf read them from.
+- **Epic Games:** Epic's new launcher works as well as the old one. It is marked **Preview** in Settings,
+  because it hasn't been tested on many PCs yet.
+- **Explore:** a new **On sale** view shows the best current deal on games suggested for you.
+- **Your owned games stay listed.** If a launcher's list can't be read, Omnishelf keeps the last good one and
+  says so in Settings.
+- **Playtime** is kept when you close Omnishelf while a game is running.
+- **A game you close while it is still starting** no longer leaves its button on "Starting…" for two minutes.
+- **Less memory**, most of all while Omnishelf is minimised or in the notification area.
+- **Updates:** turning off Beta updates now also drops a beta that was already downloaded.
+- Fixes for covers that loaded slowly, for two crashes, and for a launcher's games all disappearing when one
+  of its files couldn't be read.
+
+If you are on an earlier build that can't update itself, install this release once over it. Your library,
+playtime and settings are kept.
 
 ## What you get
 
 - One library across launchers, with installed and owned-but-not-installed games
 - Filters by launcher and genre, search, favourites and a Continue row
-- Explore: games picked from what you play, plus New and Upcoming, scored on this PC
+- Explore: games picked from what you play, plus New, Upcoming and On sale, scored on this PC
 - TV mode for a TV and a controller (F11), with an option to start straight into it at sign-in
 - Dark and light themes, plus an accessibility display mode (bigger, higher contrast, less motion)
 
