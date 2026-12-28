@@ -21,7 +21,8 @@ public sealed partial class TestDataTests
     private static partial Regex Uuid();
 
     private static bool IsRefused(string text) => Uuid().Matches(text)
-        .Any(m => Refused.Contains(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Guid.Parse(m.Value).ToString("D"))))));
+        .Any(m => Guid.TryParseExact(m.Value.Replace("-", "", StringComparison.Ordinal), "N", out var id)
+            && Refused.Contains(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(id.ToString("D"))))));
 
     [Fact]
     public void No_file_in_the_repository_holds_a_refused_id()
@@ -33,13 +34,13 @@ public sealed partial class TestDataTests
         }
 
         Assert.NotNull(root);
-        string[] kinds = [".cs", ".json", ".md", ".yml", ".ts", ".ps1", ".sh", ".txt", ".axaml", ".resx"];
         var skipped = new[] { "bin", "obj", "node_modules", ".git" };
         var files = root.EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint })
-            .Where(f => kinds.Contains(f.Extension) && !Path.GetRelativePath(root.FullName, f.FullName).Split(Path.DirectorySeparatorChar).Any(skipped.Contains))
+            .Where(f => f.Length < 1024 * 1024 && !Path.GetRelativePath(root.FullName, f.FullName).Split(Path.DirectorySeparatorChar).Any(skipped.Contains))
             .ToList();
         Assert.True(files.Count > 100);
-        Assert.DoesNotContain(files, f => IsRefused(File.ReadAllText(f.FullName)));
+        // A NUL byte means a binary file (an image, a font), which isn't searched.
+        Assert.DoesNotContain(files, f => File.ReadAllText(f.FullName) is var text && !text.Contains('\0', StringComparison.Ordinal) && IsRefused(text));
     }
 
     [Fact]
