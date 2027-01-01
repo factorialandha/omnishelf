@@ -17,6 +17,7 @@ its launcher expects, and keeps your library and playtime on your PC.
 - **Epic Games:** Omnishelf now also finds games from Epic's new launcher. It's marked **Preview** in
   Settings until it's been tested on more PCs.
 - **Explore:** a new **On sale** view shows the best current deal on games suggested for you.
+- **Explore:** "Like…" now names the closest game you play, not the one you've played most.
 - **Owned games:** if a launcher's list can't be read, Omnishelf keeps the last good one and
   says so in Settings.
 - **Playtime:** your time is kept when you close Omnishelf while a game is running.
