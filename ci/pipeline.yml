@@ -37,9 +37,10 @@ jobs:
 
   # Deploys the metadata proxy when its folder changes: beta to the staging Worker, main to the production one.
   # Not from preview: secrets need a protected branch, and a protected preview could also sign builds.
-  # Each environment holds its own Cloudflare token, which can only update that one Worker, and only its own
-  # branch can use it. The token is given to the deploy command alone, not to the install (which runs no package
-  # scripts), so keep the deploy the job's last step. The Workers' own keys (IGDB, ITAD) stay in Cloudflare. See services/metadata-proxy/README.md.
+  # Each environment holds its own Cloudflare token, which can only update that one Worker, and only its own branch
+  # can use it. Outpost shows a secret named in one step to the whole job, so these jobs run only Outpost's setup-node,
+  # npm without package scripts (with the token taken away) and wrangler. Never add a step here that runs repository
+  # code (tests, builds). The Workers' own keys (IGDB, ITAD) stay in Cloudflare. See services/metadata-proxy/README.md.
   deploy-proxy-staging:
     needs: [test-proxy]
     runs-on: linux
@@ -50,11 +51,11 @@ jobs:
     steps:
       - uses: setup-node
         with: { node-version: 22 }
-      - run: npm ci --ignore-scripts
-        working-directory: services/metadata-proxy
-      # Shows whether a step that doesn't name the token can see it. It should not.
       - run: |
-          if [ -n "${CLOUDFLARE_API_TOKEN:-}" ]; then echo "::warning::The deploy token is visible outside the deploy step"; else echo "Deploy token not visible here"; fi
+          if [ -n "${CLOUDFLARE_API_TOKEN:-}${CLOUDFLARE_ACCOUNT_ID:-}" ]; then echo "::error::The deploy secrets are visible to the install step"; exit 1; fi
+          env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID npm ci --ignore-scripts
+        working-directory: services/metadata-proxy
+        env: { CLOUDFLARE_API_TOKEN: "", CLOUDFLARE_ACCOUNT_ID: "" }
       - run: npx --no-install wrangler deploy --env staging
         working-directory: services/metadata-proxy
         env:
@@ -72,8 +73,11 @@ jobs:
     steps:
       - uses: setup-node
         with: { node-version: 22 }
-      - run: npm ci --ignore-scripts
+      - run: |
+          if [ -n "${CLOUDFLARE_API_TOKEN:-}${CLOUDFLARE_ACCOUNT_ID:-}" ]; then echo "::error::The deploy secrets are visible to the install step"; exit 1; fi
+          env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID npm ci --ignore-scripts
         working-directory: services/metadata-proxy
+        env: { CLOUDFLARE_API_TOKEN: "", CLOUDFLARE_ACCOUNT_ID: "" }
       - run: npx --no-install wrangler deploy --env=""
         working-directory: services/metadata-proxy
         env:
