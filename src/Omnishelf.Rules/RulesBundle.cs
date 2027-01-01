@@ -46,6 +46,13 @@ public sealed record RulesBundle(
     /// </summary>
     public string? XboxClientId { get; init; }
 
+    /// <summary>
+    /// Ubisoft Connect's own public app ID and sign-in page ID, used for the Ubisoft sign-in. Null turns it off.
+    /// A top-level section (<c>ubisoftClient</c>), not part of <c>accountClients</c>: released apps refuse a bundle
+    /// with a store they don't know in there, but skip a section they don't know.
+    /// </summary>
+    public UbisoftClient? UbisoftClient { get; init; }
+
     /// <summary>The store sign-ins that may be offered (a store's sign-in is off when the bundle lists it).</summary>
     public bool AllowsSignIn(SourceId source) => !AccountsOff.Contains(source.Value);
 
@@ -83,7 +90,7 @@ public sealed record RulesBundle(
         {
             // Top level: unknown sections are skipped (the bundle is signed, and a newer section must not make an
             // older app drop the whole bundle). Inside a known section the schema stays strict.
-            var root = Object(doc.RootElement, "bundle", ignoreUnknown: true, "$comment", "format", "version", "issued", "xbox", "rockstar", "accounts", "accountClients");
+            var root = Object(doc.RootElement, "bundle", ignoreUnknown: true, "$comment", "format", "version", "issued", "xbox", "rockstar", "accounts", "accountClients", "ubisoftClient");
 
             var format = root.TryGetValue("format", out var f) && f.ValueKind == JsonValueKind.Number && f.TryGetInt32(out var fv) ? fv : throw new RulesFormatException("format must be an integer.");
             if (format is < 1 or > CurrentFormat)
@@ -118,6 +125,7 @@ public sealed record RulesBundle(
                 AccountsOff = root.TryGetValue("accounts", out var accounts) ? AccountsOffList(accounts) : new HashSet<string>(),
                 EpicClient = root.TryGetValue("accountClients", out var clients) ? EpicClientFrom(clients) : null,
                 XboxClientId = root.TryGetValue("accountClients", out var xclients) ? XboxClientFrom(xclients) : null,
+                UbisoftClient = root.TryGetValue("ubisoftClient", out var ubisoft) ? UbisoftClientFrom(ubisoft) : null,
             };
         }
     }
@@ -245,6 +253,17 @@ public sealed record RulesBundle(
         return id.Length == 16 && id.All(char.IsAsciiHexDigit)
             ? id
             : throw new RulesFormatException("accountClients.xbox needs a 16-character hex clientId.");
+    }
+
+    /// <summary>Optional <c>ubisoftClient: { "appId", "genomeId" }</c>: two lower-case UUIDs, which go into fixed URLs and one header.</summary>
+    private static UbisoftClient UbisoftClientFrom(JsonElement element)
+    {
+        var u = Object(element, "ubisoftClient", "appId", "genomeId");
+        return new UbisoftClient(Uuid(Text(u, "appId", 36)), Uuid(Text(u, "genomeId", 36)));
+
+        static string Uuid(string value) => Guid.TryParseExact(value, "D", out var id) && id.ToString("D") == value
+            ? value
+            : throw new RulesFormatException("ubisoftClient needs an appId and genomeId, each a lower-case UUID.");
     }
 
     /// <summary>Optional <c>accounts: { "off": ["gog", ...] }</c>: known store IDs only, at most 16.</summary>

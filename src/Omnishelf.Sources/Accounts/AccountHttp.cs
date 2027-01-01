@@ -98,7 +98,7 @@ public sealed class AccountHttp : IAccountHttp, IDisposable
         })
         {
             Timeout = TimeSpan.FromSeconds(20),
-            MaxResponseContentBufferSize = MaxBodyBytes,
+            MaxResponseContentBufferSize = endpoints.MaxBodyBytes,
         };
         if (!string.IsNullOrWhiteSpace(userAgent) && userAgent.Length <= 512)
         {
@@ -189,12 +189,12 @@ public sealed class AccountHttp : IAccountHttp, IDisposable
     {
         using var owned = request;
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-        if (response.Content.Headers.ContentLength > MaxBodyBytes)
+        if (response.Content.Headers.ContentLength > endpoints.MaxBodyBytes)
         {
             throw new InvalidDataException("Response too large.");
         }
 
-        var body = await ReadCappedAsync(response.Content, ct).ConfigureAwait(false);
+        var body = await ReadCappedAsync(response.Content, ct, endpoints.MaxBodyBytes).ConfigureAwait(false);
         return new AccountResponse(response.StatusCode, body, response.Content.Headers.ContentType?.MediaType);
     }
 
@@ -226,7 +226,7 @@ public sealed class AccountHttp : IAccountHttp, IDisposable
     private static bool IsToken(string name) =>
         name.Length is > 0 and <= 256 && name.All(ch => ch > ' ' && ch < 127 && "()<>@,;:\\\"/[]?={}".IndexOf(ch, StringComparison.Ordinal) < 0);
 
-    internal static async Task<string> ReadCappedAsync(HttpContent content, CancellationToken ct)
+    internal static async Task<string> ReadCappedAsync(HttpContent content, CancellationToken ct, int max = MaxBodyBytes)
     {
         await using var stream = await content.ReadAsStreamAsync(ct).ConfigureAwait(false);
         using var buffer = new MemoryStream();
@@ -236,7 +236,7 @@ public sealed class AccountHttp : IAccountHttp, IDisposable
         {
             while ((read = await stream.ReadAsync(chunk, ct).ConfigureAwait(false)) > 0)
             {
-                if (buffer.Length + read > MaxBodyBytes)
+                if (buffer.Length + read > max)
                 {
                     throw new InvalidDataException("Response too large.");
                 }

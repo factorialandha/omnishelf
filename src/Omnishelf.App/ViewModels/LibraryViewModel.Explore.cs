@@ -232,10 +232,11 @@ public sealed partial class LibraryViewModel
     /// The launchers that gave a playtime for at least one game (Steam, GOG, or a signed-in store). For those, a
     /// game without one is unplayed; for the rest (Ubisoft Connect, EA…) no playtime says nothing.
     /// One game's playtime speaks for the whole launcher, so an account import should bring playtime for every
-    /// game the player has played, or for none: a partial one would make the others look unplayed.
+    /// game the player has played, or for none: a partial one would make the others look unplayed. Ubisoft's is
+    /// partial (some of its games keep no playtime), so it never counts.
     /// </summary>
     internal static HashSet<SourceId> SharesPlaytime(IEnumerable<GameTileViewModel> tiles) =>
-        [.. tiles.SelectMany(t => t.Alternates.Prepend(t)).Where(t => t.PlayedFromLauncher).Select(t => t.Game.Source)];
+        [.. tiles.SelectMany(t => t.Alternates.Prepend(t)).Where(t => t.PlayedFromLauncher && t.Game.Source != SourceId.Ubisoft).Select(t => t.Game.Source)];
 
     private void ApplyExplore(List<GameTileViewModel> owned, Dictionary<GameKey, ExploreInfo?> infos, DateTimeOffset now)
     {

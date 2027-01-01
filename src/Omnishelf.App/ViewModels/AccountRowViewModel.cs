@@ -58,6 +58,9 @@ public sealed partial class AccountRowViewModel(SourceId source, string name) : 
     /// <summary>The row's name as a screen reader says it: "Epic Games, preview".</summary>
     public string RowName => IsPreview ? Strings.Format(Strings.XPreview, Name) : Name;
 
+    /// <summary>The import lists the account's games. Ubisoft's only adds playtime to games already here.</summary>
+    public bool AddsGames => Source != SourceId.Ubisoft;
+
     public bool IsImported => Import is not null;
 
     public bool HasNewGames => Import is not null && NewSinceImport > 0;
@@ -89,7 +92,9 @@ public sealed partial class AccountRowViewModel(SourceId source, string name) : 
 
     public string Status => !IsAvailable ? Strings.SignInIsSwitchedOffForNow
         : Import is null ? Strings.NotSignedIn
-        : Strings.Format(Import.Games.Count == 1 ? Strings.Imported1GameOnX : Strings.ImportedXGamesOnY, Import.Games.Count, Import.ImportedAt.ToLocalTime().ToString("d MMM yyyy", System.Globalization.CultureInfo.CurrentCulture));
+        : Strings.Format(AddsGames
+            ? Import.Games.Count == 1 ? Strings.Imported1GameOnX : Strings.ImportedXGamesOnY
+            : Import.Games.Count == 1 ? Strings.ImportedPlaytimeFor1GameOnX : Strings.ImportedPlaytimeForXGamesOnY, Import.Games.Count, Import.ImportedAt.ToLocalTime().ToString("d MMM yyyy", System.Globalization.CultureInfo.CurrentCulture));
 
     public string NewGamesText => NewSinceImport == 1
         ? Strings.Format(Strings.N1NewGameSinceYourLastScan, NewTitles.Count > 0 ? NewTitles[0] : Name)
@@ -110,6 +115,7 @@ public sealed partial class AccountRowViewModel(SourceId source, string name) : 
         "epic" => Strings.EpicImportGives,
         "xbox" => Strings.XboxImportGives,
         "itch" => Strings.ItchImportGives,
+        "ubisoft" => Strings.UbisoftImportGives,
         _ => "",
     };
 }

@@ -40,7 +40,9 @@ shows you the exact text before it's sent. The server keeps only the counts, and
 **Store sign-in** (only if you sign in, in Settings > Launchers and accounts). You sign in on the store's
 own page in a private window. Omnishelf reads your list of owned games once from the store's read-only
 library pages, keeps only that list on your PC, and then forgets the sign-in. For itch.io you paste an API
-key you made on itch.io instead; it is used once and not kept. Nothing about your account is sent to
+key you made on itch.io instead; it is used once and not kept. For Ubisoft it reads only the time played for the
+Ubisoft games already in your library; it takes the short-lived session Ubisoft's page receives, uses it for that and
+forgets it. Nothing about your account is sent to
 Omnishelf's server.
 
 **Report a problem** (only when you click it). Opens a new GitHub issue in your browser with your

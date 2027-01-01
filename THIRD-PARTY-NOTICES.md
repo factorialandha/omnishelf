@@ -19,7 +19,8 @@ BattleNetLibrary use (`XboxAccountClient.cs`, `EpicAccountClient.cs`, `GogAccoun
 `BattleNetAccountClient.cs`, `BattleNetGames.cs`); the
 code is written for this project (notice below). Epic sign-in uses the Epic Games Launcher's public
 OAuth client, which the signed rules bundle carries, as EpicLibrary does. Xbox sign-in uses the Xbox
-app's public Microsoft account client ID from the same bundle (not Playnite's own).
+app's public Microsoft account client ID from the same bundle (not Playnite's own). Ubisoft sign-in uses
+Ubisoft Connect's public app ID from the same bundle; its code is written for this project.
 
 ### PlayniteExtensions (MIT)
 

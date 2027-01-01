@@ -16,7 +16,9 @@ namespace Omnishelf.App.Views;
 /// windows, pages outside the store's sign-in hosts opened in the user's own browser (https only), no
 /// script injected and no form read. The store's address is always shown above the page. Once the page
 /// is signed in, the provider reads the library through the allow-listed GET endpoints with the window's
-/// cookies, the window closes, and the session goes with it (import once).
+/// cookies, the window closes, and the session goes with it (import once). Ubisoft gives neither a redirect nor
+/// a cookie, so there the window also reads one answer its page receives (<see cref="IResponseSignIn"/>); what
+/// the page sends is never read.
 /// </summary>
 #pragma warning disable CA1001 // A window: its token source is disposed in OnClosed, the window's own end of life.
 public sealed class SignInWindow : Window
@@ -56,6 +58,7 @@ public sealed class SignInWindow : Window
         Avalonia.Automation.AutomationProperties.SetName(address, Strings.PageAddress);
         note = new TextBlock { TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Left, Classes = { "muted", "explain" }, Text = provider is IRedirectSignIn
             ? Strings.Format(Strings.SignInOnMicrosoftsPageForX, storeName)
+            : provider is IResponseSignIn ? Strings.Format(Strings.SignInOnXsOwnPageForPlaytime, storeName)
             : Strings.Format(Strings.SignInOnXsOwnPage, storeName) };
         var cancel = new Button { Content = Strings.Cancel, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(16, 0, 0, 0) };
         cancel.Click += (_, _) => Close();
@@ -153,6 +156,7 @@ public sealed class SignInWindow : Window
             DeleteDataFolder(provider);
             if (!Directory.Exists(DataFolder(provider)))
             {
+                Trace("sign-in data folder deleted");
                 return;
             }
         }
@@ -212,6 +216,11 @@ public sealed class SignInWindow : Window
 
                 TraceFrameHost(frame, allowed);
             };
+
+            if (provider is IResponseSignIn answer)
+            {
+                core.WebResourceResponseReceived += (_, r) => OnResponseReceived(answer, r);
+            }
         }
 #pragma warning disable CA1031 // Any failure to lock the view down: don't show the page at all.
         catch (Exception)
@@ -222,8 +231,131 @@ public sealed class SignInWindow : Window
             return;
         }
 
-        web.Navigate(provider is IRedirectSignIn redirect ? redirect.SignInUri(state, Pkce.Challenge(verifier)) : provider.Endpoints.SignInPage);
+        web.Navigate(provider switch
+        {
+            IRedirectSignIn redirect => redirect.SignInUri(state, Pkce.Challenge(verifier)),
+            IResponseSignIn answered => answered.SignInUri,
+            _ => provider.Endpoints.SignInPage,
+        });
     }
+
+    /// <summary>
+    /// Takes the session from the one sign-in answer and nothing else. Only the request's method, address and
+    /// origin are looked at: its body holds the password and is never touched.
+    /// </summary>
+    private async void OnResponseReceived(IResponseSignIn answer, Microsoft.Web.WebView2.Core.CoreWebView2WebResourceResponseReceivedEventArgs e)
+    {
+        if (importing || finished)
+        {
+            return;
+        }
+
+        SessionTicket? ticket = null;
+        try
+        {
+            var sent = e.Request.Headers;
+            var got = e.Response.Headers;
+            var askedBy = sent.Contains("Origin") ? sent.GetHeader("Origin") : sent.Contains("Referer") ? sent.GetHeader("Referer") : null;
+            if (!answer.IsSignInAnswer(e.Request.Method, e.Request.Uri, e.Response.StatusCode, got.Contains("Content-Type") ? got.GetHeader("Content-Type") : null, askedBy))
+            {
+                return;
+            }
+
+            using var body = await e.Response.GetContentAsync().ConfigureAwait(true);
+            ticket = await ReadAnswerAsync(body, answer.MaxAnswerBytes).ConfigureAwait(true) is { } json ? answer.ReadTicket(json) : null;
+        }
+#pragma warning disable CA1031 // An answer WebView2 can't hand over isn't the one we want; the page stays usable.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            Trace("sign-in answer not read: " + ex.GetType().Name);
+            return;
+        }
+
+        if (ticket is null)
+        {
+            Trace("sign-in answer without a session");
+            return;
+        }
+
+        if (importing || finished)
+        {
+            return;
+        }
+
+        Trace(System.Globalization.CultureInfo.InvariantCulture, $"captured (ticket {ticket.Ticket.Length}, session {ticket.SessionId.Length}, user {ticket.UserId.Length} characters)");
+        await ImportWithTicketAsync(answer, ticket).ConfigureAwait(true);
+    }
+
+    /// <summary>The answer as text, or null when it is larger than <paramref name="max"/>.</summary>
+    private static async Task<string?> ReadAnswerAsync(Stream? body, int max)
+    {
+        if (body is null)
+        {
+            return null;
+        }
+
+        var buffer = new byte[max + 1];
+        var length = 0;
+        int read;
+        while (length < buffer.Length && (read = await body.ReadAsync(buffer.AsMemory(length)).ConfigureAwait(true)) > 0)
+        {
+            length += read;
+        }
+
+        return length > max ? null : System.Text.Encoding.UTF8.GetString(buffer, 0, length);
+    }
+
+    /// <summary>The page goes at once, with its session; the window stays only to say what is happening.</summary>
+    private async Task ImportWithTicketAsync(IResponseSignIn answer, SessionTicket ticket)
+    {
+        importing = true;
+        var agent = web.UserAgent;
+        note.Text = Strings.Format(Strings.ReadingYourXPlaytime, storeName);
+        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => (web.Parent as Panel)?.Children.Remove(web), Avalonia.Threading.DispatcherPriority.Background);
+        try
+        {
+            using var http = new AccountHttp(provider.Endpoints, [], agent);
+            var counted = new CountingHttp(http);
+            var import = await answer.ImportWithTicketAsync(counted, ticket, DateTimeOffset.Now, cts.Token).ConfigureAwait(true);
+            note.Text = Strings.Format(Strings.ImportedPlaytimeForXGamesClosing, import.Games.Count);
+            Trace(System.Globalization.CultureInfo.InvariantCulture, $"{counted.Calls} reads, playtime for {import.Games.Count} games");
+            Finish(import, null);
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            // The user closed the window.
+        }
+        catch (Exception ex) when (ex is InvalidDataException or HttpRequestException or AccountEndpointDeniedException or ArgumentException
+            or InvalidOperationException or OperationCanceledException)
+        {
+            // Our own InvalidDataException messages name the step and the HTTP status only.
+            Trace("import failed: " + ex.GetType().Name + (ex is InvalidDataException ? ": " + ex.Message : ""));
+            Finish(null, Strings.Format(Strings.CouldntReadYourXGames, storeName));
+        }
+        finally
+        {
+            importing = false;
+        }
+
+        Close();
+    }
+
+    /// <summary>Counts the reads, for the test-run trace.</summary>
+    private sealed class CountingHttp(IAccountHttp inner) : IAccountHttp
+    {
+        public int Calls { get; private set; }
+
+        public Task<AccountResponse> GetAsync(Uri uri, CancellationToken ct) => inner.GetAsync(uri, ct);
+
+        public Task<AccountResponse> GetAsync(Uri uri, AccountAuth auth, CancellationToken ct)
+        {
+            Calls++;
+            return inner.GetAsync(uri, auth, ct);
+        }
+    }
+
+    private static void Trace(IFormatProvider culture, FormattableString line) => Trace(line.ToString(culture));
 
     private static void TraceFrameHost(Uri? u, bool allowed)
     {
@@ -336,7 +468,7 @@ public sealed class SignInWindow : Window
             return;
         }
 
-        if (!e.IsSuccess || importing || finished || provider is IRedirectSignIn || !provider.Endpoints.AllowsNavigation(e.Request))
+        if (!e.IsSuccess || importing || finished || provider is IRedirectSignIn or IResponseSignIn || !provider.Endpoints.AllowsNavigation(e.Request))
         {
             return;
         }

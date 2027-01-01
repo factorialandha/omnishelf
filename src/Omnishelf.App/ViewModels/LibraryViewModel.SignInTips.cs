@@ -22,9 +22,9 @@ public sealed partial class LibraryViewModel
 
     /// <summary>Stores with a sign-in that this PC has the launcher for, in the Settings order.</summary>
     public IReadOnlyList<AccountRowViewModel> SignInTipStores =>
-        [.. Accounts.Where(a => a.IsAvailable && Sources.Any(s => s.Id == a.Source.Value && s.IsInstalled))];
+        [.. Accounts.Where(a => a.IsAvailable && a.AddsGames && Sources.Any(s => s.Id == a.Source.Value && s.IsInstalled))];
 
-    private bool WantsSignInTip => !signInTipHidden && !Accounts.Any(a => a.IsImported) && SignInTipStores.Count > 0;
+    private bool WantsSignInTip => !signInTipHidden && !Accounts.Any(a => a.IsImported && a.AddsGames) && SignInTipStores.Count > 0;
 
     /// <summary>Desktop Library, above All games.</summary>
     public bool ShowSignInTip => WantsSignInTip && !IsTvMode && Section == LibrarySection.Library && !IsSearching && ShowWallNow;
@@ -85,7 +85,7 @@ public sealed partial class LibraryViewModel
 
     /// <summary>Not installed with one store's chip on, and that store isn't imported.</summary>
     public AccountRowViewModel? NotInstalledSignInStore =>
-        !IsTvMode && Section == LibrarySection.NotInstalled && !IsSearching && SelectedFilter?.Source is { } source ? SignInRowFor(source) : null;
+        !IsTvMode && Section == LibrarySection.NotInstalled && !IsSearching && SelectedFilter?.Source is { } source && SignInRowFor(source) is { AddsGames: true } row ? row : null;
 
     public bool ShowNotInstalledSignIn => NotInstalledSignInStore is not null;
 

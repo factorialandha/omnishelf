@@ -686,7 +686,7 @@ public sealed class OwnedGamesTests
         Assert.Throws<Omnishelf.Formats.FormatException>(() => UbisoftConfigurations.ReadNames([0x08, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01], wanted));
     }
 
-    private static byte[] UbiConfig(params (long Id, string Yaml)[] products)
+    internal static byte[] UbiConfig(params (long Id, string Yaml)[] products)
     {
         var file = new List<byte>();
         foreach (var (id, yaml) in products)
