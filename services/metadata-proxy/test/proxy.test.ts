@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { handle, sniff, type EdgeCache } from "../src/index";
-import { igdbSearches, searchNames } from "../src/upstream";
+import { igdbSearches, searchNames, searchSlugs } from "../src/upstream";
 import type { Env, Fetch, RateLimiter } from "../src/upstream";
 import { fixedBudget } from "./budget-fake";
 
@@ -95,7 +95,7 @@ describe("cover route", () => {
     const res = await handle(get("/v1/cover/steam/10"), t.env, t.fetcher);
     expect(res.status).toBe(404);
     expect(t.r2.objects.has("cover/steam/10")).toBe(false);
-    expect(t.r2.objects.has("none/v3/cover/steam/10")).toBe(true);
+    expect(t.r2.objects.has("none/v4/cover/steam/10")).toBe(true);
   });
 
   it("remembers a miss so the next request doesn't go upstream", async () => {
@@ -192,7 +192,7 @@ describe("misses are remembered only when the upstream really has no cover", () 
     igdbRoutes(t);
     t.routes.set("https://api.igdb.com/v4/games", () => Response.json([]));
     expect((await handle(get("/v1/cover/epic/abc?title=Unknown%20Game"), t.env, t.fetcher)).status).toBe(404);
-    expect([...t.r2.objects.keys()].some((k) => k.startsWith("none/v3/cover/epic/abc/t-"))).toBe(true);
+    expect([...t.r2.objects.keys()].some((k) => k.startsWith("none/v4/cover/epic/abc/t-"))).toBe(true);
   });
 
   it("an IGDB 5xx returns 503 and writes nothing", async () => {
@@ -227,9 +227,9 @@ describe("misses are remembered only when the upstream really has no cover", () 
     t.routes.set("https://cdn.cloudflare.steamstatic.com/steam/apps/50/", () => new Response("", { status: 404 }));
     t.routes.set("https://cdn.cloudflare.steamstatic.com/steam/apps/60/", () => new Response("", { status: 503 }));
     expect((await handle(get("/v1/cover/steam/50"), t.env, t.fetcher)).status).toBe(404);
-    expect(t.r2.objects.has("none/v3/cover/steam/50")).toBe(true);
+    expect(t.r2.objects.has("none/v4/cover/steam/50")).toBe(true);
     expect((await handle(get("/v1/cover/steam/60"), t.env, t.fetcher)).status).toBe(503);
-    expect(t.r2.objects.has("none/v3/cover/steam/60")).toBe(false);
+    expect(t.r2.objects.has("none/v4/cover/steam/60")).toBe(false);
   });
 });
 
@@ -272,7 +272,7 @@ describe("rate limits", () => {
     expect(up.keys).toHaveLength(1);
     // A new game needs upstream, and this client is over its limit.
     expect((await handle(get("/v1/cover/steam/2"), t.env, t.fetcher)).status).toBe(429);
-    expect(t.r2.objects.has("none/v3/cover/steam/2")).toBe(false);
+    expect(t.r2.objects.has("none/v4/cover/steam/2")).toBe(false);
   });
 });
 
@@ -483,6 +483,30 @@ describe("missing art fallbacks", () => {
     expect([...t.r2.objects.keys()].some((k) => k.startsWith("cover/steam/3527290/t-"))).toBe(true);
   });
 
+  it("lists the slugs a title could have, for the punctuation and Tom Clancy's a launcher drops", () => {
+    expect(searchSlugs("Ghost Recon Breakpoint")).toEqual(
+      ["ghost-recon-breakpoint", "tom-clancys-ghost-recon-breakpoint", "tom-clancy-s-ghost-recon-breakpoint"]);
+    expect(searchSlugs("Tom Clancy\u2019s Rainbow Six\u00ae Siege")).toContain("rainbow-six-siege");
+    expect(searchSlugs("Splinter Cell Blacklist")).toContain("tom-clancy-s-splinter-cell-blacklist");
+    expect(searchSlugs("Assassin's Creed\u00ae: Origins")).toEqual(["assassins-creed-origins", "assassin-s-creed-origins"]);
+    expect(searchSlugs("Pok\u00e9mon")).toEqual(["pokemon"]);
+  });
+
+  it("gives no slug for a title it can't spell as one", () => {
+    expect(searchSlugs("\u30c9\u30e9\u30af\u30a8 2")).toEqual([]);
+    expect(searchSlugs("Ratchet & Clank")).toEqual([]);
+    expect(searchSlugs("!?")).toEqual([]);
+  });
+
+  it("finds Ghost Recon Breakpoint's cover, which IGDB lists under a longer name", async () => {
+    const t = setup();
+    igdbRoutes(t);
+    t.routes.set("https://api.igdb.com/v4/games", (init) =>
+      Response.json(String(init?.body).includes('"tom-clancys-ghost-recon-breakpoint"') ? [{ cover: { image_id: "cobreak" } }] : []));
+    t.routes.set("https://images.igdb.com/igdb/image/upload/t_cover_big_2x/cobreak.jpg", jpeg);
+    expect((await handle(get("/v1/cover/ubisoft/11903?title=Ghost%20Recon%20Breakpoint"), t.env, t.fetcher)).status).toBe(200);
+  });
+
   it("ignores misses remembered before these fallbacks existed", async () => {
     const t = setup();
     igdbRoutes(t);
@@ -495,15 +519,15 @@ describe("missing art fallbacks", () => {
 describe("Battle.net names IGDB knows", () => {
   it("tries the IGDB name for a Battle.net code before the launcher's title", () => {
     expect(igdbSearches("battlenet", "WoWF", "World of Warcraft (forever)"))
-      .toEqual(['name ~ "World of Warcraft"', 'name ~ "World of Warcraft (forever)"']);
-    expect(igdbSearches("battlenet", "S2", "StarCraft II")).toEqual(['name ~ "StarCraft II: Wings of Liberty"', 'name ~ "StarCraft II"']);
-    expect(igdbSearches("battlenet", "Pro", "Overwatch 2")).toEqual(['name ~ "Overwatch 2"']);
+      .toEqual(['name ~ "World of Warcraft"', 'name ~ "World of Warcraft (forever)"', 'slug = ("world-of-warcraft-forever")']);
+    expect(igdbSearches("battlenet", "S2", "StarCraft II")).toEqual(['name ~ "StarCraft II: Wings of Liberty"', 'name ~ "StarCraft II"', 'slug = ("starcraft-ii")']);
+    expect(igdbSearches("battlenet", "Pro", "Overwatch 2")).toEqual(['name ~ "Overwatch 2"', 'slug = ("overwatch-2")']);
   });
 
   it("leaves other games and other stores to their title", () => {
-    expect(igdbSearches("battlenet", "Fen", "Diablo IV")).toEqual(['name ~ "Diablo IV"']);
-    expect(igdbSearches("epic", "S2", "StarCraft II")).toEqual(['name ~ "StarCraft II"']);
-    expect(igdbSearches("battlenet", "toString", "X")).toEqual(['name ~ "X"']);
+    expect(igdbSearches("battlenet", "Fen", "Diablo IV")).toEqual(['name ~ "Diablo IV"', 'slug = ("diablo-iv")']);
+    expect(igdbSearches("epic", "S2", "StarCraft II")).toEqual(['name ~ "StarCraft II"', 'slug = ("starcraft-ii")']);
+    expect(igdbSearches("battlenet", "toString", "X")).toEqual(['name ~ "X"', 'slug = ("x")']);
     expect(igdbSearches("battlenet", "S1", null)).toEqual(['name ~ "StarCraft: Remastered"']);
   });
 
@@ -614,7 +638,7 @@ describe("game details", () => {
     igdbRoutes(t);
     t.routes.set("https://api.igdb.com/v4/games", () => Response.json([{ summary: "  ", genres: [] }]));
     expect((await handle(get("/v1/details/ubisoft/1?title=Nothing"), t.env, t.fetcher)).status).toBe(404);
-    expect([...t.r2.objects.keys()].some((k) => k.startsWith("none/v3/details/v1/ubisoft/1/t-"))).toBe(true);
+    expect([...t.r2.objects.keys()].some((k) => k.startsWith("none/v4/details/v1/ubisoft/1/t-"))).toBe(true);
 
     const u = setup();
     igdbRoutes(u);
@@ -740,7 +764,7 @@ describe("explore info", () => {
     igdbRoutes(u);
     u.routes.set("https://api.igdb.com/v4/games", () => Response.json([{ name: "No ID" }]));
     expect((await handle(get("/v1/explore/ubisoft/1?title=Nothing"), u.env, u.fetcher)).status).toBe(404);
-    expect([...u.r2.objects.keys()].some((k) => k.startsWith("none/v3/explore/v1/ubisoft/1/t-"))).toBe(true);
+    expect([...u.r2.objects.keys()].some((k) => k.startsWith("none/v4/explore/v1/ubisoft/1/t-"))).toBe(true);
   });
 
   it("serves IGDB covers for suggestions through the image route", async () => {
@@ -766,8 +790,8 @@ describe("explore batch", () => {
         return ids.filter((id) => steam[id]).map((id) => ({ uid: id, game: steam[id] }));
       }
 
-      const title = /name ~ "([^"]*)"/.exec(body)![1];
-      return titles[title] ? [titles[title]] : [];
+      const title = /name ~ "([^"]*)"/.exec(body)?.[1];
+      return title !== undefined && titles[title] ? [titles[title]] : [];
     };
     t.routes.set("https://api.igdb.com/v4/multiquery", (init) => {
       const blocks = [...String(init?.body).matchAll(/query (\w+) "(q\d+)" \{\n([^\n]*)\n\};/g)];
@@ -777,7 +801,7 @@ describe("explore batch", () => {
     t.routes.set("https://api.igdb.com/v4/games", (init) => Response.json(answer("games", String(init?.body))));
   };
 
-  it("answers many games with one IGDB call, saves each like the one-game route, then costs nothing", async () => {
+  it("answers many games with few IGDB calls, saves each like the one-game route, then costs nothing", async () => {
     const t = setup();
     igdbRoutes(t);
     multiquery(t, { Hades: game(3, "Hades") }, { "10": game(1, "Doom"), "20": game(2, "Quake") });
@@ -790,10 +814,10 @@ describe("explore batch", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as any;
     expect(body.games.map((g: any) => g.name ?? (g.none ? "none" : "later"))).toEqual(["Doom", "Hades", "Quake", "none", "none"]);
-    expect(t.calls.filter((c) => c.url.includes("api.igdb.com"))).toHaveLength(1);
+    expect(t.calls.filter((c) => c.url.includes("api.igdb.com"))).toHaveLength(2); // The second is only the slug of the one nothing was found for.
     expect(t.r2.objects.has("explore/v1/steam/10")).toBe(true);
     expect([...t.r2.objects.keys()].some((k) => k.startsWith("explore/v1/epic/Min/t-"))).toBe(true);
-    expect([...t.r2.objects.keys()].some((k) => k.startsWith("none/v3/explore/v1/ubisoft/5/t-"))).toBe(true);
+    expect([...t.r2.objects.keys()].some((k) => k.startsWith("none/v4/explore/v1/ubisoft/5/t-"))).toBe(true);
 
     const before = t.calls.length;
     const again = (await (await handle(post(games), t.env, t.fetcher)).json()) as any;
@@ -838,10 +862,10 @@ describe("explore batch", () => {
     await handle(post([{ source: "steam", id: "10" }]), t.env, t.fetcher);
     expect(upstream.keys).toHaveLength(1);
 
-    // Two calls (the ID lookup misses, then the title search): two tokens.
+    // Three calls (the ID lookup misses, then the title and slug searches): three tokens.
     await handle(post([{ source: "steam", id: "12", title: "Twelve" }]), t.env, t.fetcher);
-    expect(upstream.keys).toHaveLength(3);
-    expect(igdb.state.takes).toBe(3);
+    expect(upstream.keys).toHaveLength(4);
+    expect(igdb.state.takes).toBe(4);
 
     t.env.UPSTREAM_LIMIT = limiter(0);
     expect((await handle(post([{ source: "steam", id: "13" }]), t.env, t.fetcher)).status).toBe(429);
@@ -851,14 +875,14 @@ describe("explore batch", () => {
     const t = setup();
     igdbRoutes(t);
     multiquery(t, {}, {});
-    t.env.IGDB_BUDGET = fixedBudget(1).ns;
+    t.env.IGDB_BUDGET = fixedBudget(2).ns;
     const res = await handle(post([{ source: "steam", id: "1", title: "One" }, { source: "epic", id: "e", title: "Two" }]), t.env, t.fetcher);
     expect(res.status).toBe(200);
     const body = (await res.json()) as any;
-    expect(t.calls.filter((c) => c.url.includes("api.igdb.com"))).toHaveLength(1);
-    // Epic's only name was searched in the first call; Steam's title search never got a call.
+    expect(t.calls.filter((c) => c.url.includes("api.igdb.com"))).toHaveLength(2);
+    // Epic's name and slug were searched in two calls; Steam's slug search never got a call.
     expect(body.games.map((g: any) => (g.later ? "later" : g.none ? "none" : g.name))).toEqual(["later", "none"]);
-    expect([...t.r2.objects.keys()].some((k) => k.startsWith("none/v3/explore/v1/steam/"))).toBe(false);
+    expect([...t.r2.objects.keys()].some((k) => k.startsWith("none/v4/explore/v1/steam/"))).toBe(false);
   });
 
   it("makes no IGDB call on a deployed Worker without the shared IGDB budget", async () => {

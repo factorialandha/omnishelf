@@ -11,7 +11,7 @@ The app only sends a store ID and a game title. API keys live here as Worker sec
 - **GOG**: IGDB lookup by GOG product ID, with the title as a fallback.
 - **Epic, Ubisoft, Xbox, EA, Battle.net**: IGDB search by title.
 
-IGDB's name match is exact, so a title search tries the name as sent, then without trademark signs (™ ® ©) and with straight apostrophes, then without an edition word such as "Deluxe Edition".
+IGDB's name match is exact, so a title search tries the name as sent, then without trademark signs (™ ® ©) and with straight apostrophes, then without an edition word such as "Deluxe Edition". Last, it searches by IGDB's slug, which leaves punctuation out and is tried with and without "Tom Clancy's" for that series, so Ubisoft's "Ghost Recon Breakpoint" finds "Tom Clancy's Ghost Recon: Breakpoint".
 
 `GET /v1/details/{source}/{id}[?title=Name]` returns the game page's details from IGDB as JSON, or a 404 when IGDB has nothing:
 

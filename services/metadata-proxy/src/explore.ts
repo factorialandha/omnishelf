@@ -203,7 +203,14 @@ export async function findIgdbExploreBatch(env: Env, fetcher: Fetch, games: Batc
     if (where === undefined) {
       results[i] = "none";
     } else {
-      queue.push({ kind: "title", game: i, where });
+      // A game's next search goes ahead of games not started yet, so even a batch nothing is found for
+      // finishes some of them (remembered as misses) instead of answering "later" for all, every time.
+      const query: Query = { kind: "title", game: i, where };
+      if (nextName[i] > 1) {
+        queue.unshift(query);
+      } else {
+        queue.push(query);
+      }
     }
   };
 

@@ -198,7 +198,7 @@ describe("L2: only a confirmed answer is remembered as a miss", () => {
   it("still remembers a miss for a valid empty answer", async () => {
     const t = routed([]);
     expect((await handle(get(DETAILS), t.env, t.fetcher)).status).toBe(404);
-    expect(misses(t)).toEqual(["none/v3/details/v1/gog/1207658924"]);
+    expect(misses(t)).toEqual(["none/v4/details/v1/gog/1207658924"]);
   });
 
   it("doesn't remember a cover miss from an error object", async () => {
@@ -228,13 +228,15 @@ describe("L2: only a confirmed answer is remembered as a miss", () => {
     t.routes.delete(`${IGDB}multiquery`);
     const again = await handle(post("/v1/explore", { games }), t.env, t.fetcher);
     expect(((await again.json()) as { games: unknown[] }).games[1]).toEqual({ none: true });
-    expect(t.calls.at(-1)?.body).toContain("Second");
+    expect(t.calls.at(-2)?.body).toContain("Second");
+    expect(t.calls.at(-1)?.body).toContain('slug = ("second")');
   });
 
   it("treats a malformed multiquery part as missing, not as no match", async () => {
     const t = setup();
     t.routes.set(TWITCH, () => Response.json({ access_token: "tok", expires_in: 3600 }));
     t.routes.set(`${IGDB}multiquery`, () => Response.json([{ name: "q0", result: [] }, { name: "q1", result: { error: true } }]));
+    t.routes.set(`${IGDB}games`, () => Response.json([])); // First's slug search, alone in the second call.
     const games = [{ source: "epic", id: "aaa", title: "First" }, { source: "epic", id: "bbb", title: "Second" }];
 
     const body = (await (await handle(post("/v1/explore", { games }), t.env, t.fetcher)).json()) as { games: unknown[] };
