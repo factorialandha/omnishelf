@@ -492,6 +492,16 @@ describe("missing art fallbacks", () => {
     expect(searchSlugs("Pok\u00e9mon")).toEqual(["pokemon"]);
   });
 
+  it("never offers a sequel's or another entry's slug", () => {
+    const forms = (rest: string) => [rest, `tom-clancys-${rest}`, `tom-clancy-s-${rest}`];
+    expect(searchSlugs("The Division")).toEqual(forms("the-division"));
+    expect(searchSlugs("The Division 2")).toEqual(forms("the-division-2"));
+    expect(searchSlugs("Splinter Cell")).toEqual(forms("splinter-cell"));
+    expect(searchSlugs("Splinter Cell: Blacklist")).toEqual(forms("splinter-cell-blacklist"));
+    expect(searchSlugs("Rainbow Six Siege")).toEqual(forms("rainbow-six-siege"));
+    expect(searchSlugs("Rainbow Six Extraction")).toEqual(forms("rainbow-six-extraction"));
+  });
+
   it("gives no slug for a title it can't spell as one", () => {
     expect(searchSlugs("\u30c9\u30e9\u30af\u30a8 2")).toEqual([]);
     expect(searchSlugs("Ratchet & Clank")).toEqual([]);
