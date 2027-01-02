@@ -129,10 +129,10 @@ describe("M2: one IGDB budget for every location and route", () => {
     const at = location(shared, []);
     budgetTiming.maxWaitMs = 5000;
 
-    // "Name™ Deluxe Edition": the exact title, the title without ™, then without the edition: three searches.
+    // "Name™ Deluxe Edition": the exact title, the title without ™, then without the edition, then by slug: four searches.
     expect((await handle(get("/v1/details/epic/abc?title=Name%E2%84%A2%20Deluxe%20Edition"), at.env, at.fetcher)).status).toBe(404);
-    expect(shared.igdbAt).toHaveLength(3);
-    expect(budget.state.granted).toBe(3);
+    expect(shared.igdbAt).toHaveLength(4);
+    expect(budget.state.granted).toBe(4);
 
     const takes = budget.state.takes;
     expect((await handle(get("/v1/details/epic/abc?title=Name%E2%84%A2%20Deluxe%20Edition"), at.env, at.fetcher)).status).toBe(404);
