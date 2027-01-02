@@ -21,6 +21,12 @@ public interface IRawHost
     IReadOnlyList<string> ListDirectories(string directory);
 
     /// <summary>
+    /// The files directly inside <paramref name="directory"/> matching a simple * pattern, with when each was last
+    /// changed. Taken from the folder's listing: no file is opened.
+    /// </summary>
+    IReadOnlyList<(string Path, DateTimeOffset Modified)> ListFileTimes(string directory, string pattern);
+
+    /// <summary>
     /// Reads a whole file, opened read-only with sharing that never blocks the launcher. After opening and
     /// before reading, the host resolves the handle's final path (after symlinks, junctions and mount points)
     /// and passes it to <paramref name="acceptFinalPath"/>; when that returns false nothing is read.

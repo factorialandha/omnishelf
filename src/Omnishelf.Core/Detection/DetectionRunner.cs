@@ -33,6 +33,12 @@ public sealed record SourceResult(
 
     /// <summary>The source's counts from the owned-games read (see <see cref="IOwnedGamesSource.OwnedNote"/>).</summary>
     public string? OwnedNote { get; init; }
+
+    /// <summary>The games that aren't installed couldn't be read this time (see <see cref="Accounts.OwnedListKeeper"/>).</summary>
+    public Accounts.OwnedLoss OwnedLoss { get; init; }
+
+    /// <summary>After a loss: when the saved list shown instead was read. Null when there is none.</summary>
+    public DateTimeOffset? OwnedListFrom { get; init; }
 }
 
 /// <summary>

@@ -14,6 +14,12 @@ public interface IReadOnlyHost
     IReadOnlyList<string> ListFiles(string directory, string pattern);
     IReadOnlyList<string> ListDirectories(string directory);
 
+    /// <summary>
+    /// The files directly inside <paramref name="directory"/> matching a simple * pattern, with when each was last
+    /// changed. Taken from the folder's listing: no file is opened.
+    /// </summary>
+    IReadOnlyList<(string Path, DateTimeOffset Modified)> ListFileTimes(string directory, string pattern);
+
     /// <summary>Reads a file as UTF-8 text, capped at <paramref name="maxBytes"/>.</summary>
     string ReadAllText(string path, long maxBytes);
     byte[] ReadAllBytes(string path, long maxBytes);

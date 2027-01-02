@@ -124,6 +124,12 @@ public static class Strings
     /// <summary>Continue · {0}</summary>
     public static string ContinueX => Get(nameof(ContinueX));
 
+    /// <summary>Can't read your games that aren't installed.</summary>
+    public static string CantReadNotInstalled => Get(nameof(CantReadNotInstalled));
+
+    /// <summary>Can't read your games that aren't installed. Showing the list from {0:d MMMM yyyy}.</summary>
+    public static string CantReadNotInstalledShowingListFromX => Get(nameof(CantReadNotInstalledShowingListFromX));
+
     /// <summary>Could not read</summary>
     public static string CouldNotRead => Get(nameof(CouldNotRead));
 
@@ -1264,7 +1270,7 @@ public static class Strings
     /// <summary>Games you don't own, picked from what you play. Suggestions come from IGDB.</summary>
     public static string GamesYouDontOwnPickedFromWhatYouPlay => Get(nameof(GamesYouDontOwnPickedFromWhatYouPlay));
 
-    /// <summary>Games you own but haven't really played, that fit what you do play.</summary>
+    /// <summary>Games you own with little or no playtime on record that fit what you play.</summary>
     public static string GamesYouOwnButHaventReallyPlayed => Get(nameof(GamesYouOwnButHaventReallyPlayed));
 
     /// <summary>Picked on this PC. Only each game's store ID and title are looked up, like covers; play ti…</summary>
@@ -1333,6 +1339,15 @@ public static class Strings
     /// <summary>Installed, never played</summary>
     public static string InstalledNeverPlayed => Get(nameof(InstalledNeverPlayed));
 
+    /// <summary>Installed, no playtime yet</summary>
+    public static string InstalledNoPlaytimeYet => Get(nameof(InstalledNoPlaytimeYet));
+
+    /// <summary>Installed, playtime unknown</summary>
+    public static string InstalledPlaytimeUnknown => Get(nameof(InstalledPlaytimeUnknown));
+
+    /// <summary>Tracked for {0}</summary>
+    public static string TrackedForX => Get(nameof(TrackedForX));
+
     /// <summary>Like {0}, which you've played for {1}</summary>
     public static string LikeXWhichYouvePlayedForX => Get(nameof(LikeXWhichYouvePlayedForX));
 
@@ -1347,6 +1362,9 @@ public static class Strings
 
     /// <summary>{0}, like most of what you play</summary>
     public static string XLikeMostOfWhatYouPlay => Get(nameof(XLikeMostOfWhatYouPlay));
+
+    /// <summary>{0}, like some of what you play</summary>
+    public static string XLikeSomeOfWhatYouPlay => Get(nameof(XLikeSomeOfWhatYouPlay));
 
     /// <summary>Similar to games you play</summary>
     public static string SimilarToGamesYouPlay => Get(nameof(SimilarToGamesYouPlay));
@@ -2298,6 +2316,9 @@ public static class Strings
     /// <summary>{0}, preview</summary>
     public static string XPreview => Get(nameof(XPreview));
 
+    /// <summary>Epic's new launcher isn't tested on many PCs yet, so some games may be missing.</summary>
+    public static string PreviewLauncherExplain => Get(nameof(PreviewLauncherExplain));
+
     /// <summary>Not tested on many PCs yet. If sign-in fails, nothing is saved and the reason shows here.</summary>
     public static string PreviewSignInExplain => Get(nameof(PreviewSignInExplain));
     /// <summary>Report a problem ↗</summary>
@@ -2332,4 +2353,73 @@ public static class Strings
 
     /// <summary>During a game Omnishelf started, hold View + Menu for 1.5 seconds. Omnishelf comes back with the game still running; A or B goes back to it.</summary>
     public static string HoldViewMenuForASecondAndAHalf => Get(nameof(HoldViewMenuForASecondAndAHalf));
+
+    /// <summary>On sale</summary>
+    public static string ExploreOnSale => Get(nameof(ExploreOnSale));
+
+    /// <summary>ON SALE NOW</summary>
+    public static string OnSaleNowCaps => Get(nameof(OnSaleNowCaps));
+
+    /// <summary>Games picked for you that are discounted right now, best match first. Prices come from IsThereAnyDeal, for your region.</summary>
+    public static string PickedForYouOnSale => Get(nameof(PickedForYouOnSale));
+
+    /// <summary>To check prices, only the suggested games' IGDB IDs and your Windows region are sent; play time never leaves your PC.</summary>
+    public static string SalePrivacyNote => Get(nameof(SalePrivacyNote));
+
+    /// <summary>Nothing to check yet. Once For you has suggestions, the ones on sale show here.</summary>
+    public static string SaleNeedsSuggestions => Get(nameof(SaleNeedsSuggestions));
+
+    /// <summary>None of your suggested games are on sale right now. Prices are checked again every hour.</summary>
+    public static string NoneOnSaleRightNow => Get(nameof(NoneOnSaleRightNow));
+
+    /// <summary>No {0} games on sale right now.</summary>
+    public static string NoXGamesOnSaleRightNow => Get(nameof(NoXGamesOnSaleRightNow));
+
+    /// <summary>Sale prices aren't available from Omnishelf's art server yet.</summary>
+    public static string SalePricesNotAvailable => Get(nameof(SalePricesNotAvailable));
+
+    /// <summary>Couldn't get sale prices from Omnishelf's art server. It tries again next time you open On sale.</summary>
+    public static string CouldntGetSalePrices => Get(nameof(CouldntGetSalePrices));
+
+    /// <summary>Turn on art downloads in Settings to see sale prices. They come through the same server as covers.</summary>
+    public static string TurnOnArtDownloadsForSales => Get(nameof(TurnOnArtDownloadsForSales));
+
+    /// <summary>−{0}%</summary>
+    public static string SaleCutX => Get(nameof(SaleCutX));
+
+    /// <summary>{0} at {1}</summary>
+    public static string SalePriceAtX => Get(nameof(SalePriceAtX));
+
+    /// <summary>was {0}</summary>
+    public static string WasX => Get(nameof(WasX));
+
+    /// <summary>Ends {0}</summary>
+    public static string EndsX => Get(nameof(EndsX));
+
+    /// <summary>Ends today</summary>
+    public static string EndsToday => Get(nameof(EndsToday));
+
+    /// <summary>Lowest price ever</summary>
+    public static string LowestPriceEver => Get(nameof(LowestPriceEver));
+
+    /// <summary>View deal</summary>
+    public static string ViewDeal => Get(nameof(ViewDeal));
+
+    /// <summary>View the {0} deal at {1} (opens browser)</summary>
+    public static string ViewDealForXAtX => Get(nameof(ViewDealForXAtX));
+
+    /// <summary>{0}% off</summary>
+    public static string XPercentOff => Get(nameof(XPercentOff));
+
+    /// <summary>lowest price ever</summary>
+    public static string LowestPriceEverSpoken => Get(nameof(LowestPriceEverSpoken));
+
+    /// <summary>ends {0}</summary>
+    public static string EndsXSpoken => Get(nameof(EndsXSpoken));
+
+    /// <summary>ends today</summary>
+    public static string EndsTodaySpoken => Get(nameof(EndsTodaySpoken));
+
+    /// <summary>Open Omnishelf on the desktop to buy</summary>
+    public static string OpenOnTheDesktopToBuy => Get(nameof(OpenOnTheDesktopToBuy));
 }

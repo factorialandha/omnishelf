@@ -4,6 +4,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.Input;
 using Omnishelf.App.Services;
+using Omnishelf.Core.Accounts;
 using Omnishelf.Core.Detection;
 using Omnishelf.Core.Launch;
 using Omnishelf.Core.Sources;
@@ -1213,9 +1214,15 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     private readonly SemaphoreSlim coverDecodes = new(4);
 
     /// <summary>
+    /// At most this many covers are downloaded at once. Separate from <see cref="coverDecodes"/>: a busy art server
+    /// can hold these for minutes, and covers already saved must not wait behind them.
+    /// </summary>
+    private readonly SemaphoreSlim coverDownloads = new(4);
+
+    /// <summary>
     /// Finding, downloading, reading and decoding happen on a worker thread (a cached cover used to be
     /// decoded on the UI thread, hundreds in one burst, which froze the window); tiles are only touched
-    /// back on the UI thread.
+    /// back on the UI thread. A cover already on this PC never waits for a download.
     /// </summary>
     private async Task LoadCoverAsync(GameTileViewModel tile)
     {
@@ -1226,28 +1233,16 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
         {
             // Read once: the worker never touches the source, which is disposed when the app closes.
             var token = lifetime.Token;
-            while (true)
+            (bitmap, var found) = await DecodeSavedAsync(own, game, token).ConfigureAwait(true);
+            while (!found && DownloadCovers)
             {
-                await coverDecodes.WaitAsync(token).ConfigureAwait(true);
-                bool stopped;
-                try
-                {
-                    // Read after the wait, not before: downloads may have been turned off while this cover
-                    // waited for a slot, and then only a saved cover may be used.
-                    var cache = covers;
-                    var download = DownloadCovers;
-                    var fetch = download ? ArtDownloadsToken : token;
-                    (bitmap, stopped) = await Task.Run(() => FindAndDecodeAsync(own, cache, game, download, fetch, token), token).ConfigureAwait(true);
-                }
-                finally
-                {
-                    coverDecodes.Release();
-                }
+                var stopped = await DownloadCoverAsync(game, token).ConfigureAwait(true);
+                (bitmap, found) = await DecodeSavedAsync(own, game, token).ConfigureAwait(true);
 
                 // Stopped by downloads being turned off. Turned back on already: this tile is still marked
                 // as loading, so the reload skipped it and it's asked for here, once. Still off: no cover yet,
                 // and turning downloads on asks again.
-                if (!stopped || !DownloadCovers)
+                if (!stopped)
                 {
                     break;
                 }
@@ -1271,6 +1266,14 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
             return;
         }
 
+        if (ImagesReleased && bitmap is not null)
+        {
+            // Let go while it loaded (the window went out of sight again): not kept; it loads again when the window
+            // is back. The GC frees it.
+            coversLoading.Remove(tile.Key);
+            return;
+        }
+
         coverBitmaps[tile.Key] = bitmap;
         coversLoading.Remove(tile.Key);
         foreach (var t in Continue.Concat(visibleTiles).Concat(HiddenGames).Where(t => t.Key == tile.Key))
@@ -1285,31 +1288,61 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// The decoded cover, and whether a download was stopped because downloads were turned off (then there's
-    /// no cover yet, and it's asked for again when they're back on). <paramref name="fetch"/> is cancelled
-    /// when downloads are turned off; <paramref name="ct"/> only when the app closes.
+    /// Downloads this game's cover into the cache, if there is one. True when it was stopped because downloads
+    /// were turned off (then it's asked for again when they're back on). <paramref name="ct"/> is cancelled only
+    /// when the app closes.
     /// </summary>
-    private static async Task<(Bitmap? Bitmap, bool Stopped)> FindAndDecodeAsync(string? own, CoverCache? cache, DetectedGame game, bool download,
-        CancellationToken fetch, CancellationToken ct)
+    private async Task<bool> DownloadCoverAsync(DetectedGame game, CancellationToken ct)
     {
-        string? file = null;
-        if (own is not null && File.Exists(own))
+        await coverDownloads.WaitAsync(ct).ConfigureAwait(true);
+        try
         {
-            file = own;
-        }
-        else if (cache is not null)
-        {
-            try
+            // Read after the wait, not before: downloads may have been turned off, or the art server changed,
+            // while this cover waited for a slot.
+            if (covers is not { } cache)
             {
-                file = await cache.GetAsync(game, fetch, download).ConfigureAwait(false);
+                return false;
             }
-            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-            {
-                // Turned off while waiting or downloading. A cover saved meanwhile still shows.
-                return (await cache.GetAsync(game, ct, download: false).ConfigureAwait(false) is { } saved ? Decode(saved) : null, true);
-            }
-        }
 
+            if (!DownloadCovers)
+            {
+                return true;
+            }
+
+            var fetch = ArtDownloadsToken;
+            await Task.Run(() => cache.GetAsync(game, fetch), fetch).ConfigureAwait(true);
+            return false;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return true;
+        }
+        finally
+        {
+            coverDownloads.Release();
+        }
+    }
+
+    /// <summary>The user's own or the saved cover, decoded, and whether there is one (it may not decode). Never goes online.</summary>
+    private async Task<(Bitmap? Bitmap, bool Found)> DecodeSavedAsync(string? own, DetectedGame game, CancellationToken ct)
+    {
+        await coverDecodes.WaitAsync(ct).ConfigureAwait(true);
+        try
+        {
+            var cache = covers;
+            return await Task.Run(() => FindAndDecodeAsync(own, cache, game, ct), ct).ConfigureAwait(true);
+        }
+        finally
+        {
+            coverDecodes.Release();
+        }
+    }
+
+    private static async Task<(Bitmap? Bitmap, bool Found)> FindAndDecodeAsync(string? own, CoverCache? cache, DetectedGame game, CancellationToken ct)
+    {
+        var file = own is not null && File.Exists(own) ? own
+            : cache is not null ? await cache.GetAsync(game, ct, download: false).ConfigureAwait(false)
+            : null;
         if (file is null)
         {
             return (null, false);
@@ -1317,7 +1350,7 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
 
         // No new decodes start while the app closes.
         ct.ThrowIfCancellationRequested();
-        return (Decode(file), false);
+        return (Decode(file), true);
 
         static Bitmap? Decode(string file)
         {
@@ -1352,12 +1385,19 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Watch launched games until the app closes, saving each finished session.</summary>
+    /// <summary>Watch launched games until the app closes, saving each session as it goes and when it ends.</summary>
     public async Task TrackAsync()
     {
         try
         {
-            await tracker.RunAsync(s => Dispatcher.UIThread.Post(() => OnSessionChanged(s)), lifetime.Token);
+            await tracker.RunAsync(
+                s =>
+                {
+                    NoteUnsaved(s);
+                    Dispatcher.UIThread.Post(() => OnSessionChanged(s));
+                },
+                lifetime.Token,
+                SaveRunning);
         }
         catch (OperationCanceledException)
         {
@@ -1367,6 +1407,13 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        if (disposed)
+        {
+            return;
+        }
+
+        disposed = true;
+
         // Posted wall batches stop adding tiles to a closing window.
         wallFill++;
         watcher?.Dispose();
@@ -1378,6 +1425,8 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
         // Waits for a store call already running (they are short), and stops any still queued.
         lock (storeLock)
         {
+            // The game may well be running still: its playtime so far is kept.
+            SaveUnsaved();
             storeClosed = true;
             store?.Dispose();
         }
@@ -1485,6 +1534,7 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     {
         if (await UseStoreAsync(st => st.AddSession(key, first, last), Strings.Format(Strings.CouldntSavePlaytimeForXTheLibrary, title)))
         {
+            unsaved.TryRemove(new((key, first), last));
             BuildRows();
         }
     }
@@ -1673,6 +1723,7 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
             var manual = new ManualSource(manualEntries);
             var toScan = all.Where(s => !off.Contains(s.Id.Value)).Append(manual).ToList();
             var scanned = await ScanWithProgressAsync(new DetectionRunner(CreateHost(), includeOwned: ShowOwnedGames), toScan, quiet);
+            scanned = await KeepOwnedListsAsync(scanned, all.Where(s => off.Contains(s.Id.Value)).Select(s => s.Id).ToList());
             var byId = scanned.ToDictionary(r => r.Source.Id.Value, StringComparer.Ordinal);
             lastResults = ApplyAccounts([.. all.Append(manual).Select(s => byId.GetValueOrDefault(s.Id.Value)
                 ?? new SourceResult(s, SourceStatus.NotInstalled, SourceProbe.NotInstalled, [], null, TimeSpan.Zero, []))]);
@@ -1683,6 +1734,12 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
                 if (r.Status is SourceStatus.Failed or SourceStatus.TimedOut)
                 {
                     CountFailure(r.Status == SourceStatus.Failed ? "scan:failed" : "scan:timeout", r.Source.Id);
+                }
+
+                // Once a run, not once a scan: the same broken file fails every time.
+                if (r.OwnedLoss != OwnedLoss.None && ownedLossCounted.Add(r.Source.Id))
+                {
+                    CountFailure(r.OwnedLoss == OwnedLoss.Failed ? "owned:failed" : "owned:empty", r.Source.Id);
                 }
             }
         }
@@ -1739,6 +1796,30 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(StatsPreview));
         _ = SendStatsIfDueAsync();
         _ = CheckRulesIfDueAsync();
+    }
+
+    // ---- The last good list of games that aren't installed ------------------------------------
+
+    /// <summary>Where the lists are kept; tests point it elsewhere.</summary>
+    internal static Func<OwnedListKeeper> CreateOwnedLists { get; set; } = () => new OwnedListKeeper(new AccountImportStore(Services.AppData.In("owned")));
+
+    /// <summary>Launchers whose lost list was already counted for the usage summary since the app started.</summary>
+    private readonly HashSet<SourceId> ownedLossCounted = [];
+
+    /// <summary>Saves each launcher's good list, or falls back to it, on a worker thread. A turned-off launcher's list is deleted.</summary>
+    private Task<List<SourceResult>> KeepOwnedListsAsync(List<SourceResult> scanned, List<SourceId> turnedOff)
+    {
+        var owned = ShowOwnedGames;
+        var lists = CreateOwnedLists();
+        return Task.Run(() =>
+        {
+            foreach (var source in turnedOff)
+            {
+                lists.Forget(source);
+            }
+
+            return scanned.Select(r => lists.Apply(r, owned, DateTimeOffset.UtcNow)).ToList();
+        });
     }
 
     // ---- Start screen: which launchers have answered during a visible scan ---------------------
@@ -2273,6 +2354,8 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
         updater = u;
         u.Beta = BetaUpdates;
         u.StateChanged += (_, _) => onUiThread(UpdateStatusChanged);
+        // Beta turned off dropped a downloaded beta: its "installs when you quit" notice goes with it.
+        u.UpdateCleared += (_, _) => onUiThread(() => UpdateReadyVersion = null);
         GameActiveChanged += (_, active) => u.Paused = active;
         UpdateStatusChanged();
     }
@@ -2301,10 +2384,8 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
         if (!loadingSetting)
         {
             _ = UseStoreAsync(st => st.SetSetting(BetaUpdatesSetting, value ? "1" : "0"), "Couldn't save the setting: the library file is busy or read-only.");
-            if (value)
-            {
-                _ = CheckForUpdatesAsync();
-            }
+            // On: look for a beta now. Off: a stable update can now win (the dropped beta no longer blocks checks).
+            _ = CheckForUpdatesAsync();
         }
     }
 
@@ -2579,12 +2660,13 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     /// Writes a settings file made by <see cref="PrepareSettingsExport"/> to a place that isn't a local file
     /// (the picker gave only a stream). "Exported" shows only once every byte is written.
     /// </summary>
-    public async Task ExportSettingsAsync(Stream file, byte[] data)
+    public async Task ExportSettingsAsync(Func<Task<Stream>> open, byte[] data)
     {
-        ArgumentNullException.ThrowIfNull(file);
+        ArgumentNullException.ThrowIfNull(open);
         ArgumentNullException.ThrowIfNull(data);
         try
         {
+            await using var file = await open().ConfigureAwait(true);
             await file.WriteAsync(data).ConfigureAwait(true);
             await file.FlushAsync().ConfigureAwait(true);
             BackupNote = Strings.SettingsExported;
@@ -2628,16 +2710,18 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
 
     /// <summary>
     /// Scans every launcher that is turned on (owned games only when "Show games I own" is on) and writes the same plain-text report
-    /// as <c>Omnishelf.exe --report</c> (titles and IDs, no paths, user names or account IDs) to <paramref name="file"/>.
+    /// as <c>Omnishelf.exe --report</c> (titles and IDs, no paths, user names or account IDs) to the file <paramref name="open"/> opens.
     /// </summary>
     /// <param name="localPath">Where the file is, when it's on a local drive: "Show in folder" opens its folder.</param>
-    public async Task WriteReportAsync(Stream file, string? localPath = null)
+    public async Task WriteReportAsync(Func<Task<Stream>> open, string? localPath = null)
     {
+        ArgumentNullException.ThrowIfNull(open);
         IsWritingReport = true;
         ReportFolder = null;
         ReportNote = Strings.CreatingTheReport;
         try
         {
+            await using var file = await open().ConfigureAwait(true);
             var off = disabledSources.ToHashSet(StringComparer.Ordinal);
             var all = AllSources.Create(rules?.Current);
             var owned = ShowOwnedGames;
@@ -2663,11 +2747,13 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     /// Applies a settings file. Choices for games that aren't on this PC are left out; the rest replace
     /// what's here. Nothing in the file can add a game or point Omnishelf at a program.
     /// </summary>
-    public async Task ImportSettingsAsync(Stream file)
+    public async Task ImportSettingsAsync(Func<Task<Stream>> open)
     {
+        ArgumentNullException.ThrowIfNull(open);
         SettingsBackupData? data;
         try
         {
+            await using var file = await open().ConfigureAwait(true);
             data = await Task.Run(() => SettingsBackup.Read(file)).ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -2838,9 +2924,9 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     /// <summary>Search on the Library also finds games that aren't installed, listed after the installed ones.</summary>
     public ObservableCollection<GameTileViewModel> MoreGames { get; } = [];
 
-    public bool HasMoreGames => MoreGames.Count > 0;
+    public bool HasMoreGames => moreCount > 0;
 
-    public string MoreHeading => Strings.Format(Strings.NotInstalledDotX, MoreGames.Count);
+    public string MoreHeading => Strings.Format(Strings.NotInstalledDotX, moreCount);
 
     /// <summary>Searching the Library with installed matches: "Installed · 2" over them, beside "Not installed · 1".</summary>
     public bool ShowInstalledHeading => IsLibrarySearch && wallCount > 0;
@@ -2863,7 +2949,7 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     partial void OnSearchTextChanged(string value)
     {
         RebuildFilters();
-        ApplySearch();
+        ApplySearch(typing: true);
     }
 
     public bool IsSearching => !string.IsNullOrWhiteSpace(SearchText);
@@ -2873,7 +2959,7 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     /// counts every match, installed and not installed, after the launcher and genre filters.
     /// </summary>
     public string WallHeading => IsSearching
-        ? Strings.Format(Strings.ResultsForXX, SearchText.Trim(), wallCount + MoreGames.Count)
+        ? Strings.Format(Strings.ResultsForXX, SearchText.Trim(), wallCount + moreCount)
         : Section switch
         {
             LibrarySection.Recent => Strings.Format(Strings.RecentlyPlayedX, wallCount),
@@ -2910,7 +2996,7 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     /// <summary>The wall, except on TV Home, where the shelf and Recently added take its place.</summary>
     public bool ShowWallNow => ShowWall && !(IsTvHome && HasShelf);
 
-    public bool NoMatches => IsSearching && ShowWall && wallCount == 0 && MoreGames.Count == 0;
+    public bool NoMatches => IsSearching && ShowWall && wallCount == 0 && moreCount == 0;
 
     /// <summary>A launcher or genre chip narrows the grid, so an empty search also offers Clear filters.</summary>
     public bool HasActiveFilters => SelectedLibraryGenre is not null || filter is { IsAll: false };
@@ -2997,7 +3083,8 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>The grid: the open section, then the launcher chip, then the search, in the chosen order.</summary>
-    private void ApplySearch()
+    /// <param name="typing">The search text changed: tiles go in a few at a time, so the next key never waits for them.</param>
+    private void ApplySearch(bool typing = false)
     {
         var query = SearchText.Trim();
         var key = GameTileViewModel.TitleKey(query);
@@ -3019,12 +3106,13 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
 
         bool Hit(GameTileViewModel t) => key.Length == 0 || t.SortKey.Contains(key, StringComparison.CurrentCultureIgnoreCase);
         var byGenre = Section is LibrarySection.Library or LibrarySection.NotInstalled;
-        FillWall([.. pool.Where(t => Hit(t) && (!byGenre || GenreHit(t)))]);
+        List<GameTileViewModel> wall = [.. pool.Where(t => Hit(t) && (!byGenre || GenreHit(t)))];
 
         // Searching the Library: installed matches first, then a "Not installed" group.
-        SyncList(MoreGames, Section == LibrarySection.Library && key.Length > 0
+        List<GameTileViewModel> more = Section == LibrarySection.Library && key.Length > 0
             ? [.. notInstalledTiles.Where(t => (filter is null || filter.IsFavourites || filter.Matches(t)) && Hit(t) && GenreHit(t))]
-            : []);
+            : [];
+        FillWall(wall, more, typing);
         OnPropertyChanged(nameof(HasMoreGames));
         OnPropertyChanged(nameof(MoreHeading));
         OnPropertyChanged(nameof(ShowInstalledHeading));
@@ -3044,7 +3132,13 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     /// <summary>The wall's full length, which <see cref="AllGames"/> reaches once a staged fill ends.</summary>
     private int wallCount;
 
+    /// <summary>The full length of <see cref="MoreGames"/>, reached with the wall's.</summary>
+    private int moreCount;
+
     private int wallFill;
+
+    /// <summary>A search's change to the grid, waiting for typing to rest.</summary>
+    private Action? restingFill;
 
     /// <summary>
     /// New tiles added to the wall per UI frame. Each tile is a real control (the wall isn't virtualized),
@@ -3053,13 +3147,34 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     /// </summary>
     internal static int WallBatch { get; set; } = 48;
 
-    /// <summary>The wall is still adding tiles from a section switch: the thin bar at the top runs.</summary>
+    /// <summary>
+    /// The same while the user types in the search box. Smaller, because each batch is how long a key can wait:
+    /// one letter can match hundreds of games that aren't installed.
+    /// </summary>
+    internal const int TypingBatch = 8;
+
+    /// <summary>
+    /// How long typing rests before a search that changes many tiles redraws the grid. Quick typing then never
+    /// builds the first letters' results only to throw them away. The headings and chips follow every key.
+    /// </summary>
+    internal static readonly TimeSpan TypingPause = TimeSpan.FromMilliseconds(200);
+
+    /// <summary>The wall doesn't have all its tiles yet, after a section switch or a search.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsBusy))]
     public partial bool IsWallFilling { get; private set; }
 
+    /// <summary>
+    /// The thin bar at the top runs for the wall: at once for a section switch. For a search only when the tiles
+    /// take longer than <see cref="TypingBusyDelay"/>, so it never flickers while the user types.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsBusy))]
+    public partial bool IsWallBusy { get; private set; }
+
+    internal static readonly TimeSpan TypingBusyDelay = TimeSpan.FromMilliseconds(150);
+
     /// <summary>Something visible is still loading: the thin accent bar at the top of the page.</summary>
-    public bool IsBusy => (IsScanning && HasScannedOnce) || IsWallFilling || IsExploreLoading;
+    public bool IsBusy => (IsScanning && HasScannedOnce) || IsWallBusy || IsExploreLoading;
 
     /// <summary>Explore is reading its saved info from disk before it can show suggestions.</summary>
     [ObservableProperty]
@@ -3067,26 +3182,69 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
     public partial bool IsExploreLoading { get; private set; }
 
     /// <summary>
-    /// Show <paramref name="wanted"/> on the wall. When it needs many new tiles, the first screen goes in
-    /// now and the rest follow in batches at background priority, so input and drawing go on between them.
-    /// A newer fill (another section, a search) stops an older one.
+    /// The search box is being left for the grid: show the first results without waiting for the typing rest,
+    /// so focus doesn't land on a tile that is about to go. Does nothing when no change is waiting.
     /// </summary>
-    private void FillWall(List<GameTileViewModel> wanted)
+    internal void ShowTypedResults()
+    {
+        var fill = restingFill;
+        restingFill = null;
+        fill?.Invoke();
+    }
+
+    /// <summary>
+    /// Show <paramref name="wall"/> on the wall and <paramref name="more"/> in the search's "Not installed"
+    /// group under it. When they need many new tiles, the first go in now and the rest follow in batches at
+    /// background priority, so input and drawing go on between them. Batches only add at the end: no tile moves.
+    /// While typing, a big change waits for a short rest first. A newer fill (another section, the next letter)
+    /// stops an older one.
+    /// </summary>
+    private void FillWall(List<GameTileViewModel> wall, List<GameTileViewModel> more, bool typing)
     {
         var generation = ++wallFill;
-        wallCount = wanted.Count;
-        var have = new HashSet<GameTileViewModel>(AllGames, ReferenceEqualityComparer.Instance);
-        var fresh = wanted.Count(t => !have.Contains(t));
-        if (WallBatch <= 0 || fresh <= WallBatch * 2)
+        restingFill = null;
+        IsWallBusy = false;
+        wallCount = wall.Count;
+        moreCount = more.Count;
+        var batch = typing ? Math.Min(TypingBatch, WallBatch) : WallBatch;
+        var fresh = Missing(AllGames, wall) + Missing(MoreGames, more);
+        var changes = typing ? fresh + Missing(wall, AllGames) + Missing(more, MoreGames) : fresh;
+
+        // An empty result clears the grid at once: old tiles under "No games match" would contradict it.
+        if (batch <= 0 || changes <= batch * 2 || wall.Count + more.Count == 0)
         {
-            SyncList(AllGames, wanted);
+            SyncList(AllGames, wall);
+            SyncList(MoreGames, more);
             IsWallFilling = false;
             return;
         }
 
-        var shown = WallBatch;
-        SyncList(AllGames, wanted[..shown]);
         IsWallFilling = true;
+        if (typing)
+        {
+            restingFill = StartTyped;
+            DispatcherTimer.RunOnce(
+                () =>
+                {
+                    if (generation == wallFill)
+                    {
+                        ShowTypedResults();
+                    }
+                },
+                TypingPause,
+                DispatcherPriority.Background);
+        }
+        else
+        {
+            IsWallBusy = true;
+            Next();
+        }
+
+        void StartTyped()
+        {
+            DispatcherTimer.RunOnce(() => IsWallBusy |= generation == wallFill && IsWallFilling, TypingBusyDelay, DispatcherPriority.Background);
+            Next();
+        }
 
         void Next()
         {
@@ -3095,19 +3253,46 @@ public sealed partial class LibraryViewModel : ObservableObject, IDisposable
                 return;
             }
 
-            shown = Math.Min(wanted.Count, shown + WallBatch);
-            SyncList(AllGames, wanted[..shown]);
-            if (shown < wanted.Count)
+            // The wall first; what's left of the batch goes to the group under it.
+            var room = batch;
+            SyncList(AllGames, Start(AllGames, wall, ref room));
+            SyncList(MoreGames, AllGames.Count < wall.Count ? [] : Start(MoreGames, more, ref room));
+            if (AllGames.Count < wall.Count || MoreGames.Count < more.Count)
             {
                 Dispatcher.UIThread.Post(Next, DispatcherPriority.Background);
             }
             else
             {
                 IsWallFilling = false;
+                IsWallBusy = false;
             }
         }
 
-        Dispatcher.UIThread.Post(Next, DispatcherPriority.Background);
+        // How many of the wanted tiles aren't in the list.
+        static int Missing(IEnumerable<GameTileViewModel> list, IEnumerable<GameTileViewModel> wanted)
+        {
+            var have = new HashSet<GameTileViewModel>(list, ReferenceEqualityComparer.Instance);
+            return wanted.Count(t => !have.Contains(t));
+        }
+
+        // The wanted list from its start, up to the first new tile there is no room for.
+        static List<GameTileViewModel> Start(IEnumerable<GameTileViewModel> shown, List<GameTileViewModel> wanted, ref int room)
+        {
+            var have = new HashSet<GameTileViewModel>(shown, ReferenceEqualityComparer.Instance);
+            var step = new List<GameTileViewModel>(wanted.Count);
+            foreach (var tile in wanted)
+            {
+                if (!have.Contains(tile) && room-- <= 0)
+                {
+                    room = 0;
+                    break;
+                }
+
+                step.Add(tile);
+            }
+
+            return step;
+        }
     }
 
     /// <summary>

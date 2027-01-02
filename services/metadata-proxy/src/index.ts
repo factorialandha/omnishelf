@@ -31,7 +31,7 @@ const MAX_WIDE_IMAGE_BYTES = 4 * 1024 * 1024;
 const MISS_TTL_MS = 7 * 24 * 3600 * 1000;
 
 /** Where cover, details and Explore misses are remembered. A new version forgets the old misses after a search change. */
-const MISS_PREFIX = "none/v3/";
+const MISS_PREFIX = "none/v4/";
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 export default {
@@ -156,7 +156,7 @@ export async function handle(request: Request, env: Env, fetcher: Fetch, cache: 
 
   // Misses live under their own prefix so an R2 lifecycle rule ("none/", 7 days) can expire them.
   // v2: misses written before the trademark-sign and Steam fallbacks (2026-12) are ignored; v3: before the
-  // Battle.net names (BATTLENET_IGDB, 2026-12-07).
+  // Battle.net names (BATTLENET_IGDB, 2026-12-07); v4: before the slug search (searchSlugs, 2027-01).
   const missKey = `${MISS_PREFIX}${titleKey ?? idKey}`;
   const miss = await env.ART.head(missKey);
   if (miss !== null && miss.uploaded.getTime() + MISS_TTL_MS > Date.now()) {

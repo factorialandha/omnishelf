@@ -89,14 +89,28 @@ public sealed class FakeRawHost : IRawHost
         return [.. files.Keys.Where(f => string.Equals(Parent(f), directory.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase) && glob.IsMatch(f))];
     }
 
+    /// <summary>When a file was last changed; files without an entry have no date to give.</summary>
+    public Dictionary<string, DateTimeOffset> Modified { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public IReadOnlyList<(string Path, DateTimeOffset Modified)> ListFileTimes(string directory, string pattern) =>
+        [.. ListFiles(directory, pattern).Where(Modified.ContainsKey).Select(f => (f, Modified[f]))];
+
     public IReadOnlyList<string> ListDirectories(string directory) =>
         [.. directories.Where(d => string.Equals(Parent(d), directory.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))];
 
     /// <summary>Symlinks: reading the key opens the value, as a link or junction would on Windows.</summary>
     public Dictionary<string, string> Links { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Files that are there but that Windows won't let this user read.</summary>
+    public HashSet<string> Unreadable { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     public byte[] ReadAllBytes(string path, long maxBytes, Func<string, bool> acceptFinalPath)
     {
+        if (Unreadable.Contains(path))
+        {
+            throw new UnauthorizedAccessException($"Access to the path '{path}' is denied.");
+        }
+
         var final = Links.TryGetValue(path, out var target) ? target : path;
         if (!files.TryGetValue(final, out var b))
         {

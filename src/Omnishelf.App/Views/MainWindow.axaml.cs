@@ -160,6 +160,23 @@ public sealed partial class MainWindow : Window
         }
 
         comeBackWatch.Held += (_, _) => OnComeBackHeld();
+        outOfSightTimer.Tick += (_, _) =>
+        {
+            outOfSightTimer.Stop();
+            if (!IsOutOfSight || DataContext is not LibraryViewModel vm)
+            {
+                return;
+            }
+
+            // Not during a scan (covers for new games are on their way): look again after another wait.
+            if (vm.IsScanning)
+            {
+                outOfSightTimer.Start();
+                return;
+            }
+
+            vm.ReleaseImages();
+        };
 
         gamepad.Pressed += (_, b) => OnPad(b);
         Activated += (_, _) =>
@@ -193,6 +210,7 @@ public sealed partial class MainWindow : Window
             gamepad.Stop();
             comeBackWatch.Update(false);
             toFrontTimer.Stop();
+            outOfSightTimer.Stop();
         };
         Opened += (_, _) => { normalPosition = Position; normalSize = ClientSize; };
         // Sign-in data a crashed or slow-to-close sign-in window left behind.
@@ -266,6 +284,16 @@ public sealed partial class MainWindow : Window
             }
         };
         AddHandler(KeyDownEvent, OnTileMenuKey, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+
+        // Leaving the search box by key right after typing: the results come first, so focus lands on one of them.
+        SearchBox.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Key is Key.Tab or Key.Down or Key.Enter && DataContext is LibraryViewModel searched)
+            {
+                searched.ShowTypedResults();
+                UpdateLayout();
+            }
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         AddHandler(ContextRequestedEvent, (_, e) =>
         {
             // A right-click opens the menu at the pointer; anything else (keyboard) at the tile.
@@ -858,8 +886,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        await using var stream = await file.OpenWriteAsync();
-        await vm.ExportSettingsAsync(stream, data);
+        await vm.ExportSettingsAsync(file.OpenWriteAsync, data);
     }
 
     private static readonly FilePickerFileType ReportFileType = new("Text file") { Patterns = ["*.txt"] };
@@ -878,8 +905,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        await using var stream = await file.OpenWriteAsync();
-        await vm.WriteReportAsync(stream, file.TryGetLocalPath());
+        await vm.WriteReportAsync(file.OpenWriteAsync, file.TryGetLocalPath());
     }
 
     private async Task ImportSettingsAsync(LibraryViewModel vm)
@@ -895,8 +921,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        await using var stream = await files[0].OpenReadAsync();
-        await vm.ImportSettingsAsync(stream);
+        await vm.ImportSettingsAsync(files[0].OpenReadAsync);
     }
 
     private void ApplyTvMode(bool on)
@@ -1492,6 +1517,7 @@ public sealed partial class MainWindow : Window
     {
         if (vm.IsTvSearchTab && vm.IsTvMode)
         {
+            vm.ShowTypedResults();
             Dispatcher.UIThread.Post(FocusFirstOnPage, DispatcherPriority.Loaded);
         }
     }
@@ -1706,6 +1732,41 @@ public sealed partial class MainWindow : Window
     }
 
     private bool coversQueued;
+
+    /// <summary>How long the window stays minimised or in the notification area before its covers are let go.</summary>
+    internal static TimeSpan ReleaseImagesAfter { get; set; } = TimeSpan.FromSeconds(30);
+
+    private readonly DispatcherTimer outOfSightTimer = new() { Interval = ReleaseImagesAfter };
+
+    private bool IsOutOfSight => !IsVisible || WindowState == WindowState.Minimized;
+
+    /// <summary>
+    /// Out of sight for a while (a game is likely in front): covers are let go. Back in sight: they load again,
+    /// and those on screen come first.
+    /// </summary>
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property != WindowStateProperty && change.Property != IsVisibleProperty)
+        {
+            return;
+        }
+
+        if (IsOutOfSight)
+        {
+            outOfSightTimer.Interval = ReleaseImagesAfter;
+            outOfSightTimer.Start();
+        }
+        else
+        {
+            outOfSightTimer.Stop();
+            if (DataContext is LibraryViewModel { ImagesReleased: true } vm)
+            {
+                vm.RestoreImages();
+                QueueVisibleCovers();
+            }
+        }
+    }
 
     /// <summary>
     /// Covers for games that aren't installed load only once their tiles are on screen (or within a

@@ -43,6 +43,8 @@ public sealed class WindowSmokeTests
         LibraryViewModel.CrashFile = Path.Combine(Path.GetTempPath(), $"omnishelf-smoke-crash-{Guid.NewGuid():N}.txt");
         var accountsFolder = Path.Combine(Path.GetTempPath(), $"omnishelf-smoke-accounts-{Guid.NewGuid():N}");
         LibraryViewModel.CreateAccountImports = () => new Omnishelf.Core.Accounts.AccountImportStore(accountsFolder);
+        var ownedFolder = accountsFolder + "-owned";
+        LibraryViewModel.CreateOwnedLists = () => new Omnishelf.Core.Accounts.OwnedListKeeper(new Omnishelf.Core.Accounts.AccountImportStore(ownedFolder));
         LibraryViewModel.RevertFile = new DisplayRevertFile(Path.Combine(Path.GetTempPath(), $"omnishelf-smoke-revert-{Guid.NewGuid():N}"));
         LibraryViewModel.CreateTvSystem = () => new FakeTvSystem();
 
@@ -212,6 +214,33 @@ public sealed class WindowSmokeTests
             Assert.Equal("All games · 8", vm.WallHeading);
             Settle();
             Capture(window, $"wall-{theme}");
+
+            // Memory: a style is only tried on the controls of the page that uses it. Every style tried on a
+            // control costs it a few hundred bytes, even when it never applies (about 67 per control before
+            // page styles were scoped, about 30 after); a style left global by mistake shows here.
+            var perControl = StylesTriedPerControl(window);
+            Assert.True(perControl < 40, $"{perControl:0.0} styles tried per control");
+
+            // Out of sight for a while: covers are let go (colour and grey), and come back with the window.
+            vm.ReleaseImages();
+            Assert.True(vm.ImagesReleased);
+            // ...except the art the window opens on (TV backdrop and hero, the featured game), so coming back
+            // from a game never shows an empty hero.
+            var openOn = new[] { vm.ShelfFocus, vm.ShelfFeatured }.OfType<GameTileViewModel>().ToList();
+            Assert.NotEmpty(openOn);
+            Assert.All(openOn, t => Assert.NotNull(t.Cover));
+            Assert.All(wall.Where(w => !openOn.Contains(w.Item1)), w => Assert.Null(w.Item1.Cover));
+            Assert.All(wall.Where(w => !openOn.Contains(w.Item1)), w => Assert.Null(w.Item1.GreyCover));
+            // A released tile keeps its cell and shows its placeholder title on its tint.
+            Assert.All(wall.Where(w => !openOn.Contains(w.Item1)), w => Assert.False(string.IsNullOrEmpty(w.Item1.PlaceholderTitle)));
+            vm.RestoreImages();
+            Assert.False(vm.ImagesReleased);
+            foreach (var (t, _, art) in wall)
+            {
+                t.Cover = art; // Test covers don't come from the cache: put them back for the shots below.
+            }
+
+            Settle();
 
             // Store sign-in tip: sign-in stores are on this PC and nothing is imported, so it shows above All games.
             vm.ResetSignInTip(); // Each theme's run shares one library file, and the last run hid it with X.
@@ -670,6 +699,86 @@ public sealed class WindowSmokeTests
             window.Width = 1280;
             vm.ShowSectionCommand.Execute(LibrarySection.Library);
             Assert.Equal(8, vm.AllGames.Count);
+
+            // Typing a search that matches hundreds of games that aren't installed: a key only changes the headings
+            // (it used to build every matching tile at once, which froze the box), and quick typing never builds
+            // the first letters' tiles. After a short rest the tiles come a few at a time.
+            var beforeTyping = vm.AllGames.ToList();
+            foreach (var typed in new[] { "o", "ow", "owned" })
+            {
+                vm.SearchText = typed;
+                Assert.Equal(beforeTyping, vm.AllGames);
+                Assert.Empty(vm.MoreGames);
+                Assert.Equal("Not installed · 550", vm.MoreHeading);
+                Assert.False(vm.NoMatches);
+                Assert.False(vm.IsBusy); // the busy line never runs while typing
+            }
+
+            Assert.Equal("Results for “owned” · 550", vm.WallHeading);
+            Assert.True(vm.IsWallFilling);
+            var mostAtOnce = 0;
+            var inBatch = false;
+            var onlyAdded = true;
+            vm.MoreGames.CollectionChanged += CountTiles;
+            WaitForWall(vm);
+            vm.MoreGames.CollectionChanged -= CountTiles;
+            Assert.Empty(vm.AllGames);
+            Assert.Equal(550, vm.MoreGames.Count);
+            Assert.Equal(bigOwned.Select(t => t.SortKey).Order(StringComparer.CurrentCultureIgnoreCase), vm.MoreGames.Select(t => t.SortKey));
+            Assert.InRange(mostAtOnce, 1, LibraryViewModel.TypingBatch);
+            Assert.True(onlyAdded, "A batch moved or removed a tile that was already shown.");
+            Assert.False(vm.IsBusy);
+
+            // No matches: the old tiles go at once, not after the rest.
+            vm.SearchText = "ownedzzz";
+            Assert.True(vm.NoMatches);
+            Assert.Empty(vm.MoreGames);
+            Assert.False(vm.IsWallFilling);
+            vm.SearchText = "owned";
+            WaitForWall(vm);
+
+            // The next letters keep the tiles that still match; a cleared search in the pause shows the library again.
+            var kept = vm.MoreGames.Single(t => t.Title == "Owned game 123");
+            vm.SearchText = "owned game 12";
+            WaitForWall(vm);
+            Assert.Equal(10, vm.MoreGames.Count);
+            Assert.Contains(kept, vm.MoreGames);
+            vm.SearchText = "owned";
+            vm.SearchText = "";
+            WaitForWall(vm);
+
+            // Tab right after typing brings the first results at once, so focus lands on one of them, not on an old tile.
+            window.FindControl<TextBox>("SearchBox")!.Focus();
+            vm.SearchText = "owned";
+            Assert.Empty(vm.MoreGames);
+            window.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.None);
+            Assert.Empty(vm.AllGames);
+            Assert.NotEmpty(vm.MoreGames);
+            WaitForWall(vm);
+            Assert.Equal(550, vm.MoreGames.Count);
+            vm.SearchText = "";
+            WaitForWall(vm);
+            Assert.Empty(vm.MoreGames);
+            Assert.Equal(beforeTyping, vm.AllGames);
+
+            void CountTiles(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+            {
+                onlyAdded &= e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Add && e.NewStartingIndex == vm.MoreGames.Count - 1;
+                if (!inBatch)
+                {
+                    // The batch ends when the dispatcher takes its next job.
+                    var start = vm.MoreGames.Count - 1;
+                    inBatch = true;
+                    Avalonia.Threading.Dispatcher.UIThread.Post(
+                        () =>
+                        {
+                            mostAtOnce = Math.Max(mostAtOnce, vm.MoreGames.Count - start);
+                            inBatch = false;
+                        },
+                        Avalonia.Threading.DispatcherPriority.Send);
+                }
+            }
+
             vm.ShowTiles(wall.Select(w => w.Item1).Concat(owned), recent);
             Settle();
 
@@ -705,6 +814,31 @@ public sealed class WindowSmokeTests
                 Assert.Single(rows, r => r.Classes.Contains("selected"));
                 Capture(window, $"settings-{shot}-{theme}");
             }
+
+            // A launcher whose games that aren't installed couldn't be read: a plain note on its row.
+            var steamRow = vm.Sources.IndexOf(vm.Sources.First(s => s.Id == "steam"));
+            var steamBefore = vm.Sources[steamRow];
+            vm.Sources[steamRow] = new SourceStatusViewModel(new SourceResult(AllSources.Create().First(s => s.Id == SourceId.Steam), SourceStatus.Ok, SourceProbe.NotInstalled,
+                [.. Enumerable.Range(1, 545).Select(i => new DetectedGame(SourceId.Steam, $"{i}", $"Game {i}", null) { IsInstalled = false })], null, TimeSpan.Zero, [])
+            {
+                OwnedLoss = Omnishelf.Core.Accounts.OwnedLoss.Failed,
+                OwnedListFrom = new DateTimeOffset(new DateTime(2026, 12, 21, 12, 0, 0, DateTimeKind.Local)),
+            });
+            var epicRow = vm.Sources.IndexOf(vm.Sources.First(s => s.Id == "epic"));
+            var epicBefore = vm.Sources[epicRow];
+            vm.Sources[epicRow] = new SourceStatusViewModel(new SourceResult(AllSources.Create().First(s => s.Id == SourceId.Epic), SourceStatus.Ok,
+                new SourceProbe(true) { IsPreview = true }, [], null, TimeSpan.Zero, []));
+            ShowGroup(SettingsGroup.Launchers);
+            Assert.Single(window.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text == Omnishelf.App.Resources.Strings.PreviewLauncherExplain);
+            Assert.Single(window.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text == vm.Sources[steamRow].OwnedNotice);
+            Capture(window, $"settings-launchers-lost-list-{theme}");
+            window.Width = 360;
+            Settle();
+            Capture(window, $"w360-settings-launchers-lost-list-{theme}");
+            window.Width = 1280;
+            vm.Sources[steamRow] = steamBefore;
+            vm.Sources[epicRow] = epicBefore;
+            Settle();
 
             // Up and Down move through the list; on desktop the group opens with the focus.
             ShowGroup(SettingsGroup.Library);
@@ -1038,7 +1172,7 @@ public sealed class WindowSmokeTests
             var star = vm.ExploreCards.Single(c => c.Title == "Starfall Tactics");
             Assert.Equal("Coming 14 Feb 2028", star.Caption);
             // Matched against what you play (worked out on this PC): a worded level with its meter, and what it matched on.
-            Assert.Equal("Role-playing (RPG), like most of what you play", star.FirstReason);
+            Assert.Equal("Action and Role-playing (RPG), like some of what you play", star.FirstReason);
             Assert.Equal("1,240 following on IGDB", star.SecondReason);
             Assert.True(star.HasMatch);
             Assert.Contains("Genre", star.Match!.Criteria);
@@ -1049,12 +1183,14 @@ public sealed class WindowSmokeTests
             Assert.True(vm.ShowOrder);
             Assert.True(vm.IsBestMatchOrderShown);
             Assert.Contains("best match", vm.CardsLead, StringComparison.Ordinal);
-            Assert.Equal("Starfall Tactics", vm.ExploreCards[0].Title);
+            Assert.Equal("Ember Depths", vm.ExploreCards[0].Title);
+            Assert.StartsWith("Like ", vm.ExploreCards[0].FirstReason, StringComparison.Ordinal);
+            Assert.Contains("like most of what you play", vm.ExploreCards[0].FirstReason, StringComparison.Ordinal);
             Assert.True(vm.ExploreCards.Zip(vm.ExploreCards.Skip(1)).All(p => p.First.Match!.Value.Value >= p.Second.Match!.Value.Value));
             vm.SetExploreOrderCommand.Execute(false);
             Assert.True(vm.IsMostFollowedOrder);
             Assert.Contains("most followed", vm.CardsLead, StringComparison.Ordinal);
-            Assert.Equal(["Starfall Tactics", "Quiet Harbour", "Untitled Sequel"], vm.ExploreCards.Select(c => c.Title));
+            Assert.Equal(["Starfall Tactics", "Ember Depths", "Quiet Harbour", "Untitled Sequel"], vm.ExploreCards.Select(c => c.Title));
             vm.SetExploreOrderCommand.Execute(true);
             Settle();
             // No taste genre: the genre joins the date line, and the card says it's outside the usual; under 25
@@ -1084,9 +1220,49 @@ public sealed class WindowSmokeTests
             vm.ShowAllGenreCardsCommand.Execute(null);
             Assert.Null(vm.SelectedGenre);
             Assert.Null(vm.GenreEmpty);
+
+            // On sale: only For you's suggestions with a current deal, best match first, each with its cut, price,
+            // shop, struck-through regular price and a link to the deal. A game not on sale stays out.
+            vm.SetSales(new Dictionary<long, SaleDeal?>
+            {
+                [11] = new("GOG", 4.99m, 19.99m, "USD", 75, DateTimeOffset.Now.AddDays(3), new Uri("https://itad.link/pyre/"), Low: true),
+                [10] = new("Steam", 12.49m, 24.99m, "USD", 50, null, new Uri("https://itad.link/dead-cells/"), Low: false),
+                [12] = null,
+            });
+            vm.SetExploreViewCommand.Execute(ExploreView.Sale);
+            Settle();
+            Assert.True(vm.IsSaleView);
+            Assert.False(vm.ShowOrder);
+            Assert.False(vm.ShowBacklog);
+            Assert.Equal("ON SALE NOW", vm.CardsKicker);
+            Assert.Equal(["Dead Cells", "Pyre"], vm.ExploreCards.Select(c => c.Title).Order());
+            Assert.True(vm.ExploreCards.Zip(vm.ExploreCards.Skip(1)).All(p => p.First.Match!.Value.Value >= p.Second.Match!.Value.Value));
+            var pyre = vm.ExploreCards.Single(c => c.Title == "Pyre");
+            Assert.Equal("\u221275%", pyre.DealCut);
+            Assert.Contains("4.99", pyre.DealPrice, StringComparison.Ordinal);
+            Assert.EndsWith(" at GOG", pyre.DealPrice, StringComparison.Ordinal);
+            Assert.StartsWith("Lowest price ever · Ends ", pyre.DealNote, StringComparison.Ordinal);
+            Assert.StartsWith("Pyre, 75% off, $4.99 at GOG, was $19.99, lowest price ever, ends ", pyre.SaleAccessibleName, StringComparison.Ordinal);
+            Assert.EndsWith(", Strong match.", pyre.SaleAccessibleName, StringComparison.Ordinal);
+            Assert.False(vm.ExploreCards.Single(c => c.Title == "Dead Cells").HasDealNote);
+            Assert.Contains(window.GetVisualDescendants().OfType<HyperlinkButton>(), b => b.Classes.Contains("deal-link") && b.IsEffectivelyVisible);
+            Assert.DoesNotContain(window.GetVisualDescendants().OfType<HyperlinkButton>(), b => b.Classes.Contains("igdb-link") && b.IsEffectivelyVisible);
+            window.GetVisualDescendants().OfType<ScrollViewer>().Single(v => v.Name == "ExplorePage").Offset = default;
+            Settle();
+            Capture(window, $"explore-sale-{theme}");
+            window.Width = 360;
+            Settle();
+            Capture(window, $"explore-sale-360-{theme}");
+            window.Width = 1280;
+            vm.SelectGenreCommand.Execute(new GenreChipViewModel("Puzzle"));
+            Settle();
+            Assert.Equal("No Puzzle games on sale right now.", vm.GenreEmpty);
+            vm.ShowAllGenreCardsCommand.Execute(null);
+
             vm.SetExploreViewCommand.Execute(ExploreView.ForYou);
             Settle();
             Assert.Contains(vm.ExploreCards, c => c.Title == "Pyre");
+            Assert.All(vm.ExploreCards, c => Assert.False(c.HasDeal));
             // Not interested: the card says so with Undo for a few seconds; Undo brings it back. Settings can
             // bring back everything hidden.
             var first = vm.Suggestions[0];
@@ -1587,6 +1763,15 @@ public sealed class WindowSmokeTests
             Settle();
             Assert.True(vm.IsUpcomingView);
             Capture(window, $"tv-explore-upcoming-{theme}");
+            // On sale in TV: the price shows, but no View deal (a controller can't use the browser it opens).
+            window.OnPad(PadButton.Right);
+            window.OnPad(PadButton.A);
+            Settle();
+            Assert.True(vm.IsSaleView);
+            Assert.Contains(vm.ExploreCards, c => c.HasDeal);
+            Assert.DoesNotContain(window.GetVisualDescendants().OfType<HyperlinkButton>(), b => b.Classes.Contains("deal-link") && b.IsEffectivelyVisible);
+            Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Open Omnishelf on the desktop to buy" && t.IsEffectivelyVisible);
+            Capture(window, $"tv-explore-sale-{theme}");
             vm.SetExploreViewCommand.Execute(ExploreView.ForYou);
             Settle();
             window.OnPad(PadButton.LB);
@@ -2527,6 +2712,44 @@ public sealed class WindowSmokeTests
         }
     }
 
+    /// <summary>
+    /// The average number of styles each control in the window is matched against (Avalonia keeps one entry
+    /// per style per control). Reads Avalonia's internals: if an Avalonia update renames them, update this.
+    /// </summary>
+    private static double StylesTriedPerControl(Avalonia.Controls.Window window)
+    {
+        var values = typeof(AvaloniaObject).GetField("_values", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        var controls = 0;
+        var tried = 0;
+        foreach (var c in window.GetVisualDescendants().OfType<StyledElement>().Prepend(window))
+        {
+            var store = values.GetValue(c)!;
+            var frames = (System.Collections.ICollection)store.GetType().GetField("_frames", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(store)!;
+            controls++;
+            tried += frames.Count;
+        }
+
+        return (double)tried / controls;
+    }
+
+    /// <summary>Runs the window until the wall has every tile: a search rests for a moment before it changes many.</summary>
+    private static void WaitForWall(LibraryViewModel vm)
+    {
+        var limit = System.Diagnostics.Stopwatch.StartNew();
+        while (vm.IsWallFilling)
+        {
+            Assert.True(limit.Elapsed < TimeSpan.FromSeconds(30), "The wall never finished filling.");
+            Thread.Sleep(10);
+
+            // A real turn of the message loop: RunJobs alone doesn't fire timers.
+            var turn = new Avalonia.Threading.DispatcherFrame();
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => turn.Continue = false, Avalonia.Threading.DispatcherPriority.Background);
+            Avalonia.Threading.Dispatcher.UIThread.PushFrame(turn);
+        }
+
+        Settle();
+    }
+
     private static void Settle()
     {
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
@@ -2554,6 +2777,38 @@ public sealed class WindowSmokeTests
         return new GameTileViewModel(game, new SourceResult(source, SourceStatus.Ok, probe, [game], null, TimeSpan.Zero, []));
     }
 
+    [Fact]
+    public void Explore_says_never_played_only_when_the_launcher_shares_playtime()
+    {
+        static GameTileViewModel WithTime(GameTileViewModel t, int? minutes)
+        {
+            t.Update(t.Game with { PlaytimeMinutes = minutes }, t.Result, null);
+            return t;
+        }
+
+        var played = WithTime(Tile(SourceId.Steam, "1", "Played", @"C:\Games\1", SourceProbe.NotInstalled), 600);
+        var unplayed = Tile(SourceId.Steam, "2", "Unplayed", @"C:\Games\2", SourceProbe.NotInstalled);
+        var opened = Tile(SourceId.Steam, "3", "Opened", @"C:\Games\3", SourceProbe.NotInstalled, DateTimeOffset.Now.AddDays(-90));
+        var shortTry = WithTime(Tile(SourceId.Steam, "4", "Short", @"C:\Games\4", SourceProbe.NotInstalled), 20);
+        var ubisoft = Tile(SourceId.Ubisoft, "5", "Unknown", @"C:\Games\5", SourceProbe.NotInstalled);
+        var shares = LibraryViewModel.SharesPlaytime([played, unplayed, opened, shortTry, ubisoft]);
+        string Status(GameTileViewModel t) => new BacklogPickViewModel(t, new BacklogPick(LibraryViewModel.Owned(t, null, shares), 1, [])).Status;
+
+        Assert.Equal([SourceId.Steam], shares);
+        Assert.Equal("Installed, never played", Status(unplayed));
+        Assert.Equal("Installed, no playtime yet", Status(opened));
+        Assert.Equal("Played only 20\u00A0min", Status(shortTry).Replace("20 min", "20\u00A0min", StringComparison.Ordinal));
+        Assert.Equal("Installed, playtime unknown", Status(ubisoft));
+        var dated = Tile(SourceId.Ubisoft, "6", "Dated", @"C:\Games\6", SourceProbe.NotInstalled, new DateTimeOffset(2026, 5, 1, 12, 0, 0, TimeSpan.Zero));
+        Assert.Equal("Last played 1 May 2026", Status(dated));
+
+        // Merged copies count together: the other store's time is the game's, and one unknown copy makes it unknown.
+        unplayed.SetAlternates([shortTry]);
+        Assert.Equal(TimeSpan.FromMinutes(20), LibraryViewModel.Owned(unplayed, null, shares).Played);
+        unplayed.SetAlternates([ubisoft]);
+        Assert.Equal("Installed, playtime unknown", Status(unplayed));
+    }
+
     /// <summary>A recommender result like a real library's, on the Explore page (no covers: placeholders show).</summary>
     private static void ShowExploreResult(LibraryViewModel vm)
     {
@@ -2577,7 +2832,11 @@ public sealed class WindowSmokeTests
                 new ExploreInfo(G(2, "Bastion", ["Role-playing (RPG)", "Indie"], ["Action", "Fantasy"], ["Supergiant Games"], 87, 400, 2011), [])),
         };
         owned.AddRange(tiles.Select((t, i) => new OwnedGame(LibraryViewModel.OwnedKey(t), t.Title, TimeSpan.FromMinutes(i * 20), null, false,
-            new ExploreInfo(G(100 + i, t.Title, ["Role-playing (RPG)"], ["Fantasy"], ["Other"], 85, 200, 2015), []))));
+            new ExploreInfo(G(100 + i, t.Title, ["Role-playing (RPG)"], ["Fantasy"], ["Other"], 85, 200, 2015), []))
+        {
+            // One game from a launcher that doesn't share its playtime.
+            PlaytimeKnown = i > 0,
+        }));
         var result = Recommender.Recommend(owned, new HashSet<long>(), DateTimeOffset.Now);
         Assert.NotEmpty(result.Backlog);
         vm.ShowRecommendations(result, key => tiles.FirstOrDefault(t => LibraryViewModel.OwnedKey(t) == key), owned, DateTimeOffset.Now);
@@ -2586,13 +2845,14 @@ public sealed class WindowSmokeTests
     /// <summary>New and Upcoming lists as the proxy would send them (Hades is owned, so it never shows).</summary>
     private static void ShowDiscoverLists(LibraryViewModel vm)
     {
-        static DiscoverGame D(long id, string name, string[] genres, DateOnly? released, int hypes, DatePrecision precision) =>
-            new(new ExploreGame(id, name, name.ToLowerInvariant().Replace(' ', '-'), null, genres, [], [], [], null, 0, released), hypes, precision);
+        static DiscoverGame D(long id, string name, string[] genres, DateOnly? released, int hypes, DatePrecision precision, string[]? themes = null) =>
+            new(new ExploreGame(id, name, name.ToLowerInvariant().Replace(' ', '-'), null, genres, themes ?? [], [], [], null, 0, released), hypes, precision);
 
         vm.SetDiscoverList(DiscoverKind.Upcoming, null,
         [
             D(1, "Hades", ["Role-playing (RPG)"], new DateOnly(2028, 1, 1), 9000, DatePrecision.Day),
-            D(500, "Starfall Tactics", ["Strategy", "Role-playing (RPG)"], new DateOnly(2028, 2, 14), 1240, DatePrecision.Day),
+            D(500, "Starfall Tactics", ["Strategy", "Role-playing (RPG)"], new DateOnly(2028, 2, 14), 1240, DatePrecision.Day, ["Action"]),
+            D(503, "Ember Depths", ["Role-playing (RPG)", "Indie"], new DateOnly(2028, 3, 9), 420, DatePrecision.Day, ["Action", "Fantasy"]),
             D(501, "Quiet Harbour", ["Adventure"], new DateOnly(2028, 1, 1), 1, DatePrecision.Year),
             D(502, "Untitled Sequel", ["Shooter"], null, 0, DatePrecision.Year),
         ]);

@@ -1,5 +1,5 @@
+using System.Buffers.Binary;
 using System.Globalization;
-using System.Reflection;
 using System.Security.Cryptography;
 
 namespace Omnishelf.Rules;
@@ -34,13 +34,21 @@ public enum RulesAcceptResult
 /// parsing), it parses strictly, and its version is higher than the built-in one and the last one accepted.</item>
 /// <item>The last accepted version is saved only after a bundle verifies and parses.</item>
 /// </list>
-/// Files: <c>rules.json</c>, <c>rules.json.sig</c> and <c>accepted-version</c> in the given folder.
+/// A generation (version floor, signature and bundle) is saved as one file, <c>rules.bin</c>: written to a temporary
+/// file, flushed, then moved over the old one. That move is the commit: an interruption before it leaves the old
+/// generation whole, after it the new one. <c>accepted-version</c> is also written after each commit as a second floor,
+/// so rollback protection survives losing <c>rules.bin</c>. Builds before this one saved <c>rules.json</c> and
+/// <c>rules.json.sig</c>: those are still read (and their floor kept) until the first generation is saved.
 /// </summary>
 public sealed class RulesStore : IDisposable
 {
-    private const string BundleFile = "rules.json";
-    private const string SignatureFile = "rules.json.sig";
+    private const string GenerationFile = "rules.bin";
+    private const string LegacyBundleFile = "rules.json";
+    private const string LegacySignatureFile = "rules.json.sig";
     private const string VersionFile = "accepted-version";
+
+    /// <summary>"OSRULES1": the start of a saved generation, then the version (8 bytes), the signature and the bundle (each length-prefixed).</summary>
+    private static ReadOnlySpan<byte> Magic => "OSRULES1"u8;
 
     private readonly string folder;
     private readonly List<ECDsa> keys = [];
@@ -74,9 +82,13 @@ public sealed class RulesStore : IDisposable
 
         BuiltIn = RulesBundle.Parse(builtIn);
         Current = BuiltIn;
+        RemoveUnfinishedWrites();
         lastAccepted = ReadAcceptedVersion();
         LoadSaved();
     }
+
+    /// <summary>Tests only: called at each step of saving a generation ("written", "committed"), to simulate a crash there.</summary>
+    internal Action<string>? FaultAt { get; set; }
 
     public RulesBundle BuiltIn { get; }
 
@@ -138,12 +150,7 @@ public sealed class RulesStore : IDisposable
         try
         {
             Directory.CreateDirectory(folder);
-
-            // Bundle and signature first, the accepted version last: a write cut short leaves a pair that
-            // doesn't verify (ignored at start) and the old version floor, never a downgrade.
-            WriteAtomically(SignatureFile, signature);
-            WriteAtomically(BundleFile, bundle);
-            WriteAtomically(VersionFile, System.Text.Encoding.ASCII.GetBytes(parsed.Version.ToString(CultureInfo.InvariantCulture)));
+            CommitGeneration(parsed.Version, signature, bundle);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -152,7 +159,86 @@ public sealed class RulesStore : IDisposable
 
         lastAccepted = parsed.Version;
         Current = parsed;
+
+        // The second floor, after the commit: if this write is cut short, rules.bin already holds the new floor.
+        try
+        {
+            FaultAt?.Invoke("committed");
+            WriteAtomically(VersionFile, System.Text.Encoding.ASCII.GetBytes(parsed.Version.ToString(CultureInfo.InvariantCulture)));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Committed: the generation is saved and in use.
+        }
+
         return RulesAcceptResult.Accepted;
+    }
+
+    /// <summary>Writes the whole generation to a temporary file, flushes it to disk, then moves it over the old one in one step.</summary>
+    private void CommitGeneration(long version, byte[] signature, byte[] bundle)
+    {
+        var target = Path.Combine(folder, GenerationFile);
+        var temp = Path.Combine(folder, $"{GenerationFile}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                Span<byte> number = stackalloc byte[8];
+                file.Write(Magic);
+                BinaryPrimitives.WriteInt64LittleEndian(number, version);
+                file.Write(number);
+                foreach (var part in new[] { signature, bundle })
+                {
+                    BinaryPrimitives.WriteInt32LittleEndian(number, part.Length);
+                    file.Write(number[..4]);
+                    file.Write(part);
+                }
+
+                file.Flush(flushToDisk: true);
+            }
+
+            FaultAt?.Invoke("written");
+            File.Move(temp, target, overwrite: true);
+        }
+        catch
+        {
+            TryDelete(temp);
+            throw;
+        }
+    }
+
+    /// <summary>A saved generation: its version (as saved next to it), signature and bundle; null when the file is damaged.</summary>
+    private static (long Version, byte[] Signature, byte[] Bundle)? ReadGeneration(byte[] data)
+    {
+        var span = data.AsSpan();
+        if (span.Length < Magic.Length + 8 + 4 || !span.StartsWith(Magic))
+        {
+            return null;
+        }
+
+        span = span[Magic.Length..];
+        var version = BinaryPrimitives.ReadInt64LittleEndian(span);
+        span = span[8..];
+        var parts = new byte[2][];
+        for (var i = 0; i < 2; i++)
+        {
+            if (span.Length < 4)
+            {
+                return null;
+            }
+
+            var length = BinaryPrimitives.ReadInt32LittleEndian(span);
+            span = span[4..];
+            if (length < 0 || length > span.Length)
+            {
+                return null;
+            }
+
+            parts[i] = span[..length].ToArray();
+            span = span[length..];
+        }
+
+        return span.IsEmpty ? (version, parts[0], parts[1]) : null;
     }
 
     public void Dispose()
@@ -165,7 +251,10 @@ public sealed class RulesStore : IDisposable
         keys.Clear();
     }
 
-    /// <summary>A saved bundle is checked again on every start, exactly like a download.</summary>
+    /// <summary>
+    /// A saved bundle is checked again on every start, exactly like a download. The saved generation is read
+    /// first; an older build's pair (rules.json and its signature) only if there is no usable generation.
+    /// </summary>
     private void LoadSaved()
     {
         if (keys.Count == 0)
@@ -173,33 +262,101 @@ public sealed class RulesStore : IDisposable
             return;
         }
 
+        // The older build's pair only while no generation was ever saved: a damaged rules.bin falls back to the
+        // built-in rules, never to an older pair left beside it.
+        var saved = File.Exists(Path.Combine(folder, GenerationFile)) ? LoadGeneration() : LoadLegacyPair();
+
+        // No older than the last one accepted: a validly signed but older file dropped into the folder must not
+        // win where a download of it would have been refused.
+        if (saved is not null && saved.Version > BuiltIn.Version && saved.Version >= lastAccepted)
+        {
+            Current = saved;
+        }
+    }
+
+    private RulesBundle? LoadGeneration()
+    {
         try
         {
-            var bundlePath = Path.Combine(folder, BundleFile);
-            var sigPath = Path.Combine(folder, SignatureFile);
+            var path = Path.Combine(folder, GenerationFile);
+            if (!File.Exists(path) || new FileInfo(path).Length > RulesBundle.MaxBytes + 1024)
+            {
+                return null;
+            }
+
+            if (ReadGeneration(File.ReadAllBytes(path)) is not { } generation
+                || generation.Bundle.Length > RulesBundle.MaxBytes
+                || !RulesSignature.Verify(generation.Bundle, generation.Signature, keys))
+            {
+                return null;
+            }
+
+            var bundle = RulesBundle.Parse(generation.Bundle);
+
+            // The floor saved with it must be the signed version inside it; anything else is a damaged file.
+            if (bundle.Version != generation.Version)
+            {
+                return null;
+            }
+
+            lastAccepted = Math.Max(lastAccepted, bundle.Version);
+            return bundle;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or RulesFormatException)
+        {
+            return null;
+        }
+    }
+
+    private RulesBundle? LoadLegacyPair()
+    {
+        try
+        {
+            var bundlePath = Path.Combine(folder, LegacyBundleFile);
+            var sigPath = Path.Combine(folder, LegacySignatureFile);
             if (!File.Exists(bundlePath) || !File.Exists(sigPath) || new FileInfo(bundlePath).Length > RulesBundle.MaxBytes)
             {
-                return;
+                return null;
             }
 
             var bundle = File.ReadAllBytes(bundlePath);
             var signature = File.ReadAllBytes(sigPath);
-            if (!RulesSignature.Verify(bundle, signature, keys))
+            return RulesSignature.Verify(bundle, signature, keys) ? RulesBundle.Parse(bundle) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or RulesFormatException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>A temporary file left by a save cut short was never committed: it is ignored and removed.</summary>
+    private void RemoveUnfinishedWrites()
+    {
+        try
+        {
+            if (!Directory.Exists(folder))
             {
                 return;
             }
 
-            var saved = RulesBundle.Parse(bundle);
-            // Also no older than the last one accepted: a validly signed but older file dropped into
-            // the folder must not win where a download of it would have been refused.
-            if (saved.Version > BuiltIn.Version && saved.Version >= lastAccepted)
+            foreach (var temp in Directory.EnumerateFiles(folder, "*.tmp"))
             {
-                Current = saved;
+                TryDelete(temp);
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or RulesFormatException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // Unreadable or damaged: keep the built-in bundle.
+        }
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
         }
     }
 

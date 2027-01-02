@@ -9,7 +9,14 @@ public sealed record OwnedGame(
     TimeSpan Played,
     DateTimeOffset? LastPlayed,
     bool IsFavourite,
-    ExploreInfo? Info);
+    ExploreInfo? Info)
+{
+    /// <summary>
+    /// False when the launcher doesn't share its playtime: <see cref="Played"/> is then only what Omnishelf saw,
+    /// so a low or zero figure doesn't mean the game is unplayed.
+    /// </summary>
+    public bool PlaytimeKnown { get; init; } = true;
+}
 
 /// <summary>Why a game was suggested. The app turns each into a sentence.</summary>
 public enum ReasonKind
@@ -98,7 +105,8 @@ public static class Recommender
             };
 
             // Tried it, gave up, and hasn't come back in two months: a mild "not this".
-            if (!g.IsFavourite && hours is > 0 and < 1 && ago.TotalDays > 60)
+            // Only when the hours are the whole story.
+            if (g.PlaytimeKnown && !g.IsFavourite && hours is > 0 and < 1 && ago.TotalDays > 60)
             {
                 w = -0.3;
             }
@@ -113,9 +121,10 @@ public static class Recommender
         ArgumentNullException.ThrowIfNull(dismissed);
 
         // One entry per IGDB game: merged copies or a game in two stores count once, with their best weight.
+        // Its playtime is known only when every copy's is.
         var known = owned.Where(o => o.Info is not null)
             .GroupBy(o => o.Info!.Game.IgdbId)
-            .Select(grp => grp.MaxBy(o => Weight(o, now))!)
+            .Select(grp => grp.MaxBy(o => Weight(o, now))! with { PlaytimeKnown = grp.All(o => o.PlaytimeKnown) })
             .ToList();
         var weights = known.ToDictionary(o => o, o => Weight(o, now));
         var played = known.Where(o => weights[o] > 0).ToList();
@@ -125,6 +134,7 @@ public static class Recommender
         }
 
         var profile = Profile(known, weights);
+        var tagFit = new TagFit(known);
         var ownedIds = known.Select(o => o.Info!.Game.IgdbId).ToHashSet();
         var ownedTitles = owned.Select(o => TitleKey(o.Title)).Concat(known.Select(o => TitleKey(o.Info!.Game.Name))).ToHashSet(StringComparer.Ordinal);
         var maxWeight = played.Max(o => weights[o]);
@@ -156,13 +166,14 @@ public static class Recommender
                 var vote = Math.Sqrt(v.Sum / maxVotes);
                 var fit = Math.Max(0, affinities[v.Game.IgdbId]) / maxAffinity;
                 var score = 0.5 * vote + 0.35 * fit + 0.15 * Quality(v.Game);
-                return new Suggestion(v.Game, Math.Round(score, 4), SuggestionReasons(v.Game, v.From, weights, played, profile)) { ListedBy = [.. v.From.Select(f => f.Key).Distinct(StringComparer.Ordinal)] };
+                return new Suggestion(v.Game, Math.Round(score, 4), SuggestionReasons(v.Game, v.From, weights, played, profile, tagFit)) { ListedBy = [.. v.From.Select(f => f.Key).Distinct(StringComparer.Ordinal)] };
             })
             .OrderByDescending(s => s.Score).ThenBy(s => s.Game.Name, StringComparer.Ordinal)
             .Take(MaxNewToYou)
             .ToList();
 
         // Backlog: owned, barely played, scored by fit, by whether a played game lists it as similar, and rating.
+        // Games whose playtime isn't known may have been played for years, so they only fill the places left over.
         var similarFrom = new Dictionary<long, List<OwnedGame>>();
         foreach (var o in played)
         {
@@ -182,10 +193,10 @@ public static class Recommender
                 var vote = from.Count == 0 ? 0 : Math.Sqrt(Math.Min(1, from.Sum(f => weights[f]) / maxWeight));
                 var fit = Math.Max(0, backlogAffinity[o]) / maxBacklogAffinity;
                 var score = 0.55 * fit + 0.25 * vote + 0.2 * Quality(o.Info.Game);
-                return new BacklogPick(o, Math.Round(score, 4), SuggestionReasons(o.Info.Game, from, weights, played, profile));
+                return new BacklogPick(o, Math.Round(score, 4), SuggestionReasons(o.Info.Game, from, weights, played, profile, tagFit));
             })
             .Where(b => b.Score > 0.15)
-            .OrderByDescending(b => b.Score).ThenBy(b => b.Owned.Title, StringComparer.Ordinal)
+            .OrderByDescending(b => b.Owned.PlaytimeKnown).ThenByDescending(b => b.Score).ThenBy(b => b.Owned.Title, StringComparer.Ordinal)
             .Take(MaxBacklog)
             .ToList();
 
@@ -245,17 +256,17 @@ public static class Recommender
 
     /// <summary>
     /// Every reason worth showing, strongest first (at most <see cref="MaxReasons"/>, always at least one): the
-    /// two most-played games that list it as similar, a shared developer, the player's favourite tags it has,
-    /// and a high rating. The page shows two, and can skip one that every card would repeat.
+    /// two closest of the played games that list it as similar (by shared genres and themes), a shared developer,
+    /// the player's favourite tags it has, and a high rating. The page shows two, and can skip one that every card would repeat.
     /// </summary>
     private static List<Reason> SuggestionReasons(ExploreGame g, List<OwnedGame> from, Dictionary<OwnedGame, double> weights,
-        List<OwnedGame> played, Dictionary<string, double> profile)
+        List<OwnedGame> played, Dictionary<string, double> profile, TagFit tagFit)
     {
         var reasons = new List<Reason>();
-        var seeds = from.Distinct().OrderByDescending(o => weights[o]).Take(2).ToList();
+        var seeds = from.Distinct().OrderByDescending(o => tagFit.Compare(g, o.Info!.Game).Closeness).ThenByDescending(o => weights[o]).Take(2).ToList();
         if (seeds.Count > 0)
         {
-            reasons.Add(Seed(seeds[0]));
+            reasons.Add(LikeReason(seeds[0]));
         }
 
         var dev = g.Developers.Where(IsRealDeveloper)
@@ -269,7 +280,7 @@ public static class Recommender
 
         if (seeds.Count > 1)
         {
-            reasons.Add(Seed(seeds[1]));
+            reasons.Add(LikeReason(seeds[1]));
         }
 
         var tags = g.Genres.Select(x => (x, Genre + x)).Concat(g.Themes.Select(x => (x, Theme + x)))
@@ -296,11 +307,12 @@ public static class Recommender
         }
 
         return reasons.Take(MaxReasons).ToList();
-
-        static Reason Seed(OwnedGame o) => o.Played >= TimeSpan.FromMinutes(30) || !o.IsFavourite
-            ? new Reason(ReasonKind.SimilarToPlayed, o.Title, o.Played)
-            : new Reason(ReasonKind.SimilarToFavourite, o.Title);
     }
+
+    /// <summary>"Like …" naming a played game: by its hours, or as a favourite when it has hardly any.</summary>
+    internal static Reason LikeReason(OwnedGame o) => o.Played >= TimeSpan.FromMinutes(30) || !o.IsFavourite
+        ? new Reason(ReasonKind.SimilarToPlayed, o.Title, o.Played)
+        : new Reason(ReasonKind.SimilarToFavourite, o.Title);
 
     /// <summary>A developer name worth a "who made" reason: not a placeholder like "Other" or "Unknown".</summary>
     internal static bool IsRealDeveloper(string name) =>

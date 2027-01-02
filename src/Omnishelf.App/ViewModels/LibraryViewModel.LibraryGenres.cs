@@ -358,9 +358,11 @@ public sealed partial class LibraryViewModel
 
         // The whole library, most played first so Explore is useful early; saved info and recent misses are skipped.
         var now = DateTimeOffset.Now;
-        var order = visibleTiles.Concat(HiddenGames).DistinctBy(t => t.Key)
+        var library = visibleTiles.Concat(HiddenGames).DistinctBy(t => t.Key).ToList();
+        var shares = SharesPlaytime(library);
+        var order = library
             .Where(t => cache.NeedsExplore(t.Game))
-            .OrderByDescending(t => Recommender.Weight(Owned(t, null), now))
+            .OrderByDescending(t => Recommender.Weight(Owned(t, null, shares), now))
             .ThenBy(t => t.SortKey, StringComparer.Ordinal)
             .ToList();
         var batched = true;
