@@ -156,6 +156,29 @@ export function searchNames(title: string): string[] {
   return [...new Set([title, plain, base].filter((n) => n.length > 0))];
 }
 
+/** Series the launchers list without "Tom Clancy's" (or with it, where IGDB has none), e.g. Ubisoft's "Ghost Recon Breakpoint". */
+const TOM_CLANCY = /^(?:tom clancy's )?((?:ghost recon|rainbow six|splinter cell|the division)\b.*)$/iu;
+
+/**
+ * The IGDB slugs a title could have. A slug leaves punctuation out, so "Ghost Recon Breakpoint" finds
+ * "Tom Clancy's Ghost Recon: Breakpoint" although its name has a colon the launcher drops. IGDB writes an
+ * apostrophe either as nothing or as "-" ("tom-clancys-\u2026", "tom-clancy-s-\u2026"), so both are tried.
+ * Empty for a title with letters or signs a slug can't be told from ("2" alone must never stand for a Japanese name).
+ * Every slug is only a-z, 0-9 and "-", so it is safe inside a query.
+ */
+export function searchSlugs(title: string): string[] {
+  // The name as sent still has its trademark signs (which NFKD would spell out as "TM"); searchNames lists it without them too.
+  const names = searchNames(title).filter((name) => !/[\u2122\u00ae\u00a9\u2120\u2018\u2019]/u.test(name));
+  const slugs = names.flatMap((name) => {
+    const plain = name.normalize("NFKD").replace(/\p{M}/gu, "");
+    const series = TOM_CLANCY.exec(plain)?.[1];
+    return series === undefined ? [plain] : [series, `Tom Clancy's ${series}`];
+  }).filter((name) => /^[a-z0-9 :',!?()\u2013\u2014-]+$/iu.test(name))
+    .flatMap((name) => [name.replaceAll("'", ""), name.replaceAll("'", "-")])
+    .map((name) => name.toLowerCase().replace(/[^a-z0-9]+/gu, "-").replace(/^-|-$/gu, ""));
+  return [...new Set(slugs.filter((slug) => slug.length > 0))];
+}
+
 /**
  * Battle.net games whose launcher title IGDB doesn't know (checked through the proxy, 2026-12-07): "World of
  * Warcraft (forever)" is a WoW flavour, IGDB lists StarCraft II and StarCraft Remastered under their full names,
@@ -176,12 +199,15 @@ function byName(name: string): string {
 
 /**
  * The IGDB "where" conditions to find a game by, most exact first: any known name for this store ID, then the
- * title's searchNames. The title is already clean (cleanTitle: no quotes or backslashes); the rest is our own data.
+ * title's searchNames, then its slugs (all in one search, so a miss costs one more IGDB call). The title is
+ * already clean (cleanTitle: no quotes or backslashes); the rest is our own data.
  */
 export function igdbSearches(source: Source, id: string, title: string | null): string[] {
   const known = source === "battlenet" && Object.hasOwn(BATTLENET_IGDB, id) ? BATTLENET_IGDB[id] : [];
   const names = title === null ? [] : searchNames(title).map(byName);
-  return [...new Set([...known, ...names])];
+  const slugs = title === null ? [] : searchSlugs(title);
+  const bySlug = slugs.length === 0 ? [] : [`slug = (${slugs.map((slug) => `"${slug}"`).join(",")})`];
+  return [...new Set([...known, ...names, ...bySlug])];
 }
 
 /**
